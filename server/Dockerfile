@@ -5,6 +5,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json ./client/package.json
 COPY server/package.json ./server/package.json
+# Schema dan config Prisma disalin lebih dulu agar `postinstall` (prisma generate) bisa berjalan saat `npm ci`.
+COPY server/prisma7.config.ts ./server/prisma7.config.ts
+COPY server/prisma ./server/prisma
 
 RUN npm ci --workspace=server --include-workspace-root
 
@@ -20,7 +23,9 @@ COPY package.json package-lock.json ./
 COPY client/package.json ./client/package.json
 COPY server/package.json ./server/package.json
 
-RUN npm ci --omit=dev --workspace=server --include-workspace-root && \
+# `--ignore-scripts`: CLI `prisma` adalah devDependency sehingga `postinstall` tidak bisa jalan di sini.
+# Prisma Client hasil generate sudah ikut terkompilasi ke `server/dist` pada tahap builder.
+RUN npm ci --omit=dev --ignore-scripts --workspace=server --include-workspace-root && \
     mkdir -p /app/server/node_modules
 
 FROM node:22-slim AS runner
