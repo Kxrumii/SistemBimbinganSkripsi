@@ -1,0 +1,92 @@
+# Matriks Traceability
+
+Matriks ini membuktikan bahwa setiap kebutuhan tugas dan rencana awal (baseline v1.0) memiliki use case, tabel, endpoint, Issue pelaksana, dan pengujian. Kolom **Status** diperbarui setiap kali Issue terkait di-merge, sehingga dokumen ini juga menjadi bukti kesesuaian hasil akhir dengan rencana awal.
+
+Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti uji di `docs/testing.md`).
+
+## 1. Fitur wajib Kelompok A4
+
+| # | Fitur wajib | Use case | Tabel | Endpoint utama | Issue | Pengujian minimum | Status |
+|---|---|---|---|---|---|---|---|
+| F1 | Pengajuan judul skripsi | UC-11, UC-12 | `TitleSubmission`, `SubmissionDecision` | `POST/GET/PATCH /title-submissions`, `/submit`, `/withdraw` | SBS-07 | Satu pengajuan aktif (termasuk request bersamaan), tarik, ajukan ulang | Rancangan |
+| F2 | Persetujuan judul | UC-03 | `TitleSubmission`, `SubmissionDecision`, `Thesis`, `ThesisStageHistory` | `/start-review`, `PATCH /title-submissions/:id/review` | SBS-07 | Approve membuat tepat satu Thesis atomik; reject wajib catatan | Rancangan |
+| F3 | Penetapan dosen pembimbing | UC-04, UC-06, UC-12 | `SupervisorAssignment`, `ThesisStageHistory` | `PATCH /theses/:id/supervisor-assignment` | SBS-06 | Satu pembimbing aktif; ganti pembimbing menutup yang lama; dosen lama kehilangan akses | Rancangan |
+| F4 | Jadwal bimbingan | UC-07, UC-13 | `GuidanceSchedule`, `GuidanceScheduleEvent` | `/theses/:id/schedules`, `/schedules/:id/*` | SBS-08 | Seluruh transisi ADR-008, reschedule ditolak kembali ke status asal, bentrok 60 menit | Rancangan |
+| F5 | Upload berkas revisi | UC-08, UC-14 | `Revision` | `/theses/:id/revisions`, `/revisions/:id/download` | SBS-09 | PDF/DOCX valid, format terlarang, MIME palsu, tepat 10.485.760 byte, lebih 1 byte, nomor versi bersamaan | Rancangan |
+| F6 | Catatan dosen | UC-09, UC-15 | `LecturerNote` | `/theses/:id/notes` | SBS-10 | Append-only, koreksi merujuk catatan lama, catatan lama tidak berubah | Rancangan |
+| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/dashboard/summary` | SBS-11 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen | Rancangan |
+
+## 2. Aturan bisnis Kelompok A4
+
+| Aturan | Penegakan | Rujukan | Issue | Status |
+|---|---|---|---|---|
+| Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Rancangan |
+| Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Rancangan |
+| Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Rancangan |
+| Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma; smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
+
+## 3. Persyaratan umum tugas besar
+
+| Persyaratan | Pemenuhan | Issue | Status |
+|---|---|---|---|
+| Minimal 2 role | 3 role: `ADMIN`, `DOSEN`, `MAHASISWA` | SBS-05 | Rancangan |
+| Minimal 3 modul CRUD | Pengguna, Pengajuan Judul, Jadwal Bimbingan (`api-contract.md` §8) | SBS-06, SBS-07, SBS-08 | Rancangan |
+| Minimal 5 tabel relasional | 11 tabel (`database/erd.md`) | SBS-19 | Rancangan |
+| Login, logout, dashboard | UC-01, `/dashboard/summary` | SBS-05, SBS-11, SBS-12 | Rancangan |
+| Pencarian dan filter | Query `q` + filter allowlist pada `/users`, `/title-submissions`, `/theses`, `/schedules`, `/revisions`, `/notes` | SBS-06–SBS-11 | Rancangan |
+| Desain responsif | Tailwind CSS, shared layout | SBS-12 | Rancangan |
+| Password hashing aman | bcrypt | SBS-05 | Rancangan |
+| Validasi input backend | Validasi params/query/body per endpoint | SBS-05–SBS-11 | Rancangan |
+| Hak akses di server | `rbac-matrix.md` | SBS-05 | Rancangan |
+| ORM / parameterized query | Prisma ORM | SBS-19 | Rancangan |
+| Rahasia tidak di repository | `.env` diabaikan Git, `.env.example` tanpa nilai rahasia | SBS-04 | Diimplementasikan |
+| Upload file divalidasi | ADR-011 | SBS-09 | Rancangan |
+| Tanpa data pribadi nyata | Seed sintetis | SBS-19 | Rancangan |
+| Dockerfile dan Compose | `client/Dockerfile`, `server/Dockerfile`, `compose.yaml` | SBS-04 | Diimplementasikan |
+| Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Diimplementasikan (volume); uji persistensi di SBS-15 |
+| Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Rancangan |
+
+## 4. Use case → Issue
+
+| Use case | Issue | Status |
+|---|---|---|
+| UC-01 | SBS-05 | Rancangan |
+| UC-02 | SBS-06 | Rancangan |
+| UC-03 | SBS-07 | Rancangan |
+| UC-04 | SBS-06 | Rancangan |
+| UC-05 | SBS-11 | Rancangan |
+| UC-06 | SBS-06, SBS-11 | Rancangan |
+| UC-07 | SBS-08 | Rancangan |
+| UC-08 | SBS-09 | Rancangan |
+| UC-09 | SBS-10 | Rancangan |
+| UC-10 | SBS-11 | Rancangan |
+| UC-11 | SBS-07 | Rancangan |
+| UC-12 | SBS-06, SBS-07 | Rancangan |
+| UC-13 | SBS-08 | Rancangan |
+| UC-14 | SBS-09 | Rancangan |
+| UC-15 | SBS-10, SBS-11 | Rancangan |
+
+## 5. Tabel ERD → implementasi
+
+| Tabel | Issue pembuat schema | Issue pengguna utama | Status |
+|---|---|---|---|
+| `User` | SBS-19 | SBS-05, SBS-06 | Rancangan |
+| `AuthSession` | SBS-19 | SBS-05 | Rancangan |
+| `TitleSubmission` | SBS-19 | SBS-07 | Rancangan |
+| `SubmissionDecision` | SBS-19 | SBS-07 | Rancangan |
+| `Thesis` | SBS-19 | SBS-07, SBS-11 | Rancangan |
+| `SupervisorAssignment` | SBS-19 | SBS-06 | Rancangan |
+| `GuidanceSchedule` | SBS-19 | SBS-08 | Rancangan |
+| `GuidanceScheduleEvent` | SBS-19 | SBS-08 | Rancangan |
+| `Revision` | SBS-19 | SBS-09 | Rancangan |
+| `LecturerNote` | SBS-19 | SBS-10 | Rancangan |
+| `ThesisStageHistory` | SBS-19 | SBS-07, SBS-06, SBS-08, SBS-09, SBS-11 | Rancangan |
+
+## Aturan untuk antarmuka (frontend)
+
+Agar UI akhir sesuai rencana awal:
+
+- Form dan tampilan hanya memakai field yang ada di ERD. Contoh: form pengajuan judul hanya berisi `title` dan `abstract`.
+- Monitoring menampilkan tahap `ThesisStage` dan timeline dari `stage-history`. **Tidak boleh ada persentase atau progress bar numerik** (ADR-009).
+- Label status memakai nilai enum ERD (boleh diterjemahkan ke Bahasa Indonesia di tampilan, tetapi tanpa menambah status baru).
+- Menu dan halaman disesuaikan per role mengikuti `rbac-matrix.md`.

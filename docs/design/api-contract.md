@@ -1,0 +1,164 @@
+# Kontrak REST API `/api/v1`
+
+Kontrak ini menjadi acuan modul backend (`SBS-05` sampai `SBS-11`) dan frontend. Setiap endpoint diberi tag use case (lihat [`use-case.md`](use-case.md)). Hak akses rinci ada di [`rbac-matrix.md`](rbac-matrix.md).
+
+Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah kode dan pengujiannya di-merge ke `main`.
+
+## 1. Konvensi umum
+
+- Base path: `/api/v1`. Format JSON (`Content-Type: application/json`), kecuali upload (`multipart/form-data`) dan download (stream file).
+- Waktu dikirim dan diterima dalam ISO 8601 UTC (contoh `2026-12-01T03:00:00.000Z`). Frontend menampilkan dalam zona waktu lokal.
+- ID berupa UUID. ID yang tidak valid dibalas `400 VALIDATION_ERROR`.
+- Autentikasi lewat cookie `HttpOnly` (ADR-005). Request tulis (`POST`, `PATCH`, `PUT`, `DELETE`) wajib menyertakan header `X-CSRF-Token` dan `Origin`/`Referer` yang sah (CLR-003).
+
+### Response sukses
+
+```json
+{
+  "success": true,
+  "message": "Data berhasil diambil",
+  "data": {}
+}
+```
+
+### Response daftar (dengan pagination)
+
+```json
+{
+  "success": true,
+  "message": "Data berhasil diambil",
+  "data": [],
+  "meta": { "page": 1, "pageSize": 20, "totalItems": 57, "totalPages": 3 }
+}
+```
+
+### Response error
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Input tidak valid",
+    "details": [{ "field": "title", "message": "Judul wajib diisi" }]
+  }
+}
+```
+
+`details` hanya ada pada `VALIDATION_ERROR`. Detail error internal tidak pernah dikirim.
+
+### Kode error
+
+| HTTP | `code` | Kapan |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Params/query/body tidak valid |
+| 401 | `UNAUTHENTICATED` | Tanpa sesi, sesi kedaluwarsa, atau sesi dicabut |
+| 401 | `INVALID_CREDENTIALS` | Login gagal (pesan umum) |
+| 403 | `FORBIDDEN` | Role tidak berhak atas aksi |
+| 403 | `CSRF_INVALID` | Token CSRF atau Origin/Referer tidak sah |
+| 404 | `NOT_FOUND` | Resource tidak ada **atau** di luar scope pengguna |
+| 409 | `ACTIVE_SUBMISSION_EXISTS` | Mahasiswa sudah punya pengajuan aktif |
+| 409 | `INVALID_STATE_TRANSITION` | Aksi tidak sah untuk status saat ini |
+| 409 | `SCHEDULE_CONFLICT` | Slot 60 menit dosen bentrok (CLR-004) |
+| 409 | `SUPERVISOR_REQUIRED` | Thesis belum memiliki pembimbing aktif |
+| 409 | `THESIS_COMPLETED` | Thesis sudah selesai dan baca-saja |
+| 409 | `EMAIL_ALREADY_USED` | Email sudah terdaftar |
+| 413 | `FILE_TOO_LARGE` | File > 10.485.760 byte |
+| 415 | `UNSUPPORTED_FILE_TYPE` | Bukan PDF/DOCX valid |
+| 429 | `TOO_MANY_REQUESTS` | Pembatasan percobaan login (jika diterapkan) |
+| 500 | `INTERNAL_ERROR` | Kesalahan tak terduga (tanpa detail) |
+
+### Pagination, pencarian, dan filter
+
+- Query umum: `page` (≥ 1, default 1), `pageSize` (1–100, default 20), `q` (teks cari, maks 100 karakter), `sort` (allowlist per endpoint).
+- Filter hanya menerima parameter dalam allowlist endpoint. Parameter yang tidak dikenal dibalas `400`.
+- Scope role diterapkan **sebelum** filter.
+
+## 2. Autentikasi dan pengguna
+
+| Method | Endpoint | Akses | UC | Keterangan |
+|---|---|---|---|---|
+| `GET` | `/health` | Publik | — | Health check tanpa detail internal |
+| `POST` | `/auth/login` | Publik | UC-01 | Body `{ email, password }` → cookie sesi + profil |
+| `POST` | `/auth/logout` | Login | UC-01 | Cabut sesi, hapus cookie |
+| `GET` | `/auth/me` | Login | UC-01 | Profil user aktif |
+| `GET` | `/auth/csrf` | Login | UC-01 | Token CSRF untuk request tulis |
+| `GET` | `/users` | ADMIN | UC-02 | Filter: `q` (nama/email), `role`, `status` |
+| `POST` | `/users` | ADMIN | UC-02 | Body `{ name, email, identityNumber?, password, role }` |
+| `GET` | `/users/:id` | ADMIN | UC-02 | Tanpa `passwordHash` |
+| `PATCH` | `/users/:id` | ADMIN | UC-02 | Field diizinkan: `name`, `email`, `identityNumber`, `role`, `password` |
+| `DELETE` | `/users/:id` | ADMIN | UC-02 | Menonaktifkan (`status = INACTIVE`) dan mencabut sesi; tidak menghapus baris |
+
+Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Admin tidak dapat menonaktifkan akunnya sendiri.
+
+## 3. Pengajuan judul
+
+| Method | Endpoint | Akses | UC | Keterangan |
+|---|---|---|---|---|
+| `GET` | `/title-submissions` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Filter: `q` (judul/nama mahasiswa), `status`, `from`, `to` |
+| `POST` | `/title-submissions` | MAHASISWA | UC-11 | Body `{ title, abstract? }` → `DRAFT`. `409 ACTIVE_SUBMISSION_EXISTS` jika sudah ada yang aktif |
+| `GET` | `/title-submissions/:id` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Termasuk riwayat `decisions` |
+| `PATCH` | `/title-submissions/:id` | MAHASISWA (S) | UC-11 | Ubah `title`/`abstract`; hanya status `DRAFT` |
+| `POST` | `/title-submissions/:id/submit` | MAHASISWA (S) | UC-11 | `DRAFT → SUBMITTED`, isi `submittedAt` |
+| `POST` | `/title-submissions/:id/withdraw` | MAHASISWA (S) | UC-11 | Status aktif → `WITHDRAWN`; body `{ note? }` |
+| `POST` | `/title-submissions/:id/start-review` | ADMIN | UC-03 | `SUBMITTED → UNDER_REVIEW` |
+| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Body `{ decision: "APPROVED" \| "REJECTED", note }`; `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId` |
+
+Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machine: CLR-005.
+
+## 4. Thesis, pembimbing, dan progres
+
+| Method | Endpoint | Akses | UC | Keterangan |
+|---|---|---|---|---|
+| `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja) |
+| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif |
+| `PATCH` | `/theses/:id/supervisor-assignment` | ADMIN | UC-04 | Body `{ supervisorId, endReason? }`; `endReason` wajib saat mengganti pembimbing |
+| `GET` | `/theses/:id/supervisor-assignments` | Semua (S) | UC-04, UC-12 | ADMIN: seluruh riwayat; DOSEN/MAHASISWA: assignment aktif |
+| `GET` | `/theses/:id/stage-history` | Semua (S) | UC-05, UC-10, UC-15 | Timeline tahap + `TITLE_SUBMITTED` dari `submittedAt` pengajuan asal |
+| `POST` | `/theses/:id/complete` | DOSEN (S) | UC-10 | CLR-001; hanya dari `REVISION_IN_PROGRESS`; body `{ note? }` |
+| `GET` | `/dashboard/summary` | Semua (S) | UC-05, UC-10, UC-15 | Ringkasan sesuai role (jumlah per status/tahap, jadwal mendatang) |
+
+Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).
+
+## 5. Jadwal bimbingan
+
+| Method | Endpoint | Akses | UC | Keterangan |
+|---|---|---|---|---|
+| `GET` | `/theses/:id/schedules` | Semua (S) | UC-07, UC-13 | Filter: `status`, `from`, `to` |
+| `GET` | `/schedules` | Semua (S) | UC-07, UC-13 | Daftar lintas Thesis sesuai scope. Filter: `status`, `from`, `to`, `q` (topik/nama mahasiswa) |
+| `POST` | `/theses/:id/schedules` | MAHASISWA (S) | UC-13 | Body `{ scheduledAt, topic, locationOrLink? }` → `PENDING` |
+| `GET` | `/schedules/:id` | Semua (S) | UC-07, UC-13 | Termasuk riwayat event |
+| `POST` | `/schedules/:id/decision` | DOSEN (S) | UC-07 | Body `{ action: "CONFIRM" \| "REJECT", reason? }` |
+| `POST` | `/schedules/:id/reschedule` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ proposedTime, reason? }`; dari `PENDING`/`CONFIRMED` |
+| `POST` | `/schedules/:id/reschedule-response` | Pihak penerima (S) | UC-07, UC-13 | Body `{ action: "ACCEPT" \| "DECLINE" }` |
+| `POST` | `/schedules/:id/cancel` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ reason }` (wajib) |
+| `POST` | `/schedules/:id/complete` | DOSEN (S) | UC-07 | `CONFIRMED → COMPLETED` |
+
+Validasi: `scheduledAt`/`proposedTime` harus di masa depan, `topic` 3–200 karakter, `reason` 3–500 karakter. Cek bentrok slot 60 menit: CLR-004. State machine: [`../../database/erd.md`](../../database/erd.md#guidanceschedule-adr-008).
+
+## 6. Revisi
+
+| Method | Endpoint | Akses | UC | Keterangan |
+|---|---|---|---|---|
+| `GET` | `/theses/:id/revisions` | Semua (S) | UC-08, UC-14 | Metadata versi (tanpa `storedFileName`). Filter: `from`, `to` |
+| `POST` | `/theses/:id/revisions` | MAHASISWA (S) | UC-14 | `multipart/form-data`: `file` (wajib), `summaryOfChanges` (opsional) |
+| `GET` | `/revisions/:id/download` | Semua (S) | UC-08, UC-14 | Stream file dengan `Content-Disposition: attachment` memakai `originalFileName` |
+
+Validasi file (ADR-011): ekstensi `.pdf`/`.docx`, MIME sesuai, signature/struktur valid, ukuran 1–10.485.760 byte. Reverse proxy mengizinkan body sedikit lebih besar dari batas ini untuk overhead multipart.
+
+## 7. Catatan dosen
+
+| Method | Endpoint | Akses | UC | Keterangan |
+|---|---|---|---|---|
+| `GET` | `/theses/:id/notes` | Semua (S) | UC-09, UC-15 | Urut terbaru; filter `from`, `to` |
+| `POST` | `/theses/:id/notes` | DOSEN (S) | UC-09 | Body `{ content, revisionId?, scheduleId?, correctsNoteId? }` |
+
+Tidak ada `PATCH`/`DELETE` untuk catatan (ADR-010). `content` 1–5.000 karakter. ID yang ditautkan harus milik Thesis yang sama.
+
+## 8. Modul CRUD utama (syarat minimal 3 CRUD)
+
+| Modul | Create | Read | Update | Delete (aman) |
+|---|---|---|---|---|
+| Pengguna | `POST /users` | `GET /users`, `/users/:id` | `PATCH /users/:id` | `DELETE /users/:id` = nonaktifkan |
+| Pengajuan judul | `POST /title-submissions` | `GET /title-submissions`, `/:id` | `PATCH /:id`, `/submit`, `/review` | `/withdraw` = tarik (riwayat tetap) |
+| Jadwal bimbingan | `POST /theses/:id/schedules` | `GET /schedules`, `/schedules/:id` | `/decision`, `/reschedule`, `/reschedule-response`, `/complete` | `/cancel` = batalkan beralasan |
