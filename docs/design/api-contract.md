@@ -78,7 +78,7 @@ Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah ko
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/health` | Publik | — | Health check tanpa detail internal |
+| `GET` | `/health` | Publik | - | Health check tanpa detail internal |
 | `POST` | `/auth/login` | Publik | UC-01 | Body `{ email, password }` → cookie sesi + profil |
 | `POST` | `/auth/logout` | Login | UC-01 | Cabut sesi, hapus cookie |
 | `GET` | `/auth/me` | Login | UC-01 | Profil user aktif |
@@ -87,7 +87,7 @@ Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah ko
 | `POST` | `/users` | ADMIN | UC-02 | Body `{ name, email, identityNumber?, password, role }` |
 | `GET` | `/users/:id` | ADMIN | UC-02 | Tanpa `passwordHash` |
 | `PATCH` | `/users/:id` | ADMIN | UC-02 | Field diizinkan: `name`, `email`, `identityNumber`, `role`, `password` |
-| `DELETE` | `/users/:id` | ADMIN | UC-02 | Menonaktifkan (`status = INACTIVE`) dan mencabut sesi; tidak menghapus baris |
+| `DELETE` | `/users/:id` | ADMIN | UC-02 | Menonaktifkan (`status = INACTIVE`) dan mencabut sesi, tanpa menghapus baris |
 
 Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Admin tidak dapat menonaktifkan akunnya sendiri.
 
@@ -98,11 +98,11 @@ Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter
 | `GET` | `/title-submissions` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Filter: `q` (judul/nama mahasiswa), `status`, `from`, `to` |
 | `POST` | `/title-submissions` | MAHASISWA | UC-11 | Body `{ title, abstract? }` → `DRAFT`. `409 ACTIVE_SUBMISSION_EXISTS` jika sudah ada yang aktif |
 | `GET` | `/title-submissions/:id` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Termasuk riwayat `decisions` |
-| `PATCH` | `/title-submissions/:id` | MAHASISWA (S) | UC-11 | Ubah `title`/`abstract`; hanya status `DRAFT` |
+| `PATCH` | `/title-submissions/:id` | MAHASISWA (S) | UC-11 | Ubah `title`/`abstract`, hanya pada status `DRAFT` |
 | `POST` | `/title-submissions/:id/submit` | MAHASISWA (S) | UC-11 | `DRAFT → SUBMITTED`, isi `submittedAt` |
-| `POST` | `/title-submissions/:id/withdraw` | MAHASISWA (S) | UC-11 | Status aktif → `WITHDRAWN`; body `{ note? }` |
+| `POST` | `/title-submissions/:id/withdraw` | MAHASISWA (S) | UC-11 | Status aktif → `WITHDRAWN`, body `{ note? }` |
 | `POST` | `/title-submissions/:id/start-review` | ADMIN | UC-03 | `SUBMITTED → UNDER_REVIEW` |
-| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Body `{ decision: "APPROVED" \| "REJECTED", note }`; `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId` |
+| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Body `{ decision: "APPROVED" \| "REJECTED", note }`. `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId` |
 
 Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machine: CLR-005.
 
@@ -112,10 +112,10 @@ Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machi
 |---|---|---|---|---|
 | `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja) |
 | `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif |
-| `PATCH` | `/theses/:id/supervisor-assignment` | ADMIN | UC-04 | Body `{ supervisorId, endReason? }`; `endReason` wajib saat mengganti pembimbing |
-| `GET` | `/theses/:id/supervisor-assignments` | Semua (S) | UC-04, UC-12 | ADMIN: seluruh riwayat; DOSEN/MAHASISWA: assignment aktif |
+| `PATCH` | `/theses/:id/supervisor-assignment` | ADMIN | UC-04 | Body `{ supervisorId, endReason? }`. `endReason` wajib saat mengganti pembimbing |
+| `GET` | `/theses/:id/supervisor-assignments` | Semua (S) | UC-04, UC-12 | ADMIN melihat seluruh riwayat, DOSEN/MAHASISWA hanya assignment aktif |
 | `GET` | `/theses/:id/stage-history` | Semua (S) | UC-05, UC-10, UC-15 | Timeline tahap + `TITLE_SUBMITTED` dari `submittedAt` pengajuan asal |
-| `POST` | `/theses/:id/complete` | DOSEN (S) | UC-10 | CLR-001; hanya dari `REVISION_IN_PROGRESS`; body `{ note? }` |
+| `POST` | `/theses/:id/complete` | DOSEN (S) | UC-10 | CLR-001. Hanya dari `REVISION_IN_PROGRESS`, body `{ note? }` |
 | `GET` | `/dashboard/summary` | Semua (S) | UC-05, UC-10, UC-15 | Ringkasan sesuai role (jumlah per status/tahap, jadwal mendatang) |
 
 Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).
@@ -129,7 +129,7 @@ Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).
 | `POST` | `/theses/:id/schedules` | MAHASISWA (S) | UC-13 | Body `{ scheduledAt, topic, locationOrLink? }` → `PENDING` |
 | `GET` | `/schedules/:id` | Semua (S) | UC-07, UC-13 | Termasuk riwayat event |
 | `POST` | `/schedules/:id/decision` | DOSEN (S) | UC-07 | Body `{ action: "CONFIRM" \| "REJECT", reason? }` |
-| `POST` | `/schedules/:id/reschedule` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ proposedTime, reason? }`; dari `PENDING`/`CONFIRMED` |
+| `POST` | `/schedules/:id/reschedule` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ proposedTime, reason? }`, dari `PENDING`/`CONFIRMED` |
 | `POST` | `/schedules/:id/reschedule-response` | Pihak penerima (S) | UC-07, UC-13 | Body `{ action: "ACCEPT" \| "DECLINE" }` |
 | `POST` | `/schedules/:id/cancel` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ reason }` (wajib) |
 | `POST` | `/schedules/:id/complete` | DOSEN (S) | UC-07 | `CONFIRMED → COMPLETED` |
@@ -150,7 +150,7 @@ Validasi file (ADR-011): ekstensi `.pdf`/`.docx`, MIME sesuai, signature/struktu
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/theses/:id/notes` | Semua (S) | UC-09, UC-15 | Urut terbaru; filter `from`, `to` |
+| `GET` | `/theses/:id/notes` | Semua (S) | UC-09, UC-15 | Urut terbaru, filter `from`, `to` |
 | `POST` | `/theses/:id/notes` | DOSEN (S) | UC-09 | Body `{ content, revisionId?, scheduleId?, correctsNoteId? }` |
 
 Tidak ada `PATCH`/`DELETE` untuk catatan (ADR-010). `content` 1–5.000 karakter. ID yang ditautkan harus milik Thesis yang sama.

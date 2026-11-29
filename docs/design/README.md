@@ -8,12 +8,12 @@ Direktori ini memuat rancangan resmi Sistem Bimbingan Skripsi Kelompok A4: Use C
 |---|---|
 | Versi baseline | **v1.0** |
 | Sumber | Proposal Proyek Kelompok A4, 26 November 2026 (Gambar 1 Use Case Diagram dan Gambar 2 ERD) |
-| Artefak beku | [`baseline-v1.0/`](baseline-v1.0/) |
+| Diagram baseline (tidak diubah) | [`baseline-v1.0/`](baseline-v1.0/) |
 | Versi kerja saat ini | **v1.0** (belum ada perubahan struktur) |
 
 Baseline v1.0 adalah rencana awal yang diserahkan kepada dosen. **Hasil akhir aplikasi harus sesuai dengan baseline ini.** File di `baseline-v1.0/` tidak boleh diedit, diganti, atau dihapus. Jika rancangan harus berubah, perubahan dicatat sebagai versi baru melalui prosedur di bawah, sehingga riwayat dan alasannya selalu dapat ditelusuri.
 
-Checksum SHA-256 artefak baseline:
+Checksum SHA-256 file baseline:
 
 | File | SHA-256 |
 |---|---|
@@ -39,8 +39,8 @@ Verifikasi: `sha256sum docs/design/baseline-v1.0/*`.
 
 Jenis catatan:
 
-- **DCR (Design Change Request)** — perubahan struktur rancangan: menambah/menghapus/mengganti tabel, kolom, enum, relasi, use case, atau aktor.
-- **CLR (Clarification)** — penjelasan aturan yang belum dirinci baseline **tanpa** mengubah struktur ERD atau diagram Use Case.
+- **DCR (Design Change Request)**: perubahan struktur rancangan, yaitu menambah/menghapus/mengganti tabel, kolom, enum, relasi, use case, atau aktor.
+- **CLR (Clarification)**: penjelasan aturan yang belum dirinci baseline **tanpa** mengubah struktur ERD atau diagram Use Case.
 
 Langkah wajib untuk **DCR**:
 

@@ -102,7 +102,7 @@ SistemBimbinganSkripsi/
 └── docs/
     ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0 dari proposal)
     │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
-    │   ├── baseline-v1.0/         # Use Case Diagram & ERD beku (drawio + png)
+    │   ├── baseline-v1.0/         # Use Case Diagram & ERD asli dari proposal (drawio + png)
     │   ├── use-case.md            # Spesifikasi UC-01 s.d. UC-15
     │   ├── rbac-matrix.md         # Matriks hak akses & aturan anti-IDOR
     │   ├── api-contract.md        # Kontrak REST API /api/v1

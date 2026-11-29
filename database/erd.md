@@ -1,4 +1,4 @@
-# ERD dan Kamus Data — Versi v1.0
+# ERD dan Kamus Data (Versi v1.0)
 
 Dokumen ini adalah kamus data resmi untuk ERD baseline v1.0 ([`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png), sumber [`erd.drawio`](../docs/design/baseline-v1.0/erd.drawio)). Tabel, kolom, tipe, dan relasi di bawah **sama persis** dengan baseline. Aturan yang dirinci tanpa mengubah struktur ditandai dengan rujukan CLR dari [`../docs/design/change-register.md`](../docs/design/change-register.md).
 
@@ -61,8 +61,8 @@ Keterangan kolom: **PK** primary key, **FK** foreign key, **UK** unique, **N** n
 | `id` | uuid | PK | | |
 | `name` | varchar | | | Nama tampilan (data sintetis untuk seed/demo) |
 | `email` | varchar | UK | | Login identifier, disimpan dalam huruf kecil |
-| `identityNumber` | varchar | UK | Ya | NIM/NIDN sintetis; unik jika diisi |
-| `passwordHash` | varchar | | | Hash bcrypt; tidak pernah dikembalikan API |
+| `identityNumber` | varchar | UK | Ya | NIM/NIDN sintetis, unik jika diisi |
+| `passwordHash` | varchar | | | Hash bcrypt, tidak pernah dikembalikan API |
 | `role` | `UserRole` | | | |
 | `status` | `UserStatus` | | | `INACTIVE` = akun nonaktif, tidak bisa login |
 | `createdAt` | timestamp | | | |
@@ -86,7 +86,7 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 | Kolom | Tipe | Kunci | N | Keterangan |
 |---|---|---|---|---|
 | `id` | uuid | PK | | |
-| `studentId` | uuid | FK → `User.id` | | Partial UK saat status aktif; diambil dari sesi, bukan dari body request |
+| `studentId` | uuid | FK → `User.id` | | Partial UK saat status aktif. Nilai diambil dari sesi, bukan dari body request |
 | `title` | varchar | | | |
 | `abstract` | text | | Ya | |
 | `status` | `TitleSubmissionStatus` | | | State machine CLR-005 |
@@ -137,7 +137,7 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 | `id` | uuid | PK | | |
 | `thesisId` | uuid | FK → `Thesis.id` | | |
 | `createdById` | uuid | FK → `User.id` | | Mahasiswa pemilik thesis |
-| `scheduledAt` | timestamp | | | Waktu yang berlaku; memesan slot 60 menit (CLR-004) |
+| `scheduledAt` | timestamp | | | Waktu yang berlaku, memesan slot 60 menit (CLR-004) |
 | `proposedAt` | timestamp | | Ya | Waktu usulan selama `RESCHEDULE_PROPOSED` (CLR-006) |
 | `topic` | varchar | | | |
 | `locationOrLink` | varchar | | Ya | Ruangan atau tautan pertemuan daring |
@@ -155,7 +155,7 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 | `eventType` | varchar | | | Allowlist CLR-006 |
 | `previousStatus` | varchar | | Ya | Status sebelum event |
 | `newStatus` | varchar | | Ya | Status setelah event |
-| `reason` | text | | Ya | Wajib untuk `CANCELLED`; opsional untuk `REJECTED` |
+| `reason` | text | | Ya | Wajib untuk `CANCELLED`, opsional untuk `REJECTED` |
 | `oldTime` | timestamp | | Ya | Waktu lama pada reschedule |
 | `proposedTime` | timestamp | | Ya | Waktu usulan pada reschedule |
 | `createdAt` | timestamp | | | Untuk event `COMPLETED` = waktu selesai aktual |
@@ -184,7 +184,7 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 | `authorId` | uuid | FK → `User.id` | | Dosen pembimbing aktif saat catatan dibuat |
 | `revisionId` | uuid | FK → `Revision.id` | Ya | Harus milik thesis yang sama |
 | `scheduleId` | uuid | FK → `GuidanceSchedule.id` | Ya | Harus milik thesis yang sama |
-| `correctsNoteId` | uuid | FK → `LecturerNote.id` | Ya | Catatan koreksi; harus milik thesis yang sama |
+| `correctsNoteId` | uuid | FK → `LecturerNote.id` | Ya | Catatan koreksi, harus milik thesis yang sama |
 | `content` | text | | | |
 | `createdAt` | timestamp | | | Tidak ada `updatedAt`: append-only |
 
@@ -259,7 +259,7 @@ Allowlist `GuidanceScheduleEvent.eventType` dan `ThesisStageHistory.sourceEvent`
 ### Integritas lintas tabel (ditegakkan di service, dalam transaksi)
 
 - `LecturerNote.revisionId`, `scheduleId`, dan `correctsNoteId` harus merujuk data dengan `thesisId` yang sama.
-- `SupervisorAssignment.supervisorId` harus user `DOSEN` berstatus `ACTIVE`; `assignedById` harus `ADMIN`.
+- `SupervisorAssignment.supervisorId` harus user `DOSEN` berstatus `ACTIVE`, sedangkan `assignedById` harus `ADMIN`.
 - `Thesis.studentId` sama dengan `TitleSubmission.studentId` asal.
 - Nomor versi revisi dihitung di dalam transaksi dengan penguncian baris thesis. Unique `(thesisId, versionNumber)` menjadi pengaman terakhir saat upload bersamaan.
 
@@ -290,7 +290,7 @@ stateDiagram-v2
 
 | Dari | Aksi | Aktor | Ke | Event |
 |---|---|---|---|---|
-| — | Ajukan jadwal | Mahasiswa pemilik | `PENDING` | `CREATED` |
+| - | Ajukan jadwal | Mahasiswa pemilik | `PENDING` | `CREATED` |
 | `PENDING` | Konfirmasi | Dosen pembimbing aktif | `CONFIRMED` | `CONFIRMED` |
 | `PENDING` | Tolak (alasan opsional) | Dosen pembimbing aktif | `REJECTED` | `REJECTED` |
 | `PENDING` | Batalkan (alasan wajib) | Mahasiswa pemilik | `CANCELLED` | `CANCELLED` |

@@ -9,8 +9,8 @@ Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti
 | # | Fitur wajib | Use case | Tabel | Endpoint utama | Issue | Pengujian minimum | Status |
 |---|---|---|---|---|---|---|---|
 | F1 | Pengajuan judul skripsi | UC-11, UC-12 | `TitleSubmission`, `SubmissionDecision` | `POST/GET/PATCH /title-submissions`, `/submit`, `/withdraw` | SBS-07 | Satu pengajuan aktif (termasuk request bersamaan), tarik, ajukan ulang | Rancangan |
-| F2 | Persetujuan judul | UC-03 | `TitleSubmission`, `SubmissionDecision`, `Thesis`, `ThesisStageHistory` | `/start-review`, `PATCH /title-submissions/:id/review` | SBS-07 | Approve membuat tepat satu Thesis atomik; reject wajib catatan | Rancangan |
-| F3 | Penetapan dosen pembimbing | UC-04, UC-06, UC-12 | `SupervisorAssignment`, `ThesisStageHistory` | `PATCH /theses/:id/supervisor-assignment` | SBS-06 | Satu pembimbing aktif; ganti pembimbing menutup yang lama; dosen lama kehilangan akses | Rancangan |
+| F2 | Persetujuan judul | UC-03 | `TitleSubmission`, `SubmissionDecision`, `Thesis`, `ThesisStageHistory` | `/start-review`, `PATCH /title-submissions/:id/review` | SBS-07 | Approve membuat tepat satu Thesis secara atomik, reject wajib disertai catatan | Rancangan |
+| F3 | Penetapan dosen pembimbing | UC-04, UC-06, UC-12 | `SupervisorAssignment`, `ThesisStageHistory` | `PATCH /theses/:id/supervisor-assignment` | SBS-06 | Satu pembimbing aktif, ganti pembimbing menutup yang lama, dan dosen lama kehilangan akses | Rancangan |
 | F4 | Jadwal bimbingan | UC-07, UC-13 | `GuidanceSchedule`, `GuidanceScheduleEvent` | `/theses/:id/schedules`, `/schedules/:id/*` | SBS-08 | Seluruh transisi ADR-008, reschedule ditolak kembali ke status asal, bentrok 60 menit | Rancangan |
 | F5 | Upload berkas revisi | UC-08, UC-14 | `Revision` | `/theses/:id/revisions`, `/revisions/:id/download` | SBS-09 | PDF/DOCX valid, format terlarang, MIME palsu, tepat 10.485.760 byte, lebih 1 byte, nomor versi bersamaan | Rancangan |
 | F6 | Catatan dosen | UC-09, UC-15 | `LecturerNote` | `/theses/:id/notes` | SBS-10 | Append-only, koreksi merujuk catatan lama, catatan lama tidak berubah | Rancangan |
@@ -23,7 +23,7 @@ Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti
 | Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Rancangan |
 | Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Rancangan |
 | Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Rancangan |
-| Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma; smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
+| Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma, smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
 
 ## 3. Persyaratan umum tugas besar
 
@@ -43,7 +43,7 @@ Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti
 | Upload file divalidasi | ADR-011 | SBS-09 | Rancangan |
 | Tanpa data pribadi nyata | Seed sintetis | SBS-19 | Rancangan |
 | Dockerfile dan Compose | `client/Dockerfile`, `server/Dockerfile`, `compose.yaml` | SBS-04 | Diimplementasikan |
-| Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Diimplementasikan (volume); uji persistensi di SBS-15 |
+| Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Diimplementasikan (volume), uji persistensi di SBS-15 |
 | Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Rancangan |
 
 ## 4. Use case → Issue

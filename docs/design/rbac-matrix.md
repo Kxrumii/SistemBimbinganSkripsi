@@ -31,32 +31,32 @@ function thesisScope(user: AuthUser) {
 
 ## Matriks use case × role
 
-Keterangan: **✓** diizinkan, **S** diizinkan hanya dalam scope sendiri, **—** ditolak (`403`).
+Keterangan: **✓** diizinkan, **S** diizinkan hanya dalam scope sendiri, **-** ditolak (`403`).
 
 | Use case / aksi | ADMIN | DOSEN | MAHASISWA |
 |---|---|---|---|
 | UC-01 Login, logout, lihat profil sendiri | ✓ | ✓ | ✓ |
-| UC-02 Lihat/buat/ubah/nonaktifkan akun | ✓ | — | — |
-| UC-11 Buat, ubah draf, kirim pengajuan judul | — | — | S |
-| UC-11 Tarik pengajuan judul | — | — | S |
-| UC-12 Lihat pengajuan judul & keputusan | ✓ | — | S |
-| UC-03 Mulai tinjau, setujui, tolak pengajuan | ✓ | — | — |
+| UC-02 Lihat/buat/ubah/nonaktifkan akun | ✓ | - | - |
+| UC-11 Buat, ubah draf, kirim pengajuan judul | - | - | S |
+| UC-11 Tarik pengajuan judul | - | - | S |
+| UC-12 Lihat pengajuan judul & keputusan | ✓ | - | S |
+| UC-03 Mulai tinjau, setujui, tolak pengajuan | ✓ | - | - |
 | UC-12/UC-06 Lihat Thesis | ✓ | S | S |
-| UC-04 Tetapkan/ganti pembimbing utama | ✓ | — | — |
+| UC-04 Tetapkan/ganti pembimbing utama | ✓ | - | - |
 | UC-04 Lihat riwayat assignment pembimbing | ✓ | S (assignment aktif saja) | S (pembimbing aktif saja) |
-| UC-13 Ajukan jadwal | — | — | S |
-| UC-07 Konfirmasi/tolak jadwal | — | S | — |
-| UC-07/UC-13 Usulkan reschedule | — | S | S |
-| UC-07/UC-13 Terima/tolak usulan reschedule | — | S (jika penerima) | S (jika penerima) |
-| UC-07/UC-13 Batalkan jadwal | — | S (`CONFIRMED`) | S (`PENDING`/`CONFIRMED`) |
-| UC-07 Tandai jadwal selesai | — | S | — |
+| UC-13 Ajukan jadwal | - | - | S |
+| UC-07 Konfirmasi/tolak jadwal | - | S | - |
+| UC-07/UC-13 Usulkan reschedule | - | S | S |
+| UC-07/UC-13 Terima/tolak usulan reschedule | - | S (jika penerima) | S (jika penerima) |
+| UC-07/UC-13 Batalkan jadwal | - | S (`CONFIRMED`) | S (`PENDING`/`CONFIRMED`) |
+| UC-07 Tandai jadwal selesai | - | S | - |
 | Lihat jadwal & riwayat event | ✓ | S | S |
-| UC-14 Unggah revisi | — | — | S |
+| UC-14 Unggah revisi | - | - | S |
 | UC-08/UC-14 Lihat & unduh revisi | ✓ | S | S |
-| UC-09 Tulis catatan (termasuk koreksi) | — | S | — |
+| UC-09 Tulis catatan (termasuk koreksi) | - | S | - |
 | UC-15/UC-09 Baca catatan | ✓ | S | S |
 | UC-05/UC-10/UC-15 Lihat progres & timeline | ✓ | S | S |
-| UC-10 Tandai skripsi selesai (CLR-001) | — | S | — |
+| UC-10 Tandai skripsi selesai (CLR-001) | - | S | - |
 | Dashboard ringkasan | ✓ | S | S |
 
 ## Aturan anti-IDOR
@@ -80,7 +80,7 @@ Keterangan: **✓** diizinkan, **S** diizinkan hanya dalam scope sendiri, **—*
 | Dosen lama mengakses Thesis setelah pembimbing diganti | `404` |
 | Dosen membuka `TitleSubmission` | `403` |
 | Mahasiswa memanggil endpoint admin (`/users`, review judul, assignment) | `403` |
-| Mahasiswa mengirim `studentId` milik orang lain di body | Diabaikan; data tetap milik user sesi |
+| Mahasiswa mengirim `studentId` milik orang lain di body | Diabaikan, data tetap milik user sesi |
 | Request tanpa cookie sesi | `401` |
 | Request dengan sesi yang sudah logout | `401` |
 | Request tulis tanpa token CSRF atau dengan `Origin` asing | `403` |
