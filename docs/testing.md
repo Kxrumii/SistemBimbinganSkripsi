@@ -1,6 +1,6 @@
 # Panduan & Log Pengujian — Sistem Bimbingan Skripsi (Kelompok A4)
 
-Dokumen ini mendefinisikan skenario verifikasi fondasi aplikasi dan containerization (`SBS-04`) serta mencatat hasil eksekusi aktual.
+Dokumen ini mendefinisikan skenario verifikasi fondasi aplikasi dan containerization (`SBS-04`), fondasi database (`SBS-19`), serta mencatat hasil eksekusi aktual.
 
 ---
 
@@ -23,6 +23,26 @@ npm test
   - `GET /api/v1/health` mengembalikan `200`, struktur JSON standar API Contract, dan bebas credential/path.
   - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan JSON rusak mengembalikan `400` (`INVALID_JSON`).
   - Safeguard logging (`createErrorHandler`, `redactSensitiveMessage`): respons `500` generik; log production tidak mencetak `err.message` mentah maupun secret/URL database; log development meredaksi connection string, token, dan password.
+
+### Pengujian Integritas Database (`SBS-19`)
+
+Membutuhkan PostgreSQL yang berjalan (`npm run dev:db:up`) dan migration yang sudah diterapkan. Langkah lengkapnya ada di [`database/README.md`](../database/README.md#menjalankan-database-lokal).
+
+```bash
+npm run db:migrate:deploy --workspace=server
+npm run db:seed --workspace=server
+npm run test:db --workspace=server
+```
+
+`test:db` menjalankan `server/src/__tests__/database/*.test.ts` terhadap PostgreSQL nyata, bukan mock:
+
+| File | Yang diuji |
+|---|---|
+| `schema-erd.test.ts` | 11 tabel, urutan kolom, dan nilai enum sama persis dengan ERD baseline v1.0. Partial unique index, 6 CHECK constraint, dan 22 foreign key `ON DELETE RESTRICT` tersedia |
+| `title-submission.test.ts` | Satu pengajuan aktif per mahasiswa (termasuk dua request bersamaan), pengajuan ulang setelah ditolak/ditarik, satu Thesis per pengajuan |
+| `supervisor-assignment.test.ts` | Satu pembimbing aktif per Thesis (termasuk dua request bersamaan), pergantian pembimbing menyimpan riwayat |
+| `revision-and-notes.test.ts` | Nomor versi revisi dan nama file unik, batas ukuran 1 sampai 10.485.760 byte, catatan koreksi tidak mengubah catatan lama, allowlist `eventType` dan `sourceEvent` |
+| `integrity.test.ts` | Email, `identityNumber`, dan `tokenId` unik, riwayat tidak ikut terhapus (`RESTRICT`), seed idempoten dan hanya berisi data sintetis |
 
 ---
 
@@ -79,6 +99,18 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 ---
 
 ## 5. Log Hasil Pengujian
+
+### Verifikasi `SBS-19` (30 November 2026, lokal)
+
+- **Database (PostgreSQL 16 dev, `127.0.0.1:5432`):**
+  - `npm run db:validate --workspace=server`: schema valid.
+  - `npm run db:migrate:deploy --workspace=server`: migration `20261130000000_init_baseline_v1_0` diterapkan. 11 tabel, 6 CHECK constraint, dan 2 partial unique index terpasang.
+  - `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma`: kosong (tidak ada drift antara database dan schema).
+  - `npm run db:seed --workspace=server` dua kali: jumlah data tetap (9 user, 6 pengajuan, 3 Thesis, 3 assignment, 2 catatan).
+  - `npm run test:db --workspace=server` dua kali: `tests 31`, `pass 31`, `fail 0`. Data test terhapus setelah selesai.
+- **Validator CI:** `test_validate_db_contract.py` 40/40 lulus. `check-schema-and-contract` (base `main` `55302e1`): kontrak terpenuhi, `run_prisma=true`. `verify-runtime-versions`: `prisma`, `@prisma/client`, dan `@prisma/adapter-pg` = `7.10.1`. `verify-tap`: `tests=31, pass=31, fail=0`. `verify_prisma_root_env.py`: 5 skenario sesuai harapan.
+- **Aplikasi:** `npm ci` membuat Prisma Client lewat `postinstall` tanpa mengubah `package-lock.json`. `npm run typecheck`, `npm run lint`, `npm run build`, dan `npm test` (10/10) lulus.
+- **Docker Compose (project sementara, `compose.yaml`):** `up -d --build --wait` membuat `db`, `api`, dan `web` berstatus `healthy`. `GET /api/v1/health` membalas `200`. Image `api` memuat Prisma Client terkompilasi di `server/dist/generated/prisma`. Project sementara dihapus setelah pengujian.
 
 ### Final Verification Gate `SBS-04` (26 November 2026)
 
