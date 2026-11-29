@@ -32,7 +32,8 @@ FAKE_CI_DB_URL = "postgresql://ci_user:ci_pass@127.0.0.1:59998/ci_db?schema=publ
 INVALID_ENV_SENTINEL = "invalid-sentinel-not-postgres"
 
 SCHEMA_PRISMA = """generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {

@@ -42,6 +42,14 @@ jobs:
       - name: Verify Prisma 7.10.1 root .env discovery
         run: python3 .github/scripts/verify_prisma_root_env.py
 
+      - name: Generate Prisma Client
+        run: |
+          if [ -f server/prisma/schema.prisma ]; then
+            npm run db:generate --workspace=server
+          else
+            echo "server/prisma/schema.prisma is not present, so Prisma Client generation is not applicable."
+          fi
+
       - name: Typecheck workspaces
         run: npm run typecheck
 
@@ -199,6 +207,7 @@ jobs:
           set -o pipefail
           git diff --exit-code -- package-lock.json
           python3 .github/scripts/validate_db_contract.py verify-runtime-versions --repo-root .
+          npm run db:generate --workspace=server
           npm run db:validate --workspace=server
           npm run db:migrate:deploy --workspace=server
           npm run db:seed --workspace=server
