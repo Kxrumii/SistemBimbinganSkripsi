@@ -153,8 +153,8 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 | `scheduleId` | uuid | FK → `GuidanceSchedule.id` | | |
 | `actorId` | uuid | FK → `User.id` | | |
 | `eventType` | varchar | | | Allowlist CLR-006 |
-| `previousStatus` | varchar | | Ya | Status sebelum event |
-| `newStatus` | varchar | | Ya | Status setelah event |
+| `previousStatus` | varchar | | Ya | Status sebelum event, nilai enum `GuidanceScheduleStatus` (CLR-006) |
+| `newStatus` | varchar | | Ya | Status setelah event, nilai enum `GuidanceScheduleStatus` (CLR-006) |
 | `reason` | text | | Ya | Wajib untuk `CANCELLED`, opsional untuk `REJECTED` |
 | `oldTime` | timestamp | | Ya | Waktu lama pada reschedule |
 | `proposedTime` | timestamp | | Ya | Waktu usulan pada reschedule |
@@ -237,9 +237,25 @@ ALTER TABLE "Revision"
 ALTER TABLE "LecturerNote"
   ADD CONSTRAINT "LecturerNote_not_self_correction"
   CHECK ("correctsNoteId" IS NULL OR "correctsNoteId" <> "id");
+
+-- Allowlist CLR-006. Tipe kolom tetap varchar sesuai ERD.
+ALTER TABLE "GuidanceScheduleEvent"
+  ADD CONSTRAINT "GuidanceScheduleEvent_eventType_allowed"
+  CHECK ("eventType" IN ('CREATED', 'CONFIRMED', 'REJECTED', 'RESCHEDULE_PROPOSED', 'RESCHEDULE_ACCEPTED', 'RESCHEDULE_DECLINED', 'CANCELLED', 'COMPLETED'));
+
+ALTER TABLE "GuidanceScheduleEvent"
+  ADD CONSTRAINT "GuidanceScheduleEvent_status_values_allowed"
+  CHECK (
+    ("previousStatus" IS NULL OR "previousStatus" IN ('PENDING', 'RESCHEDULE_PROPOSED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED'))
+    AND ("newStatus" IS NULL OR "newStatus" IN ('PENDING', 'RESCHEDULE_PROPOSED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED'))
+  );
+
+ALTER TABLE "ThesisStageHistory"
+  ADD CONSTRAINT "ThesisStageHistory_sourceEvent_allowed"
+  CHECK ("sourceEvent" IN ('TITLE_APPROVED', 'SUPERVISOR_ASSIGNED', 'FIRST_GUIDANCE_COMPLETED', 'FIRST_REVISION_UPLOADED', 'THESIS_COMPLETED'));
 ```
 
-Allowlist `GuidanceScheduleEvent.eventType` dan `ThesisStageHistory.sourceEvent` (CLR-006) juga boleh ditegakkan dengan `CHECK`. Tipe kolom tetap `varchar` sesuai ERD.
+Ada 6 CHECK constraint. Tiga terakhir menegakkan allowlist CLR-006 di level database, jadi nilai di luar daftar ditolak walaupun backend lupa memvalidasi. Tipe kolom tetap `varchar` sesuai ERD.
 
 ### Index pencarian dan urutan waktu
 
