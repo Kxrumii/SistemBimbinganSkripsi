@@ -1,4 +1,4 @@
-# ERD dan Kamus Data (Versi v1.0)
+# ERD dan Kamus Data — Versi v1.0
 
 Dokumen ini adalah kamus data resmi untuk ERD baseline v1.0 ([`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png), sumber [`erd.drawio`](../docs/design/baseline-v1.0/erd.drawio)). Tabel, kolom, tipe, dan relasi di bawah **sama persis** dengan baseline. Aturan yang dirinci tanpa mengubah struktur ditandai dengan rujukan CLR dari [`../docs/design/change-register.md`](../docs/design/change-register.md).
 
@@ -290,7 +290,7 @@ stateDiagram-v2
 
 | Dari | Aksi | Aktor | Ke | Event |
 |---|---|---|---|---|
-| - | Ajukan jadwal | Mahasiswa pemilik | `PENDING` | `CREATED` |
+| — | Ajukan jadwal | Mahasiswa pemilik | `PENDING` | `CREATED` |
 | `PENDING` | Konfirmasi | Dosen pembimbing aktif | `CONFIRMED` | `CONFIRMED` |
 | `PENDING` | Tolak (alasan opsional) | Dosen pembimbing aktif | `REJECTED` | `REJECTED` |
 | `PENDING` | Batalkan (alasan wajib) | Mahasiswa pemilik | `CANCELLED` | `CANCELLED` |

@@ -78,7 +78,7 @@ Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah ko
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/health` | Publik | - | Health check tanpa detail internal |
+| `GET` | `/health` | Publik | — | Health check tanpa detail internal |
 | `POST` | `/auth/login` | Publik | UC-01 | Body `{ email, password }` → cookie sesi + profil |
 | `POST` | `/auth/logout` | Login | UC-01 | Cabut sesi, hapus cookie |
 | `GET` | `/auth/me` | Login | UC-01 | Profil user aktif |
