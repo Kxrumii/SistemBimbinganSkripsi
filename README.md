@@ -95,10 +95,19 @@ SistemBimbinganSkripsi/
 │       ├── utils/appError.ts
 │       └── __tests__/health.test.ts
 ├── database/
-│   └── README.md                  # Kontrak service PostgreSQL 16 untuk SBS-03 & SBS-19
+│   ├── README.md                  # Kontrak service PostgreSQL 16 untuk SBS-03 & SBS-19
+│   └── erd.md                     # Kamus data ERD v1.0 (11 tabel), constraint, state machine
 ├── infra/
 │   └── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
 └── docs/
+    ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0 dari proposal)
+    │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
+    │   ├── baseline-v1.0/         # Use Case Diagram & ERD beku (drawio + png)
+    │   ├── use-case.md            # Spesifikasi UC-01 s.d. UC-15
+    │   ├── rbac-matrix.md         # Matriks hak akses & aturan anti-IDOR
+    │   ├── api-contract.md        # Kontrak REST API /api/v1
+    │   ├── traceability.md        # Fitur → UC → tabel → endpoint → Issue → uji
+    │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
     ├── deployment.md              # Panduan Mode A (Dev Lokal) & Mode B (Full Compose)
     └── testing.md                 # Panduan verifikasi aplikasi, Compose, dan smoke test
@@ -239,6 +248,8 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 
 ## Dokumentasi Terkait
 
+- [Rancangan Sistem: Use Case, ERD, RBAC, API Contract (`docs/design/`)](docs/design/README.md)
+- [Kamus Data ERD (`database/erd.md`)](database/erd.md)
 - [Panduan GitHub Actions CI](docs/ci.md)
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
