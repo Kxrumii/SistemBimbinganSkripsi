@@ -1,6 +1,10 @@
 # Database Foundation (`database/`)
 
-Direktori ini disiapkan sebagai lokasi dokumentasi rancangan ERD dan artefak pendukung basis data (`SBS-03` dan `SBS-19`).
+Direktori ini memuat dokumentasi rancangan ERD dan artefak pendukung basis data (`SBS-03` dan `SBS-19`).
+
+- **Kamus data ERD v1.0:** [`erd.md`](erd.md), berisi 11 tabel, enum, constraint, partial unique index, dan state machine. Skema Prisma pada `SBS-19` wajib mengikuti dokumen ini.
+- **Diagram baseline (tidak diubah):** [`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png).
+- **Perubahan rancangan:** setiap perubahan terhadap baseline wajib dicatat di [`../docs/design/change-register.md`](../docs/design/change-register.md) sebelum schema atau migration diubah.
 
 ## Kontrak Service PostgreSQL (dari `SBS-04`)
 
@@ -13,7 +17,63 @@ Direktori ini disiapkan sebagai lokasi dokumentasi rancangan ERD dan artefak pen
   - Dijalankan dengan project terpisah `sbs-dev` melalui `npm run dev:db:up` dan dihentikan melalui `npm run dev:db:down` (tanpa menghapus volume).
 - **Named Volume:** `sbs_pgdata` terpasang pada `/var/lib/postgresql/data`.
 - **Variabel & Kredensial:** `POSTGRES_DB`, `POSTGRES_USER` (`[a-z0-9_]+`), `POSTGRES_PASSWORD` (hex URL-safe dari `openssl rand -hex 32`), dan `DATABASE_URL` yang memakai password identik.
-- **Tanggung Jawab `SBS-19`:** Implementasi Prisma ORM **`7.10.1`** (`prisma` dan `@prisma/client`), canonical `server/prisma7.config.ts`, `server/prisma/schema.prisma`, migration PostgreSQL, seed data sintetis, dan pengujian integritas database dikerjakan pada **SBS-19**.
+- **Implementasi `SBS-19`:** Prisma ORM **`7.10.1`**, canonical `server/prisma7.config.ts`, `server/prisma/schema.prisma`, migration PostgreSQL, seed data sintetis, dan pengujian integritas database. Rinciannya ada di bagian "Implementasi Database (`SBS-19`)" di bawah.
+
+## Implementasi Database (`SBS-19`)
+
+Struktur database diimplementasikan dengan Prisma ORM `7.10.1` dan mengikuti ERD baseline v1.0 (11 tabel) tanpa perubahan struktur.
+
+| Lokasi | Isi |
+|---|---|
+| `server/prisma/schema.prisma` | 7 enum dan 11 model sesuai ERD, termasuk partial unique index (preview feature `partialIndexes`) |
+| `server/prisma/migrations/20261130000000_init_baseline_v1_0/` | Migration awal, ditambah CHECK constraint yang belum didukung schema Prisma |
+| `server/prisma7.config.ts` | Konfigurasi Prisma kanonis (memuat `.env` di root repository) |
+| `server/src/database/prisma.ts` | Helper `createPrismaClient()` dan `getPrismaClient()` dengan driver adapter `@prisma/adapter-pg` |
+| `server/src/database/seed.ts` | Logika seed data sintetis yang idempoten (dipanggil oleh `server/prisma/seed.ts`) |
+| `server/src/__tests__/database/` | Test integritas database terhadap PostgreSQL nyata |
+| `server/src/generated/prisma/` | Prisma Client hasil generate (tidak masuk Git) |
+
+### Menjalankan database lokal
+
+Jalankan dari root repository. Pastikan `.env` sudah dibuat dari `.env.example`.
+
+```bash
+npm run dev:db:up                              # PostgreSQL 16 di 127.0.0.1:5432
+npm ci                                         # sekaligus membuat Prisma Client (postinstall)
+npm run db:generate --workspace=server         # buat ulang Prisma Client setelah schema berubah
+npm run db:validate --workspace=server         # validasi schema
+npm run db:migrate:deploy --workspace=server   # terapkan migration
+npm run db:seed --workspace=server             # isi data sintetis (aman dijalankan berulang)
+npm run test:db --workspace=server             # test integritas database (format TAP)
+```
+
+`test:db` membuat data test sendiri (domain email `test.example.test`) dan menghapusnya setelah selesai. Jangan jalankan `test:db` pada database production.
+
+Untuk mengosongkan database development lalu menerapkan ulang migration, jalankan `npx prisma migrate reset` dari direktori `server/`. Perintah ini menghapus seluruh data, jadi hanya untuk database development.
+
+### Akun demo (data sintetis)
+
+Seed membuat akun berikut. Password semua akun diambil dari `SEED_DEMO_PASSWORD`. Jika variabel itu kosong dan `NODE_ENV` bukan `production`, password default-nya `DemoSBS2026!`. Pada `production`, `SEED_DEMO_PASSWORD` wajib diisi.
+
+| Email | Role | Skenario |
+|---|---|---|
+| `admin@seed.example.test` | `ADMIN` | Pengelola sistem |
+| `dosen1@seed.example.test` | `DOSEN` | Pembimbing aktif `mhs1` |
+| `dosen2@seed.example.test` | `DOSEN` | Mantan pembimbing `mhs5` (assignment sudah berakhir) |
+| `dosen3@seed.example.test` | `DOSEN` | Pembimbing aktif `mhs5` |
+| `mhs1@seed.example.test` | `MAHASISWA` | Thesis tahap `GUIDANCE_IN_PROGRESS`, jadwal `COMPLETED` dan `CONFIRMED`, catatan dosen beserta koreksinya |
+| `mhs2@seed.example.test` | `MAHASISWA` | Pengajuan judul `UNDER_REVIEW` |
+| `mhs3@seed.example.test` | `MAHASISWA` | Pengajuan `REJECTED` dan pengajuan baru berstatus `DRAFT` |
+| `mhs4@seed.example.test` | `MAHASISWA` | Thesis `TITLE_APPROVED`, belum ada pembimbing |
+| `mhs5@seed.example.test` | `MAHASISWA` | Thesis `SUPERVISOR_ASSIGNED` dengan riwayat ganti pembimbing |
+
+`Revision` tidak di-seed karena membutuhkan file nyata di volume upload (dikerjakan pada `SBS-09`).
+
+### Catatan untuk perubahan schema berikutnya
+
+- Migration yang sudah ada di `main` tidak boleh diubah. Perubahan schema dibuat sebagai migration baru dan harus tercatat sebagai DCR di `docs/design/change-register.md` jika mengubah struktur ERD.
+- Kondisi partial index `TitleSubmission_one_active_per_student` ditulis dalam bentuk yang sudah dinormalisasi PostgreSQL (`status = ANY (ARRAY[...])`). Jika ditulis dengan `IN (...)`, Prisma menganggapnya berbeda dan akan membuat ulang index pada setiap migration baru.
+- CHECK constraint tidak dilacak Prisma. Saat membuat migration baru, pastikan SQL hasil generate tidak menghapus constraint tersebut. Test `schema-erd.test.ts` akan gagal jika ada constraint yang hilang.
 
 ## Kontrak Integrasi GitHub Actions CI (`Database Integration`)
 
