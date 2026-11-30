@@ -5,7 +5,7 @@ Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain target:** `https://sbs.kxrumii.my.id` *(deployment produksi dijadwalkan pada `SBS-14`)*
 
-> **Status Repository:** Fondasi aplikasi (`client/`, `server/`), orkestrasi container Docker Compose (`compose.yaml`, `compose.dev.yaml`), serta pipeline GitHub Actions CI (`.github/workflows/ci.yml`) sudah tersedia di repository. Schema Prisma/database (`SBS-19`), autentikasi/RBAC (`SBS-05`–`SBS-06`), fitur bisnis akademik (`SBS-07`–`SBS-11`), shared frontend UI (`SBS-12`), dan deployment server (`SBS-14`) dikerjakan pada Issue masing-masing.
+> **Status Repository:** Fondasi aplikasi (`client/`, `server/`), orkestrasi container Docker Compose (`compose.yaml`, `compose.dev.yaml`), pipeline GitHub Actions CI (`.github/workflows/ci.yml`), rancangan sistem (`docs/design/`, `SBS-03`), serta schema Prisma, migration, dan seed database (`SBS-19`) sudah tersedia di repository. Autentikasi/RBAC (`SBS-05`–`SBS-06`), fitur bisnis akademik (`SBS-07`–`SBS-11`), shared frontend UI (`SBS-12`), dan deployment server (`SBS-14`) dikerjakan pada Issue masing-masing.
 
 ---
 
@@ -31,7 +31,7 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
 
 - **Frontend:** React 19 + Vite + TypeScript + Tailwind CSS v4 (`client/`)
 - **Backend:** Express.js + TypeScript (`server/`)
-- **ORM:** Prisma `7.10.1` *(integrasi konfigurasi `server/prisma7.config.ts`, schema & migrasi pada `SBS-19`)*
+- **ORM:** Prisma `7.10.1` dengan driver adapter `@prisma/adapter-pg` *(konfigurasi `server/prisma7.config.ts`, schema dan migration di `server/prisma/`)*
 - **Database:** PostgreSQL 16 (`postgres:16-alpine` pada internal Docker network)
 - **Containerization:** Docker & Docker Compose (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, `compose.dev.yaml`)
 - **Web Serving & Reverse Proxy Kontainer:** Nginx unprivileged (`nginxinc/nginx-unprivileged:1.30.6-alpine` pada `client/nginx.conf`)
@@ -85,20 +85,38 @@ SistemBimbinganSkripsi/
 │   ├── package.json
 │   ├── tsconfig.json
 │   ├── tsconfig.build.json
+│   ├── prisma7.config.ts          # Konfigurasi Prisma 7.10.1 (memuat .env di root repository)
+│   ├── prisma/
+│   │   ├── schema.prisma          # Schema database sesuai ERD v1.0 (11 tabel)
+│   │   ├── migrations/            # Migration PostgreSQL (yang sudah di main tidak boleh diubah)
+│   │   └── seed.ts                # Entry point seed data sintetis
 │   └── src/
 │       ├── app.ts                 # Konfigurasi Express app, Helmet, CORS, prefix /api/v1
 │       ├── server.ts              # Startup server (API_HOST:API_PORT) & graceful shutdown
 │       ├── config/env.ts          # Pemuatan & validasi environment variables saat startup
+│       ├── database/              # Helper Prisma Client (driver adapter pg) dan logika seed
+│       ├── generated/prisma/      # Prisma Client hasil generate (tidak masuk Git)
 │       ├── middlewares/           # notFoundHandler dan createErrorHandler (redaksi log)
 │       ├── modules/               # Direktori modul fitur (SBS-05 s.d. SBS-11)
 │       ├── routes/                # Router dasar & GET /api/v1/health
 │       ├── utils/appError.ts
-│       └── __tests__/health.test.ts
+│       └── __tests__/
+│           ├── health.test.ts     # Unit test API (npm test)
+│           └── database/          # Test integritas database terhadap PostgreSQL (npm run test:db)
 ├── database/
-│   └── README.md                  # Kontrak service PostgreSQL 16 untuk SBS-03 & SBS-19
+│   ├── README.md                  # Kontrak service PostgreSQL 16 untuk SBS-03 & SBS-19
+│   └── erd.md                     # Kamus data ERD v1.0 (11 tabel), constraint, state machine
 ├── infra/
 │   └── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
 └── docs/
+    ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0 dari proposal)
+    │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
+    │   ├── baseline-v1.0/         # Use Case Diagram & ERD asli dari proposal (drawio + png)
+    │   ├── use-case.md            # Spesifikasi UC-01 s.d. UC-15
+    │   ├── rbac-matrix.md         # Matriks hak akses & aturan anti-IDOR
+    │   ├── api-contract.md        # Kontrak REST API /api/v1
+    │   ├── traceability.md        # Fitur → UC → tabel → endpoint → Issue → uji
+    │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
     ├── deployment.md              # Panduan Mode A (Dev Lokal) & Mode B (Full Compose)
     └── testing.md                 # Panduan verifikasi aplikasi, Compose, dan smoke test
@@ -239,6 +257,8 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 
 ## Dokumentasi Terkait
 
+- [Rancangan Sistem: Use Case, ERD, RBAC, API Contract (`docs/design/`)](docs/design/README.md)
+- [Kamus Data ERD (`database/erd.md`)](database/erd.md)
 - [Panduan GitHub Actions CI](docs/ci.md)
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
