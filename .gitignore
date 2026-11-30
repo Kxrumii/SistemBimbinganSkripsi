@@ -47,3 +47,6 @@ Desktop.ini
 *.log
 tmp/
 temp/
+
+# Prisma Client hasil generate (dibuat ulang lewat `npm run db:generate --workspace=server`)
+server/src/generated/

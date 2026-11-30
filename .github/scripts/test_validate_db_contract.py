@@ -85,6 +85,9 @@ class TempRepoTestCase(unittest.TestCase):
         lock_client_version: str = "7.10.1",
         nested_lock: bool = False,
         config_content: str = CANONICAL_CONFIG_CONTENT,
+        adapter_version: str | None = None,
+        lock_adapter_version: str | None = None,
+        adapter_section: str = "dependencies",
     ) -> None:
         self.write_file(
             "package.json",
@@ -115,6 +118,10 @@ class TempRepoTestCase(unittest.TestCase):
             "devDependencies": {"prisma": prisma_cli_version},
             "scripts": scripts,
         }
+        if adapter_version is not None:
+            section_block = pkg_obj.setdefault(adapter_section, {})
+            assert isinstance(section_block, dict)
+            section_block["@prisma/adapter-pg"] = adapter_version
         if prisma_cfg is not None:
             pkg_obj["prisma"] = prisma_cfg
         self.write_file("server/package.json", json.dumps(pkg_obj, indent=2))
@@ -135,6 +142,13 @@ class TempRepoTestCase(unittest.TestCase):
                 client_key: {"version": lock_client_version},
             },
         }
+        if adapter_version is not None:
+            packages = lock_obj["packages"]
+            assert isinstance(packages, dict)
+            if adapter_section == "dependencies":
+                packages["server"]["dependencies"]["@prisma/adapter-pg"] = adapter_version
+            adapter_key = "server/node_modules/@prisma/adapter-pg" if nested_lock else "node_modules/@prisma/adapter-pg"
+            packages[adapter_key] = {"version": lock_adapter_version or adapter_version}
         self.write_file("package-lock.json", json.dumps(lock_obj, indent=2))
 
     def run_check(
@@ -624,6 +638,84 @@ class VersionAndLockfileTests(TempRepoTestCase):
         )
         code, _, _ = self.run_check()
         self.assertEqual(code, 1)
+
+    def test_accepts_prisma_adapter_pg_pinned_to_7_10_1(self) -> None:
+        for nested in (False, True):
+            self.write_valid_sbs19_contract(nested_lock=nested, adapter_version="7.10.1")
+            code, gh_out, logs = self.run_check()
+            self.assertEqual(code, 0, msg=f"nested={nested} failed: {logs}")
+            self.assertIn("run_prisma=true", gh_out)
+
+    def test_rejects_prisma_adapter_pg_version_drift_or_misplacement(self) -> None:
+        bad_adapter_cases = [
+            dict(adapter_version="^7.10.1"),
+            dict(adapter_version="~7.10.1"),
+            dict(adapter_version="7.10.0"),
+            dict(adapter_version="8.0.0-rc.35"),
+            dict(adapter_version="latest"),
+            dict(adapter_version="7.10.1", lock_adapter_version="7.10.0"),
+            dict(adapter_version="7.10.1", lock_adapter_version="7.10.0", nested_lock=True),
+            dict(adapter_version="7.10.1", adapter_section="devDependencies"),
+        ]
+        for case in bad_adapter_cases:
+            self.write_valid_sbs19_contract(**case)
+            code, _, logs = self.run_check()
+            self.assertEqual(code, 1, msg=f"Adapter contract accepted disallowed spec: {case!r}")
+            self.assertIn("@prisma/adapter-pg", logs)
+
+        # Missing resolved lockfile entry for a declared adapter
+        self.write_valid_sbs19_contract(adapter_version="7.10.1")
+        lock = json.loads((self.root / "package-lock.json").read_text(encoding="utf-8"))
+        del lock["packages"]["node_modules/@prisma/adapter-pg"]
+        self.write_file("package-lock.json", json.dumps(lock))
+        code, _, logs = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("@prisma/adapter-pg", logs)
+
+        # Root package.json cannot override the adapter
+        self.write_valid_sbs19_contract(adapter_version="7.10.1")
+        self.write_file(
+            "package.json",
+            json.dumps({"name": "root", "workspaces": ["server"], "overrides": {"@prisma/adapter-pg": "8.0.0-rc.35"}}),
+        )
+        code, _, _ = self.run_check()
+        self.assertEqual(code, 1)
+
+    def test_adapter_without_schema_is_a_partial_sbs19_artifact(self) -> None:
+        self.write_file(
+            "server/package.json",
+            json.dumps({"name": "sbs-server", "dependencies": {"@prisma/adapter-pg": "7.10.1"}}),
+        )
+        code, gh_out, logs = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertNotIn("run_prisma=true", gh_out)
+        self.assertIn("@prisma/adapter-pg", logs)
+
+    def test_verify_runtime_versions_checks_declared_adapter(self) -> None:
+        self.write_file("node_modules/prisma/package.json", json.dumps({"name": "prisma", "version": "7.10.1"}))
+        self.write_file("node_modules/@prisma/client/package.json", json.dumps({"name": "@prisma/client", "version": "7.10.1"}))
+        self.write_file(
+            "server/package.json",
+            json.dumps({"name": "sbs-server", "dependencies": {"@prisma/adapter-pg": "7.10.1"}}),
+        )
+        code, logs = self.run_runtime_version_check()
+        self.assertEqual(code, 1)
+        self.assertIn("@prisma/adapter-pg", logs)
+
+        self.write_file(
+            "node_modules/@prisma/adapter-pg/package.json",
+            json.dumps({"name": "@prisma/adapter-pg", "version": "7.10.0"}),
+        )
+        code, logs = self.run_runtime_version_check()
+        self.assertEqual(code, 1)
+        self.assertIn("7.10.0", logs)
+
+        self.write_file(
+            "node_modules/@prisma/adapter-pg/package.json",
+            json.dumps({"name": "@prisma/adapter-pg", "version": "7.10.1"}),
+        )
+        code, logs = self.run_runtime_version_check()
+        self.assertEqual(code, 0, msg=logs)
 
     def test_verify_runtime_versions_subcommand(self) -> None:
         self.write_file("node_modules/prisma/package.json", json.dumps({"name": "prisma", "version": "7.10.1"}))

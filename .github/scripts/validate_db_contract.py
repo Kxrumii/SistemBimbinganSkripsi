@@ -81,6 +81,9 @@ JS_LINE_COMMENT_RE = re.compile(r"//[^\r\n]*")
 RUNNABLE_TEST_RE = re.compile(r"(?<![.\w])(?:test|it)\s*\(")
 LOCK_PROVIDER_RE = re.compile(r"""^\s*provider\s*=\s*(["'])([^"']+)\1\s*$""")
 LOCKFILE_PRISMA_PATH_RE = re.compile(r"^(?:.+/)?node_modules/(prisma|@prisma/client)$")
+# Prisma 7 driver adapters must match the @prisma/client version exactly.
+PRISMA_ADAPTER_PACKAGES = ("@prisma/adapter-pg",)
+LOCKFILE_PRISMA_ADAPTER_PATH_RE = re.compile(r"^(?:.+/)?node_modules/(@prisma/adapter-pg)$")
 
 
 class GitInspectionError(RuntimeError):
@@ -765,7 +768,7 @@ def validate_prisma_versions(repo_root: str) -> list[str]:
             for section in (*DEPENDENCY_SECTIONS, "overrides"):
                 block = root_pkg.get(section)
                 if isinstance(block, dict):
-                    for pkg_name in ("prisma", "@prisma/client"):
+                    for pkg_name in ("prisma", "@prisma/client", *PRISMA_ADAPTER_PACKAGES):
                         if pkg_name in block:
                             errors.append(
                                 f"Root package.json {section} cannot declare '{pkg_name}'; pin {CANONICAL_PRISMA_VERSION} strictly inside server/package.json"
@@ -809,6 +812,23 @@ def validate_prisma_versions(repo_root: str) -> list[str]:
                 f"server/package.json {bad_section} cannot contain '{forbidden_pkg}'; place 'prisma' in devDependencies and '@prisma/client' in dependencies"
             )
 
+    declared_adapters: list[str] = []
+    for adapter in PRISMA_ADAPTER_PACKAGES:
+        for section in DEPENDENCY_SECTIONS:
+            block = server_pkg.get(section)
+            if not isinstance(block, dict) or adapter not in block:
+                continue
+            if section != "dependencies":
+                errors.append(
+                    f"server/package.json {section} cannot contain '{adapter}'; place it in dependencies pinned to '{CANONICAL_PRISMA_VERSION}'"
+                )
+            elif block.get(adapter) != CANONICAL_PRISMA_VERSION:
+                errors.append(
+                    f"server/package.json dependencies['{adapter}'] must be pinned strictly to '{CANONICAL_PRISMA_VERSION}' to match @prisma/client (found: {block.get(adapter)!r})"
+                )
+            if adapter not in declared_adapters:
+                declared_adapters.append(adapter)
+
     if os.path.lexists(os.path.join(repo_root, "server/package-lock.json")):
         errors.append(
             "server/package-lock.json is not permitted; dependencies must be locked in root package-lock.json"
@@ -841,8 +861,13 @@ def validate_prisma_versions(repo_root: str) -> list[str]:
             errors.append(
                 f"package-lock.json packages.server.dependencies['@prisma/client'] must equal '{CANONICAL_PRISMA_VERSION}' (got: {ws_deps.get('@prisma/client')!r})"
             )
+        for adapter in declared_adapters:
+            if isinstance(ws_deps, dict) and ws_deps.get(adapter) != CANONICAL_PRISMA_VERSION:
+                errors.append(
+                    f"package-lock.json packages.server.dependencies['{adapter}'] must equal '{CANONICAL_PRISMA_VERSION}' (got: {ws_deps.get(adapter)!r})"
+                )
 
-    for pkg_name in ("prisma", "@prisma/client"):
+    for pkg_name in ("prisma", "@prisma/client", *declared_adapters):
         nested_key = f"server/node_modules/{pkg_name}"
         hoisted_key = f"node_modules/{pkg_name}"
         resolved_entry = packages.get(nested_key)
@@ -864,7 +889,7 @@ def validate_prisma_versions(repo_root: str) -> list[str]:
     for pkg_key, entry in sorted(packages.items()):
         if not isinstance(pkg_key, str) or not isinstance(entry, dict):
             continue
-        match = LOCKFILE_PRISMA_PATH_RE.match(pkg_key)
+        match = LOCKFILE_PRISMA_PATH_RE.match(pkg_key) or LOCKFILE_PRISMA_ADAPTER_PATH_RE.match(pkg_key)
         if not match:
             continue
         locked_ver = entry.get("version")
@@ -903,7 +928,7 @@ def detect_partial_sbs19_artifacts(repo_root: str) -> list[str]:
         for section in (*DEPENDENCY_SECTIONS, "overrides"):
             block = pkg_data.get(section)
             if isinstance(block, dict):
-                for pkg_name in ("prisma", "@prisma/client"):
+                for pkg_name in ("prisma", "@prisma/client", *PRISMA_ADAPTER_PACKAGES):
                     if pkg_name in block:
                         signals.append(
                             f"Partial SBS-19 dependency '{pkg_name}' declared in {pkg_rel} {section} without '{CANONICAL_SCHEMA_REL_PATH}'"
@@ -926,7 +951,9 @@ def detect_partial_sbs19_artifacts(repo_root: str) -> list[str]:
             packages = lock_data.get("packages")
             if isinstance(packages, dict):
                 for pkg_key in sorted(packages.keys()):
-                    if isinstance(pkg_key, str) and LOCKFILE_PRISMA_PATH_RE.match(pkg_key):
+                    if isinstance(pkg_key, str) and (
+                        LOCKFILE_PRISMA_PATH_RE.match(pkg_key) or LOCKFILE_PRISMA_ADAPTER_PATH_RE.match(pkg_key)
+                    ):
                         signals.append(
                             f"Partial SBS-19 lockfile entry '{pkg_key}' exists in package-lock.json without '{CANONICAL_SCHEMA_REL_PATH}'"
                         )
@@ -1311,11 +1338,23 @@ def cmd_check_schema_and_contract(args: argparse.Namespace) -> int:
 
 
 def cmd_verify_runtime_versions(args: argparse.Namespace) -> int:
-    """Verify installed node_modules Prisma CLI and @prisma/client match exact 7.10.1."""
+    """Verify installed node_modules Prisma CLI, @prisma/client, and declared driver adapters match exact 7.10.1."""
     repo_root = os.path.abspath(args.repo_root)
     errors: list[str] = []
 
-    for pkg_name in ("prisma", "@prisma/client"):
+    declared_adapters: list[str] = []
+    server_pkg_path = os.path.join(repo_root, "server/package.json")
+    if os.path.isfile(server_pkg_path):
+        server_pkg, _ = load_json_object(server_pkg_path, "server/package.json")
+        if server_pkg is not None:
+            for section in DEPENDENCY_SECTIONS:
+                block = server_pkg.get(section)
+                if isinstance(block, dict):
+                    declared_adapters.extend(
+                        adapter for adapter in PRISMA_ADAPTER_PACKAGES if adapter in block and adapter not in declared_adapters
+                    )
+
+    for pkg_name in ("prisma", "@prisma/client", *declared_adapters):
         nested_pkg = os.path.join(repo_root, "server/node_modules", pkg_name, "package.json")
         hoisted_pkg = os.path.join(repo_root, "node_modules", pkg_name, "package.json")
         target = nested_pkg if os.path.isfile(nested_pkg) else hoisted_pkg
@@ -1342,7 +1381,8 @@ def cmd_verify_runtime_versions(args: argparse.Namespace) -> int:
             print(f"::error::{err}")
         return 1
 
-    print(f"Verified installed Prisma CLI and @prisma/client runtime versions match {CANONICAL_PRISMA_VERSION}.")
+    adapters_note = f" and driver adapters ({', '.join(declared_adapters)})" if declared_adapters else ""
+    print(f"Verified installed Prisma CLI, @prisma/client{adapters_note} runtime versions match {CANONICAL_PRISMA_VERSION}.")
     return 0
 
 
