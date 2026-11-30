@@ -4,6 +4,8 @@ Matriks ini membuktikan bahwa setiap kebutuhan tugas dan rencana awal (baseline 
 
 Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti uji di `docs/testing.md`).
 
+Pembaruan terakhir: `SBS-19` (database) di-merge lewat PR #24 pada 30 November 2026.
+
 ## 1. Fitur wajib Kelompok A4
 
 | # | Fitur wajib | Use case | Tabel | Endpoint utama | Issue | Pengujian minimum | Status |
@@ -22,7 +24,7 @@ Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti
 |---|---|---|---|---|
 | Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Rancangan |
 | Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Rancangan |
-| Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Rancangan |
+| Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Sebagian: constraint database teruji di SBS-19 (`revision-and-notes.test.ts`), endpoint upload di SBS-09 |
 | Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma, smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
 
 ## 3. Persyaratan umum tugas besar
@@ -31,17 +33,17 @@ Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti
 |---|---|---|---|
 | Minimal 2 role | 3 role: `ADMIN`, `DOSEN`, `MAHASISWA` | SBS-05 | Rancangan |
 | Minimal 3 modul CRUD | Pengguna, Pengajuan Judul, Jadwal Bimbingan (`api-contract.md` §8) | SBS-06, SBS-07, SBS-08 | Rancangan |
-| Minimal 5 tabel relasional | 11 tabel (`database/erd.md`) | SBS-19 | Rancangan |
+| Minimal 5 tabel relasional | 11 tabel (`database/erd.md`), dicek otomatis oleh `schema-erd.test.ts` | SBS-19 | Teruji |
 | Login, logout, dashboard | UC-01, `/dashboard/summary` | SBS-05, SBS-11, SBS-12 | Rancangan |
 | Pencarian dan filter | Query `q` + filter allowlist pada `/users`, `/title-submissions`, `/theses`, `/schedules`, `/revisions`, `/notes` | SBS-06–SBS-11 | Rancangan |
 | Desain responsif | Tailwind CSS, shared layout | SBS-12 | Rancangan |
 | Password hashing aman | bcrypt | SBS-05 | Rancangan |
 | Validasi input backend | Validasi params/query/body per endpoint | SBS-05–SBS-11 | Rancangan |
 | Hak akses di server | `rbac-matrix.md` | SBS-05 | Rancangan |
-| ORM / parameterized query | Prisma ORM | SBS-19 | Rancangan |
+| ORM / parameterized query | Prisma ORM `7.10.1` dengan driver adapter PostgreSQL (`server/src/database/prisma.ts`) | SBS-19 | Diimplementasikan |
 | Rahasia tidak di repository | `.env` diabaikan Git, `.env.example` tanpa nilai rahasia | SBS-04 | Diimplementasikan |
 | Upload file divalidasi | ADR-011 | SBS-09 | Rancangan |
-| Tanpa data pribadi nyata | Seed sintetis | SBS-19 | Rancangan |
+| Tanpa data pribadi nyata | Seed sintetis domain `seed.example.test` (`server/src/database/seed.ts`), dicek oleh `integrity.test.ts` | SBS-19 | Teruji (seed) |
 | Dockerfile dan Compose | `client/Dockerfile`, `server/Dockerfile`, `compose.yaml` | SBS-04 | Diimplementasikan |
 | Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Diimplementasikan (volume), uji persistensi di SBS-15 |
 | Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Rancangan |
@@ -70,17 +72,17 @@ Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti
 
 | Tabel | Issue pembuat schema | Issue pengguna utama | Status |
 |---|---|---|---|
-| `User` | SBS-19 | SBS-05, SBS-06 | Rancangan |
-| `AuthSession` | SBS-19 | SBS-05 | Rancangan |
-| `TitleSubmission` | SBS-19 | SBS-07 | Rancangan |
-| `SubmissionDecision` | SBS-19 | SBS-07 | Rancangan |
-| `Thesis` | SBS-19 | SBS-07, SBS-11 | Rancangan |
-| `SupervisorAssignment` | SBS-19 | SBS-06 | Rancangan |
-| `GuidanceSchedule` | SBS-19 | SBS-08 | Rancangan |
-| `GuidanceScheduleEvent` | SBS-19 | SBS-08 | Rancangan |
-| `Revision` | SBS-19 | SBS-09 | Rancangan |
-| `LecturerNote` | SBS-19 | SBS-10 | Rancangan |
-| `ThesisStageHistory` | SBS-19 | SBS-07, SBS-06, SBS-08, SBS-09, SBS-11 | Rancangan |
+| `User` | SBS-19 | SBS-05, SBS-06 | Teruji (schema dan constraint, `test:db`) |
+| `AuthSession` | SBS-19 | SBS-05 | Teruji (schema dan constraint, `test:db`) |
+| `TitleSubmission` | SBS-19 | SBS-07 | Teruji (schema dan constraint, `test:db`) |
+| `SubmissionDecision` | SBS-19 | SBS-07 | Teruji (schema dan constraint, `test:db`) |
+| `Thesis` | SBS-19 | SBS-07, SBS-11 | Teruji (schema dan constraint, `test:db`) |
+| `SupervisorAssignment` | SBS-19 | SBS-06 | Teruji (schema dan constraint, `test:db`) |
+| `GuidanceSchedule` | SBS-19 | SBS-08 | Teruji (schema dan constraint, `test:db`) |
+| `GuidanceScheduleEvent` | SBS-19 | SBS-08 | Teruji (schema dan constraint, `test:db`) |
+| `Revision` | SBS-19 | SBS-09 | Teruji (schema dan constraint, `test:db`) |
+| `LecturerNote` | SBS-19 | SBS-10 | Teruji (schema dan constraint, `test:db`) |
+| `ThesisStageHistory` | SBS-19 | SBS-07, SBS-06, SBS-08, SBS-09, SBS-11 | Teruji (schema dan constraint, `test:db`) |
 
 ## Aturan untuk antarmuka (frontend)
 

@@ -17,7 +17,7 @@ Direktori ini memuat dokumentasi rancangan ERD dan artefak pendukung basis data 
   - Dijalankan dengan project terpisah `sbs-dev` melalui `npm run dev:db:up` dan dihentikan melalui `npm run dev:db:down` (tanpa menghapus volume).
 - **Named Volume:** `sbs_pgdata` terpasang pada `/var/lib/postgresql/data`.
 - **Variabel & Kredensial:** `POSTGRES_DB`, `POSTGRES_USER` (`[a-z0-9_]+`), `POSTGRES_PASSWORD` (hex URL-safe dari `openssl rand -hex 32`), dan `DATABASE_URL` yang memakai password identik.
-- **Tanggung Jawab `SBS-19`:** Implementasi Prisma ORM **`7.10.1`** (`prisma` dan `@prisma/client`), canonical `server/prisma7.config.ts`, `server/prisma/schema.prisma`, migration PostgreSQL, seed data sintetis, dan pengujian integritas database dikerjakan pada **SBS-19**.
+- **Implementasi `SBS-19`:** Prisma ORM **`7.10.1`**, canonical `server/prisma7.config.ts`, `server/prisma/schema.prisma`, migration PostgreSQL, seed data sintetis, dan pengujian integritas database. Rinciannya ada di bagian "Implementasi Database (`SBS-19`)" di bawah.
 
 ## Implementasi Database (`SBS-19`)
 
