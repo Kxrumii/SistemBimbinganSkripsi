@@ -1,0 +1,292 @@
+// Schema database Sistem Bimbingan Skripsi (Kelompok A4).
+// Sumber: ERD baseline v1.0 (docs/design/baseline-v1.0/erd.drawio) dan kamus data database/erd.md.
+// Perubahan struktur wajib dicatat sebagai DCR di docs/design/change-register.md sebelum schema diubah.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  runtime                = "nodejs"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+  previewFeatures        = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enum
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  ADMIN
+  DOSEN
+  MAHASISWA
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TitleSubmissionStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum SubmissionDecisionType {
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ThesisStage {
+  TITLE_APPROVED
+  SUPERVISOR_ASSIGNED
+  GUIDANCE_IN_PROGRESS
+  REVISION_IN_PROGRESS
+  COMPLETED
+}
+
+enum ThesisStatus {
+  ACTIVE
+  COMPLETED
+}
+
+enum GuidanceScheduleStatus {
+  PENDING
+  RESCHEDULE_PROPOSED
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+// ---------------------------------------------------------------------------
+// Autentikasi dan akun
+// ---------------------------------------------------------------------------
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String     @db.VarChar(255)
+  email          String     @unique @db.VarChar(255)
+  identityNumber String?    @unique @db.VarChar(255)
+  passwordHash   String     @db.VarChar(255)
+  role           UserRole
+  status         UserStatus
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  authSessions             AuthSession[]
+  titleSubmissions         TitleSubmission[]
+  submissionDecisions      SubmissionDecision[]
+  theses                   Thesis[]
+  supervisedAssignments    SupervisorAssignment[]  @relation("SupervisorAssignmentSupervisor")
+  createdAssignments       SupervisorAssignment[]  @relation("SupervisorAssignmentAssignedBy")
+  createdGuidanceSchedules GuidanceSchedule[]
+  guidanceScheduleEvents   GuidanceScheduleEvent[]
+  uploadedRevisions        Revision[]
+  authoredLecturerNotes    LecturerNote[]
+  triggeredStageHistories  ThesisStageHistory[]
+}
+
+model AuthSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenId   String    @unique @db.VarChar(255)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Pengajuan dan keputusan judul
+// ---------------------------------------------------------------------------
+
+model TitleSubmission {
+  id          String                @id @default(uuid()) @db.Uuid
+  studentId   String                @db.Uuid
+  title       String                @db.VarChar(255)
+  abstract    String?               @db.Text
+  status      TitleSubmissionStatus
+  submittedAt DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  student   User                 @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  decisions SubmissionDecision[]
+  thesis    Thesis?
+
+  // Satu pengajuan aktif per mahasiswa (ADR-006). Status aktif: DRAFT, SUBMITTED, UNDER_REVIEW.
+  // Kondisi ditulis dalam bentuk yang dinormalisasi PostgreSQL agar tidak terdeteksi sebagai drift.
+  @@unique([studentId], map: "TitleSubmission_one_active_per_student", where: raw("(status = ANY (ARRAY['DRAFT'::\"TitleSubmissionStatus\", 'SUBMITTED'::\"TitleSubmissionStatus\", 'UNDER_REVIEW'::\"TitleSubmissionStatus\"]))"))
+  @@index([status, createdAt])
+  @@index([studentId])
+}
+
+model SubmissionDecision {
+  id           String                 @id @default(uuid()) @db.Uuid
+  submissionId String                 @db.Uuid
+  actorId      String                 @db.Uuid
+  decision     SubmissionDecisionType
+  note         String?                @db.Text
+  createdAt    DateTime               @default(now())
+
+  submission TitleSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  actor      User            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([submissionId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Skripsi, pembimbing, dan tahapan
+// ---------------------------------------------------------------------------
+
+model Thesis {
+  id                 String       @id @default(uuid()) @db.Uuid
+  sourceSubmissionId String       @unique @db.Uuid
+  studentId          String       @db.Uuid
+  title              String       @db.VarChar(255)
+  currentStage       ThesisStage
+  status             ThesisStatus
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  sourceSubmission      TitleSubmission        @relation(fields: [sourceSubmissionId], references: [id], onDelete: Restrict)
+  student               User                   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  supervisorAssignments SupervisorAssignment[]
+  guidanceSchedules     GuidanceSchedule[]
+  revisions             Revision[]
+  lecturerNotes         LecturerNote[]
+  stageHistories        ThesisStageHistory[]
+
+  @@index([studentId])
+  @@index([currentStage])
+  @@index([status])
+}
+
+model SupervisorAssignment {
+  id           String    @id @default(uuid()) @db.Uuid
+  thesisId     String    @db.Uuid
+  supervisorId String    @db.Uuid
+  assignedById String    @db.Uuid
+  assignedAt   DateTime  @default(now())
+  endedAt      DateTime?
+  endReason    String?   @db.Text
+
+  thesis     Thesis @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  supervisor User   @relation("SupervisorAssignmentSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+  assignedBy User   @relation("SupervisorAssignmentAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  // Satu pembimbing utama aktif per thesis (ADR-007).
+  @@unique([thesisId], map: "SupervisorAssignment_one_active_per_thesis", where: { endedAt: null })
+  @@index([supervisorId, endedAt])
+}
+
+model ThesisStageHistory {
+  id          String      @id @default(uuid()) @db.Uuid
+  thesisId    String      @db.Uuid
+  actorId     String?     @db.Uuid
+  stage       ThesisStage
+  sourceEvent String      @db.VarChar(255)
+  note        String?     @db.Text
+  changedAt   DateTime    @default(now())
+
+  thesis Thesis @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  actor  User?  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([thesisId, changedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Bimbingan, revisi, dan catatan dosen
+// ---------------------------------------------------------------------------
+
+model GuidanceSchedule {
+  id             String                 @id @default(uuid()) @db.Uuid
+  thesisId       String                 @db.Uuid
+  createdById    String                 @db.Uuid
+  scheduledAt    DateTime
+  proposedAt     DateTime?
+  topic          String                 @db.VarChar(255)
+  locationOrLink String?                @db.VarChar(255)
+  status         GuidanceScheduleStatus
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  thesis        Thesis                  @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  createdBy     User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  events        GuidanceScheduleEvent[]
+  lecturerNotes LecturerNote[]
+
+  @@index([thesisId, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model GuidanceScheduleEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  scheduleId     String    @db.Uuid
+  actorId        String    @db.Uuid
+  eventType      String    @db.VarChar(255)
+  previousStatus String?   @db.VarChar(255)
+  newStatus      String?   @db.VarChar(255)
+  reason         String?   @db.Text
+  oldTime        DateTime?
+  proposedTime   DateTime?
+  createdAt      DateTime  @default(now())
+
+  schedule GuidanceSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  actor    User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([scheduleId, createdAt])
+}
+
+model Revision {
+  id               String   @id @default(uuid()) @db.Uuid
+  thesisId         String   @db.Uuid
+  uploadedById     String   @db.Uuid
+  versionNumber    Int
+  originalFileName String   @db.VarChar(255)
+  storedFileName   String   @unique @db.VarChar(255)
+  mimeType         String   @db.VarChar(255)
+  fileSizeBytes    Int
+  summaryOfChanges String?  @db.Text
+  uploadedAt       DateTime @default(now())
+
+  thesis        Thesis         @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  uploadedBy    User           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  lecturerNotes LecturerNote[]
+
+  // Nomor versi unik per thesis (ADR-003).
+  @@unique([thesisId, versionNumber])
+}
+
+model LecturerNote {
+  id             String   @id @default(uuid()) @db.Uuid
+  thesisId       String   @db.Uuid
+  authorId       String   @db.Uuid
+  revisionId     String?  @db.Uuid
+  scheduleId     String?  @db.Uuid
+  correctsNoteId String?  @db.Uuid
+  content        String   @db.Text
+  createdAt      DateTime @default(now())
+
+  thesis       Thesis            @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  author       User              @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  revision     Revision?         @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  schedule     GuidanceSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  correctsNote LecturerNote?     @relation("LecturerNoteCorrection", fields: [correctsNoteId], references: [id], onDelete: Restrict)
+  corrections  LecturerNote[]    @relation("LecturerNoteCorrection")
+
+  @@index([thesisId, createdAt])
+}
