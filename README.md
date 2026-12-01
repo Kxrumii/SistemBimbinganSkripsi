@@ -262,6 +262,7 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 - [Panduan GitHub Actions CI](docs/ci.md)
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
+- [Komponen UI Bersama](docs/frontend-components.md)
 - [Kontrak Database (`database/README.md`)](database/README.md)
 - [Kontrak Infrastruktur (`infra/README.md`)](infra/README.md)
 - [Template Pull Request](.github/pull_request_template.md)
