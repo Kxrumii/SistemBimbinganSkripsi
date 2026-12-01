@@ -1,60 +1,55 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { LoginPage } from './pages/LoginPage';
+import type { ReactElement } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MainLayout } from './components/layout/MainLayout';
-import { DashboardPage } from './pages/DashboardPage';
-import { PengajuanJudulPage } from './pages/PengajuanJudulPage';
-import { JadwalBimbinganPage } from './pages/JadwalBimbinganPage';
-import { BerkasRevisiPage } from './pages/BerkasRevisiPage';
-import { CatatanDosenPage } from './pages/CatatanDosenPage';
-import { MonitoringProgresPage } from './pages/MonitoringProgresPage';
+import { RequireAuth } from './components/routing/RequireAuth';
+import { RequireRole } from './components/routing/RequireRole';
+import { rolesForPath } from './config/navigation';
+import { AuthProvider } from './contexts/AuthContext';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { PengajuanJudulPage } from './pages/judul/PengajuanJudulPage';
+import { JadwalBimbinganPage } from './pages/jadwal/JadwalBimbinganPage';
+import { BerkasRevisiPage } from './pages/revisi/BerkasRevisiPage';
+import { CatatanDosenPage } from './pages/catatan/CatatanDosenPage';
+import { ProgresPage } from './pages/progres/ProgresPage';
+import { KelolaPenggunaPage } from './pages/pengguna/KelolaPenggunaPage';
+import { SkripsiPembimbingPage } from './pages/skripsi/SkripsiPembimbingPage';
+import { MahasiswaBimbinganPage } from './pages/bimbingan/MahasiswaBimbinganPage';
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
-  return <>{children}</>;
-}
-
-function AppRoutes() {
-  return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="/login" element={<LoginPage />} />
-      
-      <Route 
-        path="/app" 
-        element={
-          <ProtectedRoute>
-            <MainLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route index element={<Navigate to="dashboard" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="judul" element={<PengajuanJudulPage />} />
-        <Route path="jadwal" element={<JadwalBimbinganPage />} />
-        <Route path="revisi" element={<BerkasRevisiPage />} />
-        <Route path="catatan" element={<CatatanDosenPage />} />
-        <Route path="progres" element={<MonitoringProgresPage />} />
-        
-        {/* Placeholder untuk link sidebar lainnya */}
-        <Route path="judul" element={<div className="p-8 text-center text-slate-500">Halaman Pengajuan Judul (SBS-07)</div>} />
-        <Route path="jadwal" element={<div className="p-8 text-center text-slate-500">Halaman Jadwal Bimbingan (SBS-08)</div>} />
-        <Route path="revisi" element={<div className="p-8 text-center text-slate-500">Halaman Berkas Revisi (SBS-09)</div>} />
-        <Route path="catatan" element={<div className="p-8 text-center text-slate-500">Halaman Catatan Dosen (SBS-10)</div>} />
-        <Route path="progres" element={<div className="p-8 text-center text-slate-500">Halaman Monitoring Progres (SBS-11)</div>} />
-      </Route>
-
-      <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
-  );
-}
+const guarded = (path: string, element: ReactElement) => (
+  <RequireRole roles={rolesForPath(`/app/${path}`)}>{element}</RequireRole>
+);
 
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<LoginPage />} />
+
+          <Route
+            path="/app"
+            element={
+              <RequireAuth>
+                <MainLayout />
+              </RequireAuth>
+            }
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={guarded('dashboard', <DashboardPage />)} />
+            <Route path="judul" element={guarded('judul', <PengajuanJudulPage />)} />
+            <Route path="bimbingan" element={guarded('bimbingan', <MahasiswaBimbinganPage />)} />
+            <Route path="jadwal" element={guarded('jadwal', <JadwalBimbinganPage />)} />
+            <Route path="revisi" element={guarded('revisi', <BerkasRevisiPage />)} />
+            <Route path="catatan" element={guarded('catatan', <CatatanDosenPage />)} />
+            <Route path="progres" element={guarded('progres', <ProgresPage />)} />
+            <Route path="pengguna" element={guarded('pengguna', <KelolaPenggunaPage />)} />
+            <Route path="skripsi" element={guarded('skripsi', <SkripsiPembimbingPage />)} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
       </BrowserRouter>
     </AuthProvider>
   );

@@ -1,35 +1,23 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
-import { User, UserRole } from '../types';
-
-interface AuthContextType {
-  user: User | null;
-  login: (role: UserRole) => void;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { useState, type ReactNode } from 'react';
+import { AuthContext } from './auth-context';
+import { DEMO_ACCOUNTS } from '../mocks/demoData';
+import type { User } from '../types';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // UBAH BARIS INI: Ganti objek mock menjadi null
-  const [user, setUser] = useState<User | null>(null); 
+  const [user, setUser] = useState<User | null>(null);
 
-  const login = (role: UserRole) => {
-    setUser({ id: '1', name: `User ${role}`, role });
+  const login = async (email: string, password: string) => {
+    // Simulasi delay jaringan
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    const account = DEMO_ACCOUNTS.find((item) => item.email === email.trim().toLowerCase());
+    if (!account || password.length === 0) {
+      throw new Error('Email atau password salah');
+    }
+    setUser(account);
   };
 
   const logout = () => setUser(null);
 
-  return (
-    <AuthContext.Provider value={{ user, login, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
 }

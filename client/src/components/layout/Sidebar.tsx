@@ -1,21 +1,11 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { 
-  LayoutGrid, FileText, Calendar, CheckSquare, MessageSquare, BarChart3, 
-  Settings, LogOut 
-} from 'lucide-react';
+import { useAuth } from '../../contexts/useAuth';
+import { LogOut } from 'lucide-react';
 import { cn } from '../../lib/utils';
-
-const MENU_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, path: '/app/dashboard' },
-  { id: 'judul', label: 'Pengajuan Judul', icon: FileText, path: '/app/judul' },
-  { id: 'jadwal', label: 'Jadwal Bimbingan', icon: Calendar, path: '/app/jadwal' },
-  { id: 'revisi', label: 'Berkas Revisi', icon: CheckSquare, path: '/app/revisi', badge: 3 },
-  { id: 'catatan', label: 'Catatan Dosen', icon: MessageSquare, path: '/app/catatan' },
-  { id: 'progres', label: 'Monitoring Progres', icon: BarChart3, path: '/app/progres' },
-];
+import { getNavItems } from '../../config/navigation';
+import { ROLE_LABEL } from '../../lib/labels';
 
 export function Sidebar() {
   const { user, logout } = useAuth();
@@ -23,6 +13,9 @@ export function Sidebar() {
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!user) return null;
+
+  // Mengambil menu sesuai role user yang sedang login
+  const menuItems = getNavItems(user.role);
 
   return (
     <motion.aside 
@@ -54,11 +47,12 @@ export function Sidebar() {
           </motion.div>
         </div>
 
-        {/* Navigation Menu */}
+        {/* Navigation Menu (Dinamis berdasarkan role) */}
         <nav className="flex flex-col gap-2 w-full px-4">
-          {MENU_ITEMS.map((item) => {
+          {menuItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
+            // Cek apakah path saat ini cocok dengan menu
+            const isActive = location.pathname.startsWith(item.path);
 
             return (
               <Link
@@ -66,12 +60,11 @@ export function Sidebar() {
                 to={item.path}
                 className={cn(
                   "relative flex items-center rounded-2xl transition-all duration-300 group",
-                  // Gunakan mx-auto agar saat mengecil (w-10) posisinya tepat di tengah
                   isExpanded ? "px-4 py-3 gap-4 w-full" : "w-10 h-10 justify-center mx-auto p-0",
                   isActive ? "text-white" : "text-emerald-100/70 hover:bg-white/10 hover:text-white"
                 )}
               >
-                {/* Active Pill (Kotak penanda menu) */}
+                {/* Active Pill */}
                 {isActive && (
                   <motion.div
                     layoutId="active-pill"
@@ -80,7 +73,6 @@ export function Sidebar() {
                   />
                 )}
 
-                {/* Ikon */}
                 <Icon 
                   size={20} 
                   className={cn(
@@ -89,7 +81,6 @@ export function Sidebar() {
                   )} 
                 />
 
-                {/* Teks Menu */}
                 <motion.div 
                   animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }}
                   transition={{ duration: 0.3 }}
@@ -99,57 +90,42 @@ export function Sidebar() {
                     {item.label}
                   </span>
                 </motion.div>
-
-                {/* Badge Angka */}
-                <motion.div
-                  animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }}
-                  transition={{ duration: 0.3 }}
-                  // HANYA gunakan ml-auto saat expanded. Jika collapsed, jangan pakai ml-auto
-                  // agar tidak mendorong ikon ke kiri.
-                  className={cn("overflow-hidden z-10", isExpanded && "ml-auto")}
-                >
-                  {item.badge && (
-                    <span className="bg-amber-400 text-forest-950 text-[10px] font-bold h-5 w-5 rounded-full flex items-center justify-center shrink-0">
-                      {item.badge}
-                    </span>
-                  )}
-                </motion.div>
-
-                {/* Badge Titik (Saat Collapsed) */}
-                {!isExpanded && item.badge && (
-                  <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-amber-400 rounded-full ring-2 ring-[#113d2f] z-20" />
-                )}
               </Link>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom Section */}
+      {/* Bottom Section: User Profile & Logout */}
       <div className="flex flex-col gap-3 w-full px-4">
-        <div className="flex flex-col gap-1 w-full">
-           <button className={cn(
-             "flex items-center text-xs text-emerald-100/60 hover:text-white transition rounded-xl hover:bg-white/5",
-             isExpanded ? "px-4 py-3 gap-4 w-full" : "w-10 h-10 justify-center mx-auto p-0"
-           )}>
-             <Settings size={20} className="shrink-0" />
-             <motion.div animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }} className="overflow-hidden whitespace-nowrap">
-               <span>Pengaturan</span>
-             </motion.div>
-           </button>
-
-           <button onClick={logout} className={cn(
-             "flex items-center text-xs text-rose-300 hover:text-rose-200 transition rounded-xl hover:bg-white/5",
-             isExpanded ? "px-4 py-3 gap-4 w-full" : "w-10 h-10 justify-center mx-auto p-0"
-           )}>
-             <LogOut size={20} className="shrink-0" />
-             <motion.div animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }} className="overflow-hidden whitespace-nowrap">
-               <span>Keluar</span>
-             </motion.div>
-           </button>
-        </div>
-
         
+        {/* Tombol Logout */}
+        <button onClick={logout} className={cn(
+          "flex items-center text-xs text-rose-300 hover:text-rose-200 transition rounded-xl hover:bg-white/5",
+          isExpanded ? "px-4 py-3 gap-4 w-full" : "w-10 h-10 justify-center mx-auto p-0"
+        )}>
+          <LogOut size={20} className="shrink-0" />
+          <motion.div animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }} className="overflow-hidden whitespace-nowrap">
+            <span>Keluar</span>
+          </motion.div>
+        </button>
+
+        {/* Profil User */}
+        <div className={cn(
+          "flex items-center rounded-2xl bg-white/5 border border-white/10 transition-all duration-300 mt-2",
+          isExpanded ? "p-3 gap-3 w-full" : "w-10 h-10 justify-center p-0 mx-auto"
+        )}>
+          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-200 to-emerald-200 text-forest-950 font-bold text-xs flex items-center justify-center shrink-0">
+            {user.name.substring(0, 2).toUpperCase()}
+          </div>
+          <motion.div 
+            animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }}
+            className="overflow-hidden leading-tight whitespace-nowrap flex-1"
+          >
+            <p className="text-xs font-semibold text-white truncate">{user.name}</p>
+            <p className="text-[10px] text-emerald-200/70 truncate">{ROLE_LABEL[user.role]}</p>
+          </motion.div>
+        </div>
       </div>
     </motion.aside>
   );
