@@ -220,6 +220,60 @@ describe('Submission service: keputusan ADMIN', () => {
     assert.equal(theses.length, 1);
     assert.equal(histories.length, 0);
   });
+
+    it('menolak ADMIN yang tidak aktif untuk memulai review dan memberi keputusan', async () => {
+    const student = await factory.createUser('MAHASISWA');
+    const admin = await factory.createUser('ADMIN');
+
+    await prisma.user.update({
+      where: { id: admin.id },
+      data: { status: 'INACTIVE' },
+    });
+
+    const submission = await prisma.titleSubmission.create({
+      data: {
+        studentId: student.id,
+        title: 'Sistem Informasi Pengajuan Judul Skripsi',
+        status: 'SUBMITTED',
+        submittedAt: new Date(),
+      },
+    });
+
+    await assert.rejects(
+      startReviewSubmission(admin.id, submission.id),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.statusCode, 403);
+        assert.equal(error.code, 'FORBIDDEN');
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      reviewSubmission(admin.id, submission.id, {
+        decision: 'APPROVED',
+        note: 'Judul disetujui.',
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.statusCode, 403);
+        assert.equal(error.code, 'FORBIDDEN');
+        return true;
+      },
+    );
+
+    const unchanged = await prisma.titleSubmission.findUniqueOrThrow({
+      where: { id: submission.id },
+    });
+
+    assert.equal(unchanged.status, 'SUBMITTED');
+
+    const decisions = await prisma.submissionDecision.findMany({
+      where: { submissionId: submission.id },
+    });
+
+    assert.equal(decisions.length, 0);
+  });
 });
 
 describe('Submission service: akses mahasiswa', () => {
