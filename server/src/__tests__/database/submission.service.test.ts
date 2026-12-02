@@ -530,4 +530,56 @@ describe('Submission service: daftar pengajuan mahasiswa', () => {
       false,
     );
   });
+
+  it('memfilter pengajuan berdasarkan status, judul, tanggal, dan kepemilikan mahasiswa', async () => {
+    const student = await factory.createUser('MAHASISWA');
+    const otherStudent = await factory.createUser('MAHASISWA');
+
+    const matchingSubmission = await prisma.titleSubmission.create({
+      data: {
+        studentId: student.id,
+        title: 'Sistem Informasi Akademik Terpadu',
+        status: 'DRAFT',
+        createdAt: new Date('2026-11-10T10:00:00.000Z'),
+      },
+    });
+
+    await prisma.titleSubmission.create({
+      data: {
+        studentId: student.id,
+        title: 'Aplikasi Inventaris Barang',
+        status: 'WITHDRAWN',
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+      },
+    });
+
+    await prisma.titleSubmission.create({
+      data: {
+        studentId: student.id,
+        title: 'Sistem Informasi Akademik Lama',
+        status: 'REJECTED',
+        createdAt: new Date('2026-11-10T12:00:00.000Z'),
+      },
+    });
+
+    await prisma.titleSubmission.create({
+      data: {
+        studentId: otherStudent.id,
+        title: 'Sistem Informasi Akademik Mahasiswa Lain',
+        status: 'DRAFT',
+        createdAt: new Date('2026-11-10T13:00:00.000Z'),
+      },
+    });
+
+    const result = await listStudentSubmissions(student.id, {
+      status: 'DRAFT',
+      search: 'akademik',
+      from: '2026-11-10',
+      to: '2026-11-10',
+    });
+
+    assert.equal(result.data.length, 1);
+    assert.equal(result.data[0]?.id, matchingSubmission.id);
+    assert.equal(result.meta.totalItems, 1);
+  });
 });

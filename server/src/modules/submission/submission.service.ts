@@ -658,19 +658,26 @@ function getPagination(input: PaginationInput = {}) {
   };
 }
 
+export interface ListStudentSubmissionsInput extends PaginationInput {
+  status?: SubmissionStatus;
+  search?: string;
+  from?: string;
+  to?: string;
+}
+
 /**
  * Mengambil seluruh riwayat pengajuan milik mahasiswa.
  * Mahasiswa hanya dapat melihat pengajuannya sendiri.
  */
+
 export async function listStudentSubmissions(
   studentId: string,
-  input: PaginationInput = {},
+  input: ListStudentSubmissionsInput = {},
 ) {
   if (!studentId.trim()) {
     throw new AppError(401, 'UNAUTHENTICATED', 'Pengguna belum terautentikasi.');
   }
 
-  const pagination = getPagination(input);
   const prisma = getPrismaClient();
 
   const student = await prisma.user.findFirst({
@@ -686,7 +693,47 @@ export async function listStudentSubmissions(
     throw new AppError(403, 'FORBIDDEN', 'Akses hanya untuk mahasiswa aktif.');
   }
 
-  const where = { studentId };
+  if (
+    input.status !== undefined &&
+    !SUBMISSION_STATUSES.includes(input.status)
+  ) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Filter status tidak valid.');
+  }
+
+  const pagination = getPagination(input);
+  const search = input.search?.trim();
+
+  const fromDate = input.from ? parseDateFilter(input.from) : undefined;
+  const toDate = input.to ? parseDateFilter(input.to, true) : undefined;
+
+  if (fromDate && toDate && fromDate >= toDate) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Tanggal awal tidak boleh melebihi tanggal akhir.',
+    );
+  }
+
+  const where = {
+    studentId,
+    ...(input.status ? { status: input.status } : {}),
+    ...(fromDate || toDate
+      ? {
+          createdAt: {
+            ...(fromDate ? { gte: fromDate } : {}),
+            ...(toDate ? { lt: toDate } : {}),
+          },
+        }
+      : {}),
+    ...(search
+      ? {
+          title: {
+            contains: search,
+            mode: 'insensitive' as const,
+          },
+        }
+      : {}),
+  };
 
   const [data, totalItems] = await Promise.all([
     prisma.titleSubmission.findMany({
