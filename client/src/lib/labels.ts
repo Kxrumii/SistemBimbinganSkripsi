@@ -1,0 +1,40 @@
+import type {
+  GuidanceScheduleStatus,
+  ProgressStep,
+  TitleSubmissionStatus,
+  UserRole,
+} from '../types';
+
+export const ROLE_LABEL: Record<UserRole, string> = {
+  ADMIN: 'Administrator',
+  DOSEN: 'Dosen Pembimbing',
+  MAHASISWA: 'Mahasiswa',
+};
+
+// Urutan ini dipakai StageTimeline. Tidak ada persentase.
+export const PROGRESS_STEPS: { key: ProgressStep; label: string }[] = [
+  { key: 'TITLE_SUBMITTED', label: 'Pengajuan Judul' },
+  { key: 'TITLE_APPROVED', label: 'Judul Disetujui' },
+  { key: 'SUPERVISOR_ASSIGNED', label: 'Pembimbing Ditetapkan' },
+  { key: 'GUIDANCE_IN_PROGRESS', label: 'Bimbingan Berjalan' },
+  { key: 'REVISION_IN_PROGRESS', label: 'Revisi Berjalan' },
+  { key: 'COMPLETED', label: 'Selesai' },
+];
+
+export const SUBMISSION_STATUS_LABEL: Record<TitleSubmissionStatus, string> = {
+  DRAFT: 'Draf',
+  SUBMITTED: 'Diajukan',
+  UNDER_REVIEW: 'Sedang Ditinjau',
+  APPROVED: 'Disetujui',
+  REJECTED: 'Ditolak',
+  WITHDRAWN: 'Ditarik',
+};
+
+export const SCHEDULE_STATUS_LABEL: Record<GuidanceScheduleStatus, string> = {
+  PENDING: 'Menunggu Konfirmasi',
+  RESCHEDULE_PROPOSED: 'Usulan Ganti Waktu',
+  CONFIRMED: 'Terkonfirmasi',
+  REJECTED: 'Ditolak',
+  CANCELLED: 'Dibatalkan',
+  COMPLETED: 'Selesai',
+};
