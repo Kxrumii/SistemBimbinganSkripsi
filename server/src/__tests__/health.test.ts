@@ -12,16 +12,19 @@ const TEST_CONFIG: AppEnv = {
   clientOrigin: 'http://localhost:5173',
   databaseUrl: 'postgresql://test_user:test_pass@localhost:5432/sbs_test?schema=public',
   uploadDir: './storage/revisions',
+  jwtSecret: 'test-only-secret-minimal-32-characters-long',
+  sessionTtlMs: 3_600_000,
 };
 
 describe('loadEnv validation', () => {
   it('parses valid environment configuration with default API_HOST 127.0.0.1', () => {
-    const config = loadEnv({
+        const config = loadEnv({
       NODE_ENV: 'production',
       API_PORT: '4000',
       CLIENT_ORIGIN: 'https://sbs.example.test',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
 
     assert.equal(config.nodeEnv, 'production');
@@ -32,19 +35,21 @@ describe('loadEnv validation', () => {
   });
 
   it('accepts explicit API_HOST for container binding and rejects invalid API_HOST', () => {
-    const containerConfig = loadEnv({
+      const containerConfig = loadEnv({
       API_HOST: '0.0.0.0',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
     assert.equal(containerConfig.apiHost, '0.0.0.0');
 
     assert.throws(
       () =>
-        loadEnv({
+                loadEnv({
           API_HOST: 'http://127.0.0.1',
           DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
           UPLOAD_DIR: '/app/storage/revisions',
+          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
         }),
       /API_HOST must be a valid bind IP or hostname/,
     );
