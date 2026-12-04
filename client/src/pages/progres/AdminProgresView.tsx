@@ -1,24 +1,31 @@
-import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { FilterSelect } from '../../components/ui/FilterSelect';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { Pagination } from '../../components/ui/Pagination';
+import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
-import { PROGRESS_STEPS } from '../../lib/labels';
-import { DEMO_THESES, type DemoThesis } from '../../mocks/demoData';
-import type { ProgressStep } from '../../types';
+import { useApiData } from '../../hooks/useApiData';
+import { PROGRESS_STEPS, THESIS_STAGE_FILTER_OPTIONS } from '../../lib/labels';
+import { fetchDashboardSummary, fetchTheses, type ThesisView } from '../../lib/monitoringApi';
+import type { ThesisStage } from '../../types';
 
-function stageLabel(stage: ProgressStep): string {
+function stageLabel(stage: ThesisStage): string {
   return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
 }
 
-function stageTone(stage: ProgressStep): StatusTone {
+function stageTone(stage: ThesisStage): StatusTone {
   if (stage === 'COMPLETED') return 'success';
   if (stage === 'TITLE_APPROVED') return 'warning';
   return 'info';
 }
 
-const COLUMNS: DataTableColumn<DemoThesis>[] = [
+const PAGE_SIZE = 10;
+
+const COLUMNS: DataTableColumn<ThesisView>[] = [
   {
     key: 'studentName',
     header: 'Mahasiswa',
@@ -51,22 +58,57 @@ const COLUMNS: DataTableColumn<DemoThesis>[] = [
   },
 ];
 
+const STAGE_OPTIONS = [
+  { value: 'all', label: 'Semua Tahap' },
+  ...THESIS_STAGE_FILTER_OPTIONS.map((option) => ({ value: option.key, label: option.label })),
+];
+
 export function AdminProgresView() {
   const [query, setQuery] = useState('');
-  const [stageFilter, setStageFilter] = useState<'all' | ProgressStep>('all');
+  const [stageFilter, setStageFilter] = useState<'all' | ThesisStage>('all');
+  const [page, setPage] = useState(1);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
 
-  const total = DEMO_THESES.length;
-  const inProgress = DEMO_THESES.filter((thesis) => thesis.status === 'ACTIVE').length;
-  const completed = DEMO_THESES.filter((thesis) => thesis.status === 'COMPLETED').length;
+  // Pencarian ke server diberi jeda agar tidak mengirim permintaan tiap ketikan
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
-  const keyword = query.trim().toLowerCase();
-  const rows = DEMO_THESES.filter((thesis) => {
-    if (stageFilter !== 'all' && thesis.currentStage !== stageFilter) return false;
-    if (!keyword) return true;
-    return (
-      thesis.studentName.toLowerCase().includes(keyword) || thesis.title.toLowerCase().includes(keyword)
-    );
-  });
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedQuery, stageFilter]);
+
+  const listHook = useApiData(
+    () =>
+      fetchTheses({
+        q: debouncedQuery || undefined,
+        stage: stageFilter === 'all' ? undefined : stageFilter,
+        page,
+        pageSize: PAGE_SIZE,
+      }),
+    [debouncedQuery, stageFilter, page],
+  );
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+
+  const reload = () => {
+    listHook.reload();
+    summaryHook.reload();
+  };
+
+  if (listHook.loading || summaryHook.loading) {
+    return <LoadingState label="Memuat daftar skripsi..." />;
+  }
+  const firstError = listHook.error ?? summaryHook.error;
+  if (firstError) return <ErrorState message={firstError} onRetry={reload} />;
+
+  const list = listHook.data;
+  const summary = summaryHook.data;
+  if (!list || !summary || summary.role !== 'ADMIN') return null;
+
+  const total = Object.values(summary.theses).reduce((acc, count) => acc + count, 0);
+  const inProgress = summary.thesisStatuses.ACTIVE;
+  const completed = summary.thesisStatuses.COMPLETED;
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto">
@@ -76,28 +118,16 @@ export function AdminProgresView() {
         description="Daftar seluruh skripsi beserta tahapan terakhir dan pembimbing aktif."
         actions={
           <>
-            <div className="relative w-full md:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-              <input
-                type="text"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Cari nama atau judul..."
-                className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-              />
-            </div>
-            <select
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Cari nama atau judul..."
+            />
+            <FilterSelect
               value={stageFilter}
-              onChange={(event) => setStageFilter(event.target.value as 'all' | ProgressStep)}
-              className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-8 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="all">Semua Tahap</option>
-              {PROGRESS_STEPS.map((step) => (
-                <option key={step.key} value={step.key}>
-                  {step.label}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setStageFilter(value as 'all' | ThesisStage)}
+              options={STAGE_OPTIONS}
+            />
           </>
         }
       />
@@ -120,9 +150,15 @@ export function AdminProgresView() {
       <Card title="Daftar Skripsi" className="overflow-hidden">
         <DataTable
           columns={COLUMNS}
-          rows={rows}
+          rows={list.items}
           getRowKey={(row) => row.id}
           emptyMessage="Tidak ada skripsi yang cocok dengan filter."
+        />
+        <Pagination
+          page={list.meta.page}
+          totalPages={list.meta.totalPages}
+          totalItems={list.meta.totalItems}
+          onChange={setPage}
         />
       </Card>
     </div>

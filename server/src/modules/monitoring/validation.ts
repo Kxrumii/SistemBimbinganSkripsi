@@ -1,0 +1,40 @@
+import { z } from 'zod';
+import { ThesisStage, ThesisStatus } from '../../generated/prisma/enums.js';
+import type { ListQuerySpec } from '../../utils/query.js';
+import { parseListQuery, type ListQuery } from '../../utils/query.js';
+
+/**
+ * Filter enum daftar skripsi (api-contract §4: `stage`, `status`).
+ * `supervisorId` bertipe teks karena divalidasi sebagai UUID di service
+ * (hanya ADMIN — lihat `buildThesisWhere`).
+ */
+export const thesisListSpec: ListQuerySpec = {
+  enums: {
+    stage: Object.values(ThesisStage),
+    status: Object.values(ThesisStatus),
+  },
+  dates: [],
+  text: ['supervisorId'],
+  sorts: [],
+};
+
+/**
+ * Query `GET /theses` — allowlist ketat (SBS-11 / ADR-009).
+ * Hanya `page`, `pageSize`, `q`, `stage`, `status`, `supervisorId`;
+ * `sort` selalu ditolak karena endpoint ini tidak menyatakan sorts.
+ */
+export function parseThesisListQuery(raw: unknown): ListQuery {
+  return parseListQuery(raw, thesisListSpec);
+}
+
+/** Parameter path `:id` — UUID wajib (api-contract §1: ID tidak valid → 400). */
+export const idParamSchema = z.object({ id: z.uuid() });
+
+/** Body `POST /theses/:id/complete` — catatan bebas, opsional (CLR-001). */
+export const completeThesisBodySchema = z.object({
+  note: z
+    .preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().min(3).max(500))
+    .optional(),
+});
+
+export type CompleteThesisBody = z.infer<typeof completeThesisBodySchema>;

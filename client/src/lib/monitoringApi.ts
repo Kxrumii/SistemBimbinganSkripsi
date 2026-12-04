@@ -1,0 +1,299 @@
+import type {
+  GuidanceScheduleStatus,
+  ProgressStep,
+  ThesisStage,
+  TitleSubmissionStatus,
+} from '../types';
+import { apiFetch, type ApiListMeta } from './apiClient';
+
+/**
+ * Lapisan API monitoring progres (SBS-11): daftar skripsi, detail, riwayat
+ * tahap, penyelesaian, dan ringkasan dashboard peran. Semua berasal dari
+ * endpoint server; tidak ada data tiruan (mocks/demoData) di sini.
+ */
+
+export type ThesisStatus = 'ACTIVE' | 'COMPLETED';
+
+export interface ThesisView {
+  id: string;
+  title: string;
+  currentStage: ThesisStage;
+  status: ThesisStatus;
+  createdAt: string;
+  updatedAt: string;
+  studentId: string;
+  studentName: string;
+  supervisorId: string | null;
+  supervisorName: string | null;
+}
+
+interface ThesisListDto {
+  id: string;
+  title: string;
+  currentStage: ThesisStage;
+  status: ThesisStatus;
+  createdAt: string;
+  updatedAt: string;
+  student: { id: string; name: string; email: string };
+  sourceSubmission: { id: string; status: TitleSubmissionStatus; submittedAt: string | null };
+  supervisor: { id: string; name: string; email: string; assignedAt: string; assignmentId: string } | null;
+}
+
+function toThesisView(dto: ThesisListDto): ThesisView {
+  return {
+    id: dto.id,
+    title: dto.title,
+    currentStage: dto.currentStage,
+    status: dto.status,
+    createdAt: dto.createdAt,
+    updatedAt: dto.updatedAt,
+    studentId: dto.student.id,
+    studentName: dto.student.name,
+    supervisorId: dto.supervisor?.id ?? null,
+    supervisorName: dto.supervisor?.name ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GET /theses — daftar ter-scope + filter allowlist + pagination
+// ---------------------------------------------------------------------------
+
+export interface ThesisListParams {
+  q?: string;
+  stage?: ThesisStage;
+  status?: ThesisStatus;
+  supervisorId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ThesisListResult {
+  items: ThesisView[];
+  meta: ApiListMeta;
+}
+
+export async function fetchTheses(params: ThesisListParams = {}): Promise<ThesisListResult> {
+  const search = new URLSearchParams();
+  if (params.q) search.set('q', params.q);
+  if (params.stage) search.set('stage', params.stage);
+  if (params.status) search.set('status', params.status);
+  if (params.supervisorId) search.set('supervisorId', params.supervisorId);
+  if (params.page) search.set('page', String(params.page));
+  if (params.pageSize) search.set('pageSize', String(params.pageSize));
+  const suffix = search.toString();
+
+  const response = await apiFetch<ThesisListDto[]>(`/theses${suffix ? `?${suffix}` : ''}`);
+  const meta: ApiListMeta = response.meta ?? {
+    page: 1,
+    pageSize: response.data.length,
+    totalItems: response.data.length,
+    totalPages: 1,
+  };
+  return { items: response.data.map(toThesisView), meta };
+}
+
+// ---------------------------------------------------------------------------
+// GET /theses/:id/stage-history
+// ---------------------------------------------------------------------------
+
+export interface StageHistoryEntry {
+  stage: ProgressStep;
+  sourceEvent: string;
+  note: string | null;
+  changedAt: string;
+  actor: { id: string; name: string } | null;
+}
+
+export interface StageHistoryResult {
+  thesisId: string;
+  currentStage: ThesisStage;
+  history: StageHistoryEntry[];
+}
+
+export async function fetchStageHistory(thesisId: string): Promise<StageHistoryResult> {
+  const response = await apiFetch<StageHistoryResult>(`/theses/${thesisId}/stage-history`);
+  return response.data;
+}
+
+// ---------------------------------------------------------------------------
+// GET /theses/:id — detail termasuk pembimbing aktif
+// ---------------------------------------------------------------------------
+
+export interface ThesisScheduleView {
+  id: string;
+  scheduledAt: string;
+  topic: string;
+  locationOrLink: string | null;
+  status: GuidanceScheduleStatus;
+  createdAt: string;
+}
+
+export interface ThesisRevisionView {
+  id: string;
+  versionNumber: number;
+  originalFileName: string;
+  fileSizeBytes: number;
+  summaryOfChanges: string | null;
+  uploadedAt: string;
+  uploadedBy: { id: string; name: string };
+}
+
+export interface ThesisNoteView {
+  id: string;
+  content: string;
+  createdAt: string;
+  author: { id: string; name: string };
+}
+
+export interface ThesisStageHistoryRow {
+  id: string;
+  stage: ThesisStage;
+  sourceEvent: string;
+  note: string | null;
+  changedAt: string;
+  actor: { id: string; name: string } | null;
+}
+
+interface ThesisDetailDto extends ThesisListDto {
+  supervisor: {
+    id: string;
+    name: string;
+    email: string;
+    identityNumber: string | null;
+    assignedAt: string;
+    assignmentId: string;
+  } | null;
+  stageHistories: ThesisStageHistoryRow[];
+  revisions: ThesisRevisionView[];
+  guidanceSchedules: ThesisScheduleView[];
+  lecturerNotes: ThesisNoteView[];
+}
+
+export interface ThesisDetailView extends ThesisView {
+  supervisorIdentityNumber: string | null;
+  stageHistories: ThesisStageHistoryRow[];
+  revisions: ThesisRevisionView[];
+  guidanceSchedules: ThesisScheduleView[];
+  lecturerNotes: ThesisNoteView[];
+}
+
+function toThesisDetail(dto: ThesisDetailDto): ThesisDetailView {
+  return {
+    ...toThesisView(dto),
+    supervisorIdentityNumber: dto.supervisor?.identityNumber ?? null,
+    stageHistories: dto.stageHistories,
+    revisions: dto.revisions,
+    guidanceSchedules: dto.guidanceSchedules,
+    lecturerNotes: dto.lecturerNotes,
+  };
+}
+
+export async function fetchThesis(thesisId: string): Promise<ThesisDetailView> {
+  const response = await apiFetch<ThesisDetailDto>(`/theses/${thesisId}`);
+  return toThesisDetail(response.data);
+}
+
+// ---------------------------------------------------------------------------
+// POST /theses/:id/complete — CLR-001, hanya DOSEN pembimbing aktif
+// ---------------------------------------------------------------------------
+
+export async function completeThesis(thesisId: string, note?: string): Promise<ThesisDetailView> {
+  const response = await apiFetch<ThesisDetailDto>(`/theses/${thesisId}/complete`, {
+    method: 'POST',
+    body: JSON.stringify(note ? { note } : {}),
+  });
+  return toThesisDetail(response.data);
+}
+
+// ---------------------------------------------------------------------------
+// GET /dashboard/summary — ringkasan peran
+// ---------------------------------------------------------------------------
+
+export type StageCounts = Record<ThesisStage, number>;
+export type SubmissionCounts = Record<TitleSubmissionStatus, number>;
+export type ThesisStatusCounts = Record<ThesisStatus, number>;
+
+export interface ScheduleView {
+  id: string;
+  scheduledAt: string;
+  topic: string;
+  status: GuidanceScheduleStatus;
+  thesisId: string;
+  thesisTitle: string;
+  studentName: string;
+}
+
+interface ScheduleDto {
+  id: string;
+  scheduledAt: string;
+  topic: string;
+  status: GuidanceScheduleStatus;
+  thesis: { id: string; title: string; student: { id: string; name: string } };
+}
+
+function toScheduleView(dto: ScheduleDto): ScheduleView {
+  return {
+    id: dto.id,
+    scheduledAt: dto.scheduledAt,
+    topic: dto.topic,
+    status: dto.status,
+    thesisId: dto.thesis.id,
+    thesisTitle: dto.thesis.title,
+    studentName: dto.thesis.student.name,
+  };
+}
+
+export interface AdminDashboardSummary {
+  role: 'ADMIN';
+  titleSubmissions: SubmissionCounts;
+  theses: StageCounts;
+  thesisStatuses: ThesisStatusCounts;
+  upcomingSchedules: ScheduleView[];
+}
+
+export interface DosenDashboardSummary {
+  role: 'DOSEN';
+  activeStudents: number;
+  theses: StageCounts;
+  upcomingSchedules: ScheduleView[];
+}
+
+export interface MahasiswaDashboardSummary {
+  role: 'MAHASISWA';
+  thesis: ThesisView | null;
+  upcomingSchedules: ScheduleView[];
+}
+
+export type DashboardSummary = AdminDashboardSummary | DosenDashboardSummary | MahasiswaDashboardSummary;
+
+export async function fetchDashboardSummary(): Promise<DashboardSummary> {
+  const response = await apiFetch<{ role: string } & Record<string, unknown>>('/dashboard/summary');
+  const data = response.data;
+  const upcomingSchedules = Array.isArray(data.upcomingSchedules)
+    ? (data.upcomingSchedules as ScheduleDto[]).map(toScheduleView)
+    : [];
+
+  if (data.role === 'ADMIN') {
+    return {
+      role: 'ADMIN',
+      titleSubmissions: data.titleSubmissions as SubmissionCounts,
+      theses: data.theses as StageCounts,
+      thesisStatuses: data.thesisStatuses as ThesisStatusCounts,
+      upcomingSchedules,
+    };
+  }
+  if (data.role === 'DOSEN') {
+    return {
+      role: 'DOSEN',
+      activeStudents: data.activeStudents as number,
+      theses: data.theses as StageCounts,
+      upcomingSchedules,
+    };
+  }
+  const thesisDto = (data.thesis ?? null) as ThesisListDto | null;
+  return {
+    role: 'MAHASISWA',
+    thesis: thesisDto ? toThesisView(thesisDto) : null,
+    upcomingSchedules,
+  };
+}

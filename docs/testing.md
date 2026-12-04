@@ -128,3 +128,34 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Endpoint via `web`: `GET /healthz` (`200 ok`), `GET /` (`200` HTML), `GET /api/v1/health` (`200` JSON `status: "ok"`).
   - Isolasi & Runtime: `api` dan `db` `host_published=[]`, jaringan `internal` memiliki `Internal=true`, `api` memakai host DB `db:5432`, `api` berjalan sebagai `uid=1000(node)`, `web` berjalan sebagai `uid=101(nginx)` (`nginx version: nginx/1.30.6`), `nginx -t` lulus, `nginx -T` memuat `client_max_body_size 12m;` pada `location /api/`.
   - Keamanan & Persistensi: `.env` absen di image, log bebas credential, `git diff --check` bersih, `rg` bebas penyebutan host privat dan `localStorage`/`sessionStorage`; penanda sementara DB & `/app/storage/revisions` tidak bocor via `web`, bertahan setelah `restart db api` dan `up -d --force-recreate`, lalu dibersihkan sebelum `down` (tanpa `-v`).
+
+### Verifikasi `SBS-11` Monitoring Progres (4 Desember 2026, lokal)
+
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, `npm run build` lulus; `npm test` (unit allowlist query) `41/41` lulus; `npm run test:db --workspace=server` `96/96` lulus (55 baseline + 41 `monitoring.test.ts` baru terhadap PostgreSQL nyata).
+- **Smoke endpoint aktual (dev server + seed, melalui Vite proxy `http://localhost:5173/api/v1`):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `POST /auth/login` admin, dosen1, mhs1 | `200`, `csrfToken` terbit |
+  | `GET /theses` tanpa sesi | `401 UNAUTHENTICATED` |
+  | `GET /theses?pageSize=2` (admin) | `200`, `meta: {page:1, pageSize:2, totalItems:3, totalPages:2}` |
+  | `GET /theses?foo=1` | `400 VALIDATION_ERROR` (allowlist) |
+  | `GET /theses?stage=SELESAI` | `400 VALIDATION_ERROR` (enum) |
+  | `GET /theses?sort=title` | `400 VALIDATION_ERROR` (endpoint tanpa allowlist sort) |
+  | `GET /theses?supervisorId=<dosen1>` (admin) | `200`, tepat 1 skripsi dosen1 |
+  | `GET /theses` dosen1 | `200`, hanya mahasiswa bimbingan aktif (1 data) |
+  | `GET /theses` mhs1 | `200`, hanya skripsi miliknya (1 data) |
+  | `GET /theses/<skripsi-mhs4>` (sesi mhs1) | `404 NOT_FOUND` (lintas scope tidak membocorkan) |
+  | `GET /dashboard/summary` admin | `200`, agregat pengajuan + tahapan + jadwal mendatang |
+  | `GET /dashboard/summary` dosen1 | `200`, `activeStudents: 1` |
+  | `GET /dashboard/summary` mhs1 | `200`, `thesis` milik sendiri + jadwal mendatang |
+  | `GET /theses/<mhs1>/stage-history` (dosen1) | `200`, 4 entri (`TITLE_SUBMITTED` digabung dari `submittedAt`) |
+  | `POST /theses/<mhs1>/complete` (dosen1, bukan tahap REVISION) | `409 INVALID_STATE_TRANSITION` |
+  | `POST .../complete` (sesi mhs1) | `403 FORBIDDEN` (role) |
+  | `POST .../complete` tanpa Origin | `403 INVALID_ORIGIN` |
+  | `POST .../complete` Origin tanpa CSRF | `403 CSRF_REQUIRED` |
+- **Console browser (login admin/dosen/mahasiswa + dashboard & monitoring progres):** 0 error JS; permintaan `401` hanya pada `GET /auth/me` saat restore sesi sebelum login (diharapkan).
+- **Screenshot bukti UI terhubung ke API/PostgreSQL** (`docs/evidence/sbs-11/`):
+  - `admin-dashboard.jpeg`, `admin-progres.jpeg` — daftar + filter/pagination dari `GET /theses` & `/dashboard/summary`.
+  - `dosen-dashboard.jpeg`, `dosen-progres-timeline.jpeg` — ringkasan dosen + lini masa dari `GET /theses/:id/stage-history`.
+  - `mahasiswa-dashboard.jpeg`, `mahasiswa-progres-timeline.jpeg` — skripsi milik sendiri + log peristiwa dari data nyata.
