@@ -49,6 +49,7 @@ describe('Submission service: keputusan ADMIN', () => {
 
     assert.equal(result.submission?.status, 'APPROVED');
     assert.ok(result.thesis);
+    assert.equal(result.thesisId, result.thesis.id);
     assert.equal(result.thesis?.sourceSubmissionId, submission.id);
     assert.equal(result.thesis?.studentId, student.id);
     assert.equal(result.thesis?.currentStage, 'TITLE_APPROVED');
@@ -139,6 +140,7 @@ describe('Submission service: keputusan ADMIN', () => {
 
     assert.equal(result.submission?.status, 'REJECTED');
     assert.equal(result.thesis, null);
+    assert.equal(result.thesisId, null);
 
     const decisions = await prisma.submissionDecision.findMany({
       where: { submissionId: submission.id },

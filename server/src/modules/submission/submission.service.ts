@@ -573,6 +573,7 @@ export async function reviewSubmission(
       return {
         submission: updatedSubmission,
         thesis,
+        thesisId: thesis?.id ?? null,
       };
     });
   } catch (error) {
