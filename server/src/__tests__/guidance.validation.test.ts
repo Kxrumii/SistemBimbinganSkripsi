@@ -7,9 +7,13 @@ import {
   validateGuidanceScheduleInput,
 } from '../modules/guidance/guidance.validation.js';
 
+function futureDateTime() {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+}
+
 const validInput = {
   topic: 'Bimbingan Bab 1',
-  scheduledAt: '2026-12-03T09:00:00+07:00',
+  scheduledAt: futureDateTime(),
   locationOrLink: 'Ruang dosen',
 };
 
@@ -49,11 +53,20 @@ test('topik wajib diisi', () => {
   );
 });
 
-test('topik maksimal 255 karakter', () => {
+test('topik maksimal 200 karakter', () => {
   assertInvalidInput(() =>
     validateGuidanceScheduleInput({
       ...validInput,
-      topic: 'a'.repeat(256),
+      topic: 'a'.repeat(201),
+    }),
+  );
+});
+
+test('topik minimal 3 karakter', () => {
+  assertInvalidInput(() =>
+    validateGuidanceScheduleInput({
+      ...validInput,
+      topic: 'ab',
     }),
   );
 });
@@ -91,7 +104,7 @@ test('input jadwal selain object ditolak', () => {
 
 test('reschedule menerima proposedAt dengan timezone', () => {
   const result = validateGuidanceRescheduleInput({
-    proposedAt: '2026-12-04T10:00:00+07:00',
+    proposedAt: futureDateTime(),
   });
 
   assert.ok(result.proposedAt instanceof Date);

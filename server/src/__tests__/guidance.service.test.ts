@@ -8,6 +8,8 @@ import {
   type GuidanceRepository,
   type GuidanceScheduleRecord,
   type GuidanceSchedulePatch,
+  type GuidanceScheduleListRecord,
+  type GuidanceScheduleDetailRecord,
 } from '../modules/guidance/guidance.service.js';
 
 const student: GuidanceActor = {
@@ -62,6 +64,18 @@ function createRepository(
   }> = [];
 
   let failEvent = false;
+  let thesisStage: 'SUPERVISOR_ASSIGNED' | 'GUIDANCE_IN_PROGRESS' =
+    'SUPERVISOR_ASSIGNED';
+
+  const stageHistories: Array<Record<string, unknown>> = [];
+
+  let mockSchedules: Awaited<
+    ReturnType<GuidanceRepository['listSchedules']>
+  > = [];
+
+  let mockDetail: Awaited<
+    ReturnType<GuidanceRepository['findScheduleDetail']>
+  > = null;
 
   const repository: GuidanceRepository = {
     async transaction(work) {
@@ -121,6 +135,26 @@ function createRepository(
       return thesisActive;
     },
 
+    async advanceThesisToGuidanceStageIfNeeded(
+      _thesisId,
+      actorId,
+    ) {
+      if (thesisStage !== 'SUPERVISOR_ASSIGNED') {
+        return false;
+      }
+
+      thesisStage = 'GUIDANCE_IN_PROGRESS';
+
+      stageHistories.push({
+        thesisId,
+        actorId,
+        stage: 'GUIDANCE_IN_PROGRESS',
+        sourceEvent: 'FIRST_GUIDANCE_COMPLETED',
+      });
+
+      return true;
+    },
+
     async isActiveSupervisor(_thesisId, lecturerId) {
       return activeSupervisor && lecturerId === lecturer.id;
     },
@@ -148,12 +182,31 @@ function createRepository(
           | null,
       };
     },
+
+    async listSchedules(_query) {
+      return mockSchedules;
+    },
+
+    async findScheduleDetail(id, actor) {
+      if (
+        mockDetail?.id === id &&
+        (actor.role === 'ADMIN' ||
+          (actor.role === 'MAHASISWA' && actor.id === student.id) ||
+          (actor.role === 'DOSEN' && actor.id === lecturer.id))
+      ) {
+        return mockDetail;
+      }
+
+      return null;
+    },
   };
 
   return {
     repository,
     events,
     updates,
+    stageHistories,
+    getThesisStage: () => thesisStage,
     getSchedule: () => schedule,
     setStudentOwner: (value: boolean) => {
       studentOwner = value;
@@ -173,6 +226,12 @@ function createRepository(
     setFailEvent: (value: boolean) => {
       failEvent = value;
     },
+    setMockSchedules: (value: typeof mockSchedules) => {
+      mockSchedules = value;
+    },
+    setMockDetail: (value: typeof mockDetail) => {
+      mockDetail = value;
+    },
   };
 }
 
@@ -188,6 +247,72 @@ function assertAppError(
     return true;
   });
 }
+
+test('mahasiswa dapat melihat daftar jadwal miliknya', async () => {
+  const mock = createRepository();
+  const service = new GuidanceService(mock.repository);
+
+  const schedules: GuidanceScheduleListRecord[] = [
+    {
+      ...makeSchedule(),
+      student: {
+        id: student.id,
+        name: 'Mahasiswa Test',
+      },
+    },
+  ];
+
+  mock.setMockSchedules(schedules);
+
+  const result = await service.list(student, {
+    status: 'PENDING',
+  });
+
+  assert.deepEqual(result, schedules);
+});
+
+test('filter tanggal mulai yang melewati tanggal akhir ditolak', async () => {
+  const service = new GuidanceService(createRepository().repository);
+
+  await assertAppError(
+    () => service.list(student, {
+      from: new Date('2026-12-10T00:00:00.000Z'),
+      to: new Date('2026-12-05T00:00:00.000Z'),
+    }),
+    400,
+    'INVALID_GUIDANCE_INPUT',
+  );
+});
+
+test('detail jadwal beserta event berhasil dikembalikan', async () => {
+  const mock = createRepository();
+  const service = new GuidanceService(mock.repository);
+
+  const detail: GuidanceScheduleDetailRecord = {
+    ...makeSchedule(),
+    student: {
+      id: student.id,
+      name: 'Mahasiswa Test',
+    },
+    events: [],
+  };
+
+  mock.setMockDetail(detail);
+
+  const result = await service.getDetail(student, scheduleId);
+
+  assert.deepEqual(result, detail);
+});
+
+test('detail jadwal yang tidak ditemukan menghasilkan 404', async () => {
+  const service = new GuidanceService(createRepository().repository);
+
+  await assertAppError(
+    () => service.getDetail(student, 'schedule-tidak-ada'),
+    404,
+    'GUIDANCE_NOT_FOUND',
+  );
+});
 
 test('mahasiswa berhasil mengajukan jadwal dan event CREATED tercatat', async () => {
   const mock = createRepository(null);
@@ -313,6 +438,44 @@ test('dosen berhasil menolak jadwal dan alasan tercatat', async () => {
   assert.equal(mock.events[0].reason, 'Jadwal tidak sesuai');
 });
 
+test('mahasiswa berhasil mengusulkan reschedule pada jadwal PENDING', async () => {
+  const mock = createRepository(
+    makeSchedule({ status: 'PENDING' }),
+  );
+  const service = new GuidanceService(mock.repository);
+
+  const result = await service.proposeReschedule(
+    student,
+    scheduleId,
+    {
+      proposedAt: '2026-12-06T09:00:00+07:00',
+    },
+  );
+
+  assert.equal(result.status, 'RESCHEDULE_PROPOSED');
+  assert.equal(mock.events.length, 1);
+  assert.equal(
+    mock.events[0].eventType,
+    'RESCHEDULE_PROPOSED',
+  );
+});
+
+test('dosen pembimbing aktif dapat mengusulkan reschedule pada jadwal PENDING', async () => {
+  const mock = createRepository(
+    makeSchedule({ status: 'PENDING' }),
+  );
+  const service = new GuidanceService(mock.repository);
+
+  const result = await service.proposeReschedule(
+    lecturer,
+    scheduleId,
+    { proposedAt: '2026-12-06T09:00:00+07:00' },
+  );
+
+  assert.equal(result.status, 'RESCHEDULE_PROPOSED');
+  assert.equal(mock.events[0].eventType, 'RESCHEDULE_PROPOSED');
+});
+
 test('mahasiswa berhasil mengusulkan reschedule tanpa mengubah waktu aktif', async () => {
   const mock = createRepository(
     makeSchedule({ status: 'CONFIRMED' }),
@@ -414,6 +577,27 @@ test('pembatalan tanpa alasan ditolak', async () => {
   assert.equal(mock.events.length, 0);
 });
 
+test('dosen tidak dapat membatalkan jadwal PENDING', async () => {
+  const mock = createRepository(
+    makeSchedule({ status: 'PENDING' }),
+  );
+  const service = new GuidanceService(mock.repository);
+
+  await assertAppError(
+    () =>
+      service.cancel(
+        lecturer,
+        scheduleId,
+        'Ada keperluan mendadak',
+      ),
+    403,
+    'FORBIDDEN',
+  );
+
+  assert.equal(mock.getSchedule()!.status, 'PENDING');
+  assert.equal(mock.events.length, 0);
+});
+
 test('mahasiswa berhasil membatalkan jadwal dengan alasan', async () => {
   const mock = createRepository();
   const service = new GuidanceService(mock.repository);
@@ -438,6 +622,15 @@ test('dosen berhasil menyelesaikan jadwal CONFIRMED', async () => {
 
   assert.equal(result.status, 'COMPLETED');
   assert.equal(mock.events[0].eventType, 'COMPLETED');
+  assert.equal(
+    mock.getThesisStage(),
+    'GUIDANCE_IN_PROGRESS',
+  );
+  assert.equal(mock.stageHistories.length, 1);
+  assert.equal(
+    mock.stageHistories[0].sourceEvent,
+    'FIRST_GUIDANCE_COMPLETED',
+  );
 });
 
 test('status terminal tidak dapat diubah kembali', async () => {

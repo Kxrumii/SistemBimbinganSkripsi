@@ -12,6 +12,7 @@ import {
   type GuidanceScheduleSlot,
 } from './guidance.schedule.js';
 import {
+  validateGuidanceReason,
   validateGuidanceRescheduleInput,
   validateGuidanceScheduleInput,
 } from './guidance.validation.js';
@@ -22,7 +23,7 @@ import {
 
 export type GuidanceActor = {
   id: string;
-  role: 'MAHASISWA' | 'DOSEN';
+  role: 'MAHASISWA' | 'DOSEN' | 'ADMIN';
 };
 
 export type GuidanceScheduleRecord = {
@@ -35,6 +36,39 @@ export type GuidanceScheduleRecord = {
   locationOrLink: string | null;
   status: GuidanceStatus;
 };
+
+export type GuidanceScheduleListQuery = {
+  actor: GuidanceActor;
+  thesisId?: string;
+  status?: GuidanceStatus;
+  from?: Date;
+  to?: Date;
+  q?: string;
+};
+
+export type GuidanceScheduleListRecord =
+  GuidanceScheduleRecord & {
+    student: {
+      id: string;
+      name: string;
+    };
+  };
+
+export type GuidanceScheduleDetailRecord =
+  GuidanceScheduleListRecord & {
+    events: Array<{
+      id: string;
+      actorId: string;
+      actorName: string;
+      eventType: string;
+      previousStatus: string | null;
+      newStatus: string | null;
+      reason: string | null;
+      oldTime: Date | null;
+      proposedTime: Date | null;
+      createdAt: Date;
+    }>;
+  };
 
 export type GuidanceSchedulePatch = Partial<
   Pick<
@@ -99,6 +133,20 @@ export type GuidanceRepository = {
     actorId: string;
     previousStatus: GuidanceStatus | null;
   } | null>;
+
+  listSchedules(
+    query: GuidanceScheduleListQuery,
+  ): Promise<GuidanceScheduleListRecord[]>;
+
+  findScheduleDetail(
+    scheduleId: string,
+    actor: GuidanceActor,
+  ): Promise<GuidanceScheduleDetailRecord | null>;
+
+  advanceThesisToGuidanceStageIfNeeded(
+    thesisId: string,
+    actorId: string,
+  ): Promise<boolean>;
 };
 
 function fail(
@@ -214,6 +262,62 @@ async function ensureNoLecturerCollision(
 export class GuidanceService {
   constructor(private readonly repository: GuidanceRepository) {}
 
+  async list(
+    actor: GuidanceActor,
+    filters: {
+      thesisId?: string;
+      status?: GuidanceStatus;
+      from?: Date;
+      to?: Date;
+      q?: string;
+    } = {},
+  ): Promise<GuidanceScheduleListRecord[]> {
+    if (filters.from && Number.isNaN(filters.from.getTime())) {
+      fail(400, 'INVALID_GUIDANCE_INPUT', 'Filter tanggal mulai tidak valid');
+    }
+
+    if (filters.to && Number.isNaN(filters.to.getTime())) {
+      fail(400, 'INVALID_GUIDANCE_INPUT', 'Filter tanggal akhir tidak valid');
+    }
+
+    if (
+      filters.from &&
+      filters.to &&
+      filters.from.getTime() > filters.to.getTime()
+    ) {
+      fail(
+        400,
+        'INVALID_GUIDANCE_INPUT',
+        'Tanggal mulai tidak boleh melewati tanggal akhir',
+      );
+    }
+
+    return this.repository.listSchedules({
+      actor,
+      ...filters,
+    });
+  }
+
+  async getDetail(
+    actor: GuidanceActor,
+    scheduleId: string,
+  ): Promise<GuidanceScheduleDetailRecord> {
+    if (!scheduleId.trim()) {
+      fail(400, 'INVALID_GUIDANCE_INPUT', 'ID jadwal tidak valid');
+    }
+
+    const detail = await this.repository.findScheduleDetail(
+      scheduleId,
+      actor,
+    );
+
+    if (!detail) {
+      fail(404, 'GUIDANCE_NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
+    }
+
+    return detail;
+  }
+
   async request(
     actor: GuidanceActor,
     thesisId: string,
@@ -298,6 +402,11 @@ export class GuidanceService {
   ): Promise<GuidanceScheduleRecord> {
     requireRole(actor, 'DOSEN');
 
+    const validatedReason =
+      reason === undefined
+        ? undefined
+        : validateGuidanceReason(reason, 'Alasan penolakan');
+
     return this.repository.transaction(async (tx) => {
       const schedule = await getSchedule(tx, scheduleId);
       await requireActiveSupervisor(tx, schedule, actor);
@@ -320,7 +429,7 @@ export class GuidanceService {
         eventType: 'REJECTED',
         previousStatus: schedule.status,
         newStatus: 'REJECTED',
-        reason,
+        reason: validatedReason,
       });
 
       return updated;
@@ -365,6 +474,7 @@ export class GuidanceService {
         newStatus: 'RESCHEDULE_PROPOSED',
         oldTime: schedule.scheduledAt,
         proposedTime: input.proposedAt,
+        reason: input.reason,
       });
 
       return updated;
@@ -468,12 +578,21 @@ export class GuidanceService {
       fail(403, 'FORBIDDEN', 'Kamu tidak memiliki akses untuk tindakan ini');
     }
 
-    if (typeof reason !== 'string' || !reason.trim()) {
-      fail(400, 'INVALID_GUIDANCE_INPUT', 'Alasan pembatalan wajib diisi');
-    }
+    const validatedReason = validateGuidanceReason(
+      reason,
+      'Alasan pembatalan',
+    );
 
     return this.repository.transaction(async (tx) => {
       const schedule = await getSchedule(tx, scheduleId);
+
+      if (schedule.status === 'PENDING' && actor.role !== 'MAHASISWA') {
+        fail(
+          403,
+          'FORBIDDEN',
+          'Hanya mahasiswa pemilik skripsi yang dapat membatalkan jadwal PENDING',
+        );
+      }
 
       if (actor.role === 'MAHASISWA') {
         await requireStudentOwner(tx, schedule, actor);
@@ -500,7 +619,7 @@ export class GuidanceService {
         eventType: 'CANCELLED',
         previousStatus: schedule.status,
         newStatus: 'CANCELLED',
-        reason,
+        reason: validatedReason,
       });
 
       return updated;
@@ -536,6 +655,11 @@ export class GuidanceService {
         previousStatus: 'CONFIRMED',
         newStatus: 'COMPLETED',
       });
+
+      await tx.advanceThesisToGuidanceStageIfNeeded(
+        schedule.thesisId,
+        actor.id,
+      );
 
       return updated;
     });

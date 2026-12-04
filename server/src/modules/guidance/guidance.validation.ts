@@ -8,13 +8,16 @@ export type GuidanceScheduleInput = {
 
 export type GuidanceRescheduleInput = {
   proposedAt: Date;
+  reason?: string;
 };
 
-const MAX_TOPIC_LENGTH = 255;
+const MIN_TOPIC_LENGTH = 3;
+const MAX_TOPIC_LENGTH = 200;
 const MAX_LOCATION_LENGTH = 255;
+const MIN_REASON_LENGTH = 3;
+const MAX_REASON_LENGTH = 500;
 
-// API harus mengirim ISO 8601 dengan timezone eksplisit,
-// misalnya 2026-12-03T09:00:00+07:00 atau 2026-12-03T02:00:00Z.
+// ISO 8601 dengan timezone eksplisit.
 const ISO_DATETIME_WITH_TIMEZONE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
@@ -33,7 +36,7 @@ function parseDateTime(value: unknown, fieldName: string): Date {
   }
 
   const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|([+-])(\d{2}):(\d{2}))$/i,
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:(Z)|([+-])(\d{2}):(\d{2}))$/i,
   );
 
   if (!match) {
@@ -48,8 +51,7 @@ function parseDateTime(value: unknown, fieldName: string): Date {
     hourText,
     minuteText,
     secondText = '0',
-    ,
-    timezone,
+    utcMarker,
     ,
     offsetHourText,
     offsetMinuteText,
@@ -78,7 +80,7 @@ function parseDateTime(value: unknown, fieldName: string): Date {
     invalidInput(`${fieldName} tidak valid`);
   }
 
-  if (timezone.toUpperCase() !== 'Z') {
+  if (utcMarker?.toUpperCase() !== 'Z') {
     const offsetHour = Number(offsetHourText);
     const offsetMinute = Number(offsetMinuteText);
 
@@ -96,6 +98,34 @@ function parseDateTime(value: unknown, fieldName: string): Date {
   return date;
 }
 
+function validateFutureDate(date: Date, fieldName: string): void {
+  if (date.getTime() <= Date.now()) {
+    invalidInput(`${fieldName} harus berupa waktu di masa depan`);
+  }
+}
+
+export function validateGuidanceReason(
+  reason: unknown,
+  fieldName = 'Alasan',
+): string {
+  if (typeof reason !== 'string') {
+    invalidInput(`${fieldName} wajib berupa teks`);
+  }
+
+  const trimmedReason = reason.trim();
+
+  if (
+    trimmedReason.length < MIN_REASON_LENGTH ||
+    trimmedReason.length > MAX_REASON_LENGTH
+  ) {
+    invalidInput(
+      `${fieldName} harus terdiri dari ${MIN_REASON_LENGTH}–${MAX_REASON_LENGTH} karakter`,
+    );
+  }
+
+  return trimmedReason;
+}
+
 export function validateGuidanceScheduleInput(
   input: unknown,
 ): GuidanceScheduleInput {
@@ -109,11 +139,17 @@ export function validateGuidanceScheduleInput(
 
   const data = input as Record<string, unknown>;
 
-  if (typeof data.topic !== 'string' || !data.topic.trim()) {
+  if (typeof data.topic !== 'string') {
     invalidInput('Topik bimbingan wajib diisi');
   }
 
   const topic = data.topic.trim();
+
+  if (topic.length < MIN_TOPIC_LENGTH) {
+    invalidInput(
+      `Topik bimbingan minimal ${MIN_TOPIC_LENGTH} karakter`,
+    );
+  }
 
   if (topic.length > MAX_TOPIC_LENGTH) {
     invalidInput(
@@ -140,9 +176,16 @@ export function validateGuidanceScheduleInput(
     }
   }
 
+  const scheduledAt = parseDateTime(
+    data.scheduledAt,
+    'scheduledAt',
+  );
+
+  validateFutureDate(scheduledAt, 'scheduledAt');
+
   return {
     topic,
-    scheduledAt: parseDateTime(data.scheduledAt, 'scheduledAt'),
+    scheduledAt,
     locationOrLink,
   };
 }
@@ -159,8 +202,20 @@ export function validateGuidanceRescheduleInput(
   }
 
   const data = input as Record<string, unknown>;
+  const proposedAt = parseDateTime(
+    data.proposedAt,
+    'proposedAt',
+  );
+
+  validateFutureDate(proposedAt, 'proposedAt');
+
+  const reason =
+    data.reason === undefined
+      ? undefined
+      : validateGuidanceReason(data.reason, 'Alasan reschedule');
 
   return {
-    proposedAt: parseDateTime(data.proposedAt, 'proposedAt'),
+    proposedAt,
+    ...(reason !== undefined ? { reason } : {}),
   };
 }
