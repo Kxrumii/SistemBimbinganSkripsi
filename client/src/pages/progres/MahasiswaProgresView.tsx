@@ -15,6 +15,7 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StageTimeline } from '../../components/ui/StageTimeline';
+import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDateTime, formatDate, formatFileSize } from '../../lib/format';
 import { PROGRESS_STEPS, SCHEDULE_STATUS_LABEL } from '../../lib/labels';
@@ -22,6 +23,10 @@ import {
   fetchDashboardSummary,
   fetchStageHistory,
   fetchThesis,
+  findCancellation,
+  THESIS_CANCELLED_EVENT,
+  toTimelineEntries,
+  type StageHistoryEntry,
   type ThesisDetailView,
 } from '../../lib/monitoringApi';
 import type { ProgressStep } from '../../types';
@@ -81,18 +86,21 @@ function withinTimeFilter(occurredAt: string, timeFilter: TimeFilter): boolean {
  */
 function buildActivities(
   detail: ThesisDetailView,
-  history: { stage: ProgressStep; sourceEvent: string; changedAt: string; actor: { id: string; name: string } | null }[],
+  history: StageHistoryEntry[],
 ): Activity[] {
   const items: Activity[] = [];
 
   for (const entry of history) {
+    const cancelled = entry.sourceEvent === THESIS_CANCELLED_EVENT;
     items.push({
-      id: `stage-${entry.changedAt}-${entry.stage}`,
+      id: `stage-${entry.changedAt}-${entry.sourceEvent}`,
       type: stageActivityType(entry.stage),
-      title: `Tahap ${stageLabel(entry.stage)}`,
+      title: cancelled ? 'Skripsi dihentikan' : `Tahap ${stageLabel(entry.stage)}`,
       actorName: entry.actor?.name ?? 'Sistem',
       occurredAt: entry.changedAt,
-      description: `Tahap tercatat otomatis dari peristiwa ${entry.sourceEvent}.`,
+      description: cancelled
+        ? `Dihentikan oleh program studi. Alasan: ${entry.note ?? '-'}`
+        : `Tahap tercatat otomatis dari peristiwa ${entry.sourceEvent}.`,
     });
   }
 
@@ -251,7 +259,8 @@ export function MahasiswaProgresView() {
     );
   });
 
-  const timelineEntries = historyResult.history.map((entry) => ({ step: entry.stage, at: entry.changedAt }));
+  const timelineEntries = toTimelineEntries(historyResult.history);
+  const cancellation = thesis.status === 'CANCELLED' ? findCancellation(historyResult.history) : null;
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto">
@@ -260,6 +269,14 @@ export function MahasiswaProgresView() {
         title="Monitoring Progres"
         description="Visualisasi milestone akademik dan log peristiwa otomatis yang tercatat secara atomik dari aktivitas pengajuan, jadwal, revisi, dan anotasi dosen."
       />
+
+      {thesis.status === 'CANCELLED' && (
+        <ThesisCancelledNotice
+          reason={cancellation?.note ?? null}
+          changedAt={cancellation?.changedAt}
+          actorName={cancellation?.actor?.name}
+        />
+      )}
 
       {/* ================= STAGE TIMELINE ================= */}
       <Card

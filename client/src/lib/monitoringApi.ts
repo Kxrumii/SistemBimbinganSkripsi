@@ -12,7 +12,8 @@ import { apiFetch, type ApiListMeta } from './apiClient';
  * endpoint server; tidak ada data tiruan (mocks/demoData) di sini.
  */
 
-export type ThesisStatus = 'ACTIVE' | 'COMPLETED';
+/** `CANCELLED`: dihentikan prodi, baca-saja (DCR-001). */
+export type ThesisStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 
 export interface ThesisView {
   id: string;
@@ -115,6 +116,29 @@ export async function fetchStageHistory(thesisId: string): Promise<StageHistoryR
   return response.data;
 }
 
+/** Peristiwa penghentian skripsi (DCR-001). Tidak memajukan tahap. */
+export const THESIS_CANCELLED_EVENT = 'THESIS_CANCELLED';
+
+/**
+ * Entri lini masa tahap. Peristiwa penghentian dikecualikan karena dicatat
+ * dengan tahap saat itu; bila ikut, tanggal tahap tersebut akan tertimpa.
+ */
+export function toTimelineEntries(history: StageHistoryEntry[]): { step: ProgressStep; at: string }[] {
+  return history
+    .filter((entry) => entry.sourceEvent !== THESIS_CANCELLED_EVENT)
+    .map((entry) => ({ step: entry.stage, at: entry.changedAt }));
+}
+
+/** Peristiwa penghentian terakhir (alasan di `note`), atau null bila tidak ada. */
+export function findCancellation<T extends { sourceEvent: string; changedAt: string }>(history: T[]): T | null {
+  return (
+    history
+      .filter((entry) => entry.sourceEvent === THESIS_CANCELLED_EVENT)
+      .sort((a, b) => a.changedAt.localeCompare(b.changedAt))
+      .at(-1) ?? null
+  );
+}
+
 // ---------------------------------------------------------------------------
 // GET /theses/:id — detail termasuk pembimbing aktif
 // ---------------------------------------------------------------------------
@@ -212,6 +236,18 @@ export async function completeThesis(thesisId: string, note?: string): Promise<T
   const response = await apiFetch<ThesisDetailDto>(`/theses/${thesisId}/complete`, {
     method: 'POST',
     body: JSON.stringify(note ? { note } : {}),
+  });
+  return toThesisDetail(response.data);
+}
+
+// ---------------------------------------------------------------------------
+// POST /theses/:id/cancel — DCR-001, hanya ADMIN (prodi), alasan wajib
+// ---------------------------------------------------------------------------
+
+export async function cancelThesis(thesisId: string, reason: string): Promise<ThesisDetailView> {
+  const response = await apiFetch<ThesisDetailDto>(`/theses/${thesisId}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
   });
   return toThesisDetail(response.data);
 }

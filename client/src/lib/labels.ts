@@ -47,3 +47,10 @@ export const SCHEDULE_STATUS_LABEL: Record<GuidanceScheduleStatus, string> = {
   CANCELLED: 'Dibatalkan',
   COMPLETED: 'Selesai',
 };
+
+/** Status skripsi (`Thesis.status`). `CANCELLED` = dihentikan prodi (DCR-001). */
+export const THESIS_STATUS_LABEL: Record<'ACTIVE' | 'COMPLETED' | 'CANCELLED', string> = {
+  ACTIVE: 'Aktif',
+  COMPLETED: 'Selesai',
+  CANCELLED: 'Dihentikan',
+};

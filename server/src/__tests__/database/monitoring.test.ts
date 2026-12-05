@@ -33,6 +33,7 @@ let thesisE: { id: string };
 async function purgeThesisChildren() {
   const where = { thesis: { student: { email: { endsWith: SUFFIX } } } };
   await prisma.lecturerNote.deleteMany({ where });
+  await prisma.guidanceScheduleEvent.deleteMany({ where: { schedule: where } });
   await prisma.guidanceSchedule.deleteMany({ where });
 }
 
@@ -575,5 +576,155 @@ describe('POST /api/v1/theses/:id/complete (CLR-001)', () => {
       where: { thesisId: thesisF.id, sourceEvent: 'THESIS_COMPLETED' },
     });
     assert.equal(events, 1);
+  });
+});
+
+describe('POST /api/v1/theses/:id/cancel (DCR-001 / ADR-019)', () => {
+  const REASON = 'Mahasiswa mengganti judul setelah sempro ulang';
+  let mhs8: { id: string }, mhs9: { id: string };
+  let thesisG: { id: string }, thesisH: { id: string };
+  let pendingG: { id: string }, proposedG: { id: string }, confirmedG: { id: string }, doneG: { id: string };
+
+  const cancel = (agent: Agent, csrf: string, id: string, body: object = { reason: REASON }) => agent
+    .post(`${BASE}/theses/${id}/cancel`)
+    .set('Origin', ORIGIN).set('x-csrf-token', csrf)
+    .send(body);
+
+  before(async () => {
+    mhs8 = await makeUser(SUFFIX, 'mon-mhs8', 'MAHASISWA');
+    mhs9 = await makeUser(SUFFIX, 'mon-mhs9', 'MAHASISWA');
+    thesisG = await makeThesisWithStage(mhs8.id, 'Eta Xxxuniq', 'REVISION_IN_PROGRESS', new Date('2026-07-05T08:00:00.000Z'));
+    thesisH = await makeThesisWithStage(mhs9.id, 'Theta Xxxuniq', 'SUPERVISOR_ASSIGNED', new Date('2026-07-06T08:00:00.000Z'));
+    await prisma.supervisorAssignment.create({ data: { thesisId: thesisG.id, supervisorId: dosen1.id, assignedById: admin.id } });
+    await prisma.supervisorAssignment.create({ data: { thesisId: thesisH.id, supervisorId: dosen2.id, assignedById: admin.id } });
+    const at = (days: number) => new Date(Date.now() + days * 86400_000);
+    const base = { thesisId: thesisG.id, createdById: mhs8.id };
+    pendingG = await prisma.guidanceSchedule.create({ data: { ...base, scheduledAt: at(5), topic: 'Pending G', status: 'PENDING' } });
+    proposedG = await prisma.guidanceSchedule.create({
+      data: { ...base, scheduledAt: at(6), proposedAt: at(7), topic: 'Usulan G', status: 'RESCHEDULE_PROPOSED' },
+    });
+    confirmedG = await prisma.guidanceSchedule.create({ data: { ...base, scheduledAt: at(8), topic: 'Terkonfirmasi G', status: 'CONFIRMED' } });
+    doneG = await prisma.guidanceSchedule.create({ data: { ...base, scheduledAt: at(-8), topic: 'Selesai G', status: 'COMPLETED' } });
+  });
+
+  it('tanpa token CSRF -> 403 CSRF_INVALID', async () => {
+    const res = await agentAdmin.post(`${BASE}/theses/${thesisG.id}/cancel`).set('Origin', ORIGIN).send({ reason: REASON });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'CSRF_INVALID');
+  });
+
+  it('dosen pembimbing dan mahasiswa pemilik -> 403 FORBIDDEN (hanya ADMIN)', async () => {
+    const dosen = await cancel(agentDosen1, csrfDosen1, thesisG.id);
+    assert.equal(dosen.status, 403);
+    assert.equal(dosen.body.error.code, 'FORBIDDEN');
+    const mhs = await cancel(agentMhs1, csrfMhs1, thesisA.id);
+    assert.equal(mhs.status, 403);
+    assert.equal(mhs.body.error.code, 'FORBIDDEN');
+  });
+
+  it('alasan kurang dari 10 karakter -> 400 VALIDATION_ERROR dengan details', async () => {
+    const res = await cancel(agentAdmin, csrfAdmin, thesisG.id, { reason: 'singkat' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+    assert.equal(res.body.error.details[0].field, 'reason');
+    const missing = await cancel(agentAdmin, csrfAdmin, thesisG.id, {});
+    assert.equal(missing.status, 400);
+  });
+
+  it('id tidak ada -> 404 NOT_FOUND', async () => {
+    const res = await cancel(agentAdmin, csrfAdmin, randomUUID());
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error.code, 'NOT_FOUND');
+  });
+
+  it('sukses: status CANCELLED, tahap tetap, histori beralasan, jadwal terbuka ikut batal', async () => {
+    const res = await cancel(agentAdmin, csrfAdmin, thesisG.id);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.status, 'CANCELLED');
+    assert.equal(res.body.data.currentStage, 'REVISION_IN_PROGRESS');
+
+    const history = await prisma.thesisStageHistory.findMany({ where: { thesisId: thesisG.id, sourceEvent: 'THESIS_CANCELLED' } });
+    assert.equal(history.length, 1);
+    assert.equal(history[0]!.stage, 'REVISION_IN_PROGRESS');
+    assert.equal(history[0]!.note, REASON);
+    assert.equal(history[0]!.actorId, admin.id);
+
+    const schedules = await prisma.guidanceSchedule.findMany({
+      where: { id: { in: [pendingG.id, proposedG.id, confirmedG.id, doneG.id] } },
+      select: { id: true, status: true, proposedAt: true },
+    });
+    const byId = new Map(schedules.map((s) => [s.id, s]));
+    for (const id of [pendingG.id, proposedG.id, confirmedG.id]) {
+      assert.equal(byId.get(id)?.status, 'CANCELLED');
+      assert.equal(byId.get(id)?.proposedAt, null);
+    }
+    assert.equal(byId.get(doneG.id)?.status, 'COMPLETED', 'jadwal yang sudah selesai tidak diubah');
+
+    const events = await prisma.guidanceScheduleEvent.findMany({ where: { schedule: { thesisId: thesisG.id } } });
+    assert.equal(events.length, 3);
+    for (const event of events) {
+      assert.equal(event.eventType, 'CANCELLED');
+      assert.equal(event.newStatus, 'CANCELLED');
+      assert.equal(event.actorId, admin.id);
+      assert.match(event.reason ?? '', /^Skripsi dihentikan prodi: /);
+    }
+    assert.deepEqual(
+      events.map((e) => e.previousStatus).sort(),
+      ['CONFIRMED', 'PENDING', 'RESCHEDULE_PROPOSED'],
+    );
+  });
+
+  it('skripsi dihentikan bersifat baca-saja: hentikan lagi dan /complete -> 409 THESIS_CANCELLED', async () => {
+    const again = await cancel(agentAdmin, csrfAdmin, thesisG.id);
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error.code, 'THESIS_CANCELLED');
+    const complete = await agentDosen1
+      .post(`${BASE}/theses/${thesisG.id}/complete`)
+      .set('Origin', ORIGIN).set('x-csrf-token', csrfDosen1)
+      .send({ note: 'Coba selesaikan' });
+    assert.equal(complete.status, 409);
+    assert.equal(complete.body.error.code, 'THESIS_CANCELLED');
+  });
+
+  it('skripsi COMPLETED tidak dapat dihentikan -> 409 THESIS_COMPLETED', async () => {
+    const res = await cancel(agentAdmin, csrfAdmin, thesisC.id);
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error.code, 'THESIS_COMPLETED');
+  });
+
+  it('riwayat tetap terbaca sesuai scope dan filter status=CANCELLED', async () => {
+    const history = await agentDosen1.get(`${BASE}/theses/${thesisG.id}/stage-history`);
+    assert.equal(history.status, 200);
+    const last = history.body.data.history.at(-1);
+    assert.equal(last.sourceEvent, 'THESIS_CANCELLED');
+    assert.equal(last.note, REASON);
+
+    const list = await agentAdmin.get(`${BASE}/theses?status=CANCELLED&q=Xxxuniq`);
+    assert.equal(list.status, 200);
+    assert.deepEqual(idsOf(list.body), [thesisG.id]);
+  });
+
+  it('dua penghentian bersamaan -> tepat satu sukses, satu 409, satu histori', async () => {
+    const results = await Promise.all([cancel(agentAdmin, csrfAdmin, thesisH.id), cancel(agentAdmin, csrfAdmin, thesisH.id)]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(results.find((r) => r.status === 409)?.body.error.code, 'THESIS_CANCELLED');
+    const events = await prisma.thesisStageHistory.count({ where: { thesisId: thesisH.id, sourceEvent: 'THESIS_CANCELLED' } });
+    assert.equal(events, 1);
+  });
+
+  it('index Thesis_one_open_per_student: skripsi aktif kedua ditolak, boleh setelah yang lama dihentikan', async () => {
+    // mhs1 masih punya thesisA ACTIVE -> skripsi kedua ditolak database
+    await assert.rejects(
+      makeThesisWithStage(mhs1.id, 'Kedua Xxxuniq', 'TITLE_APPROVED', new Date('2026-08-01T08:00:00.000Z')),
+      (err: { code?: string }) => err.code === 'P2002',
+    );
+    // mhs8: thesisG sudah CANCELLED -> skripsi baru (ganti judul) diterima
+    const replacement = await makeThesisWithStage(mhs8.id, 'Eta Baru Xxxuniq', 'TITLE_APPROVED', new Date('2026-08-02T08:00:00.000Z'));
+    assert.equal(replacement.status, 'ACTIVE');
+    // ...tetapi skripsi ACTIVE ketiga untuk mhs8 kembali ditolak
+    await assert.rejects(
+      makeThesisWithStage(mhs8.id, 'Eta Ketiga Xxxuniq', 'TITLE_APPROVED', new Date('2026-08-03T08:00:00.000Z')),
+      (err: { code?: string }) => err.code === 'P2002',
+    );
   });
 });
