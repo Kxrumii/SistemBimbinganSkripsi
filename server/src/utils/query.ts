@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { AppError, type AppErrorDetail } from './appError.js';
 
 /**
@@ -12,6 +13,7 @@ const MAX_FILTER_LENGTH = 100;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
 const POSITIVE_INT = /^[1-9]\d*$/;
+const UUID = z.uuid();
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
 
 export interface ListQuerySpec {
@@ -21,6 +23,8 @@ export interface ListQuerySpec {
   readonly dates?: readonly string[];
   /** Filter teks bebas (mis. `supervisorId`), maksimum 100 karakter. */
   readonly text?: readonly string[];
+  /** Filter ID (mis. `supervisorId`) yang wajib berformat UUID. */
+  readonly uuids?: readonly string[];
   /** Allowlist nilai `sort` endpoint ini; tanpa daftar ini `sort` ditolak. */
   readonly sorts?: readonly string[];
 }
@@ -102,8 +106,9 @@ export function parseListQuery(raw: unknown, spec: ListQuerySpec = {}): ListQuer
   const enums = spec.enums ?? {};
   const dateFilters = spec.dates ?? [];
   const textFilters = spec.text ?? [];
+  const uuidFilters = spec.uuids ?? [];
   const sorts = spec.sorts ?? [];
-  const allowed = new Set([...COMMON_PARAMS, ...Object.keys(enums), ...dateFilters, ...textFilters]);
+  const allowed = new Set([...COMMON_PARAMS, ...Object.keys(enums), ...dateFilters, ...textFilters, ...uuidFilters]);
   const invalidDetails: AppErrorDetail[] = [];
 
   for (const key of Object.keys(query)) {
@@ -155,6 +160,13 @@ export function parseListQuery(raw: unknown, spec: ListQuerySpec = {}): ListQuer
     if (value.length > MAX_FILTER_LENGTH) {
       invalidDetails.push({ field: name, message: 'Maksimal 100 karakter' });
     } else filters[name] = value;
+  }
+
+  for (const name of uuidFilters) {
+    const value = readString(query, name, invalidDetails);
+    if (value === undefined) continue;
+    if (!UUID.safeParse(value).success) invalidDetails.push({ field: name, message: 'Harus berupa UUID' });
+    else filters[name] = value;
   }
 
   const dates: Record<string, Date> = {};

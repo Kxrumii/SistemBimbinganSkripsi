@@ -163,6 +163,30 @@ describe('VALIDATION_ERROR details', () => {
   });
 });
 
+describe('parseListQuery: filter UUID', () => {
+  const uuidSpec: ListQuerySpec = { uuids: ['supervisorId'] };
+  const validId = '00000000-0000-4000-8000-000000000201';
+
+  it('UUID valid -> masuk filters', () => {
+    const q = parseListQuery({ supervisorId: validId }, uuidSpec);
+    assert.deepEqual(q.filters, { supervisorId: validId });
+  });
+
+  it('bukan UUID -> 400 VALIDATION_ERROR dengan details field supervisorId', () => {
+    assert.throws(
+      () => parseListQuery({ supervisorId: 'bukan-uuid' }, uuidSpec),
+      (e: unknown) =>
+        statusOf(400)(e) &&
+        JSON.stringify((e as AppError).details) ===
+          JSON.stringify([{ field: 'supervisorId', message: 'Harus berupa UUID' }]),
+    );
+  });
+
+  it('nilai kosong -> dianggap tidak dikirim', () => {
+    assert.deepEqual(parseListQuery({ supervisorId: '  ' }, uuidSpec).filters, {});
+  });
+});
+
 describe('rejectQueryParams', () => {
   const detailsOf = (fn: () => unknown): AppErrorDetail[] => {
     try {

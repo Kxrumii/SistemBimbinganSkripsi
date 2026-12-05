@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../app.js';
+import { DETAIL_LIST_LIMIT } from '../../modules/monitoring/service.js';
 import { loadEnv } from '../../config/env.js';
 import { getPrismaClient } from '../../database/prisma.js';
 import type { ThesisStage } from '../../generated/prisma/enums.js';
@@ -25,6 +26,15 @@ let dosen1: { id: string }, dosen2: { id: string };
 let mhs1: { id: string }, mhs2: { id: string }, mhs3: { id: string }, mhs4: { id: string };
 let thesisA: { id: string; sourceSubmissionId: string }, thesisB: { id: string; sourceSubmissionId: string }, thesisC: { id: string }, thesisD: { id: string };
 let scheduleA: { id: string }, pastA: { id: string }, scheduleB: { id: string };
+let dosen3: { id: string }, mhs7: { id: string };
+let thesisE: { id: string };
+
+/** Data turunan yang tidak dihapus `cleanup` (FK RESTRICT ke Thesis). */
+async function purgeThesisChildren() {
+  const where = { thesis: { student: { email: { endsWith: SUFFIX } } } };
+  await prisma.lecturerNote.deleteMany({ where });
+  await prisma.guidanceSchedule.deleteMany({ where });
+}
 
 const submittedAtA = new Date('2026-01-05T08:00:00.000Z');
 
@@ -40,6 +50,7 @@ async function makeThesisWithStage(studentId: string, title: string, stage: Thes
 const idsOf = (body: { data: Array<{ id: string }> }): string[] => body.data.map((t) => t.id).sort();
 
 before(async () => {
+  await purgeThesisChildren();
   await cleanup(SUFFIX);
   admin = await makeUser(SUFFIX, 'mon-admin', 'ADMIN');
   dosen1 = await makeUser(SUFFIX, 'mon-dosen1', 'DOSEN');
@@ -49,6 +60,9 @@ before(async () => {
   mhs3 = await makeUser(SUFFIX, 'mon-mhs3', 'MAHASISWA');
   mhs4 = await makeUser(SUFFIX, 'mon-mhs4', 'MAHASISWA');
   await makeUser(SUFFIX, 'mon-mhs5', 'MAHASISWA'); // mahasiswa tanpa skripsi
+  dosen3 = await makeUser(SUFFIX, 'mon-dosen3', 'DOSEN');
+  const mhs6 = await makeUser(SUFFIX, 'mon-mhs6', 'MAHASISWA');
+  mhs7 = await makeUser(SUFFIX, 'mon-mhs7', 'MAHASISWA'); // dipakai test penyelesaian bersamaan
 
   thesisA = await makeThesisWithStage(mhs1.id, 'Alpha Zzzuniq', 'REVISION_IN_PROGRESS', submittedAtA);
   thesisB = await makeThesisWithStage(mhs2.id, 'Beta Zzzuniq', 'GUIDANCE_IN_PROGRESS', new Date('2026-02-05T08:00:00.000Z'));
@@ -58,6 +72,17 @@ before(async () => {
   await prisma.supervisorAssignment.create({ data: { thesisId: thesisA.id, supervisorId: dosen1.id, assignedById: admin.id } });
   await prisma.supervisorAssignment.create({ data: { thesisId: thesisB.id, supervisorId: dosen2.id, assignedById: admin.id } });
   await prisma.supervisorAssignment.create({ data: { thesisId: thesisC.id, supervisorId: dosen1.id, assignedById: admin.id } });
+
+  // thesisE: pembimbing diganti dari dosen2 ke dosen3. Judul sengaja tanpa "Zzzuniq"
+  // agar hitungan test daftar lain tidak berubah.
+  thesisE = await makeThesisWithStage(mhs6.id, 'Epsilon Yyyuniq', 'GUIDANCE_IN_PROGRESS', new Date('2026-05-05T08:00:00.000Z'));
+  await prisma.supervisorAssignment.create({
+    data: {
+      thesisId: thesisE.id, supervisorId: dosen2.id, assignedById: admin.id,
+      assignedAt: new Date('2026-05-10T08:00:00.000Z'), endedAt: new Date('2026-06-01T08:00:00.000Z'), endReason: 'Dosen cuti',
+    },
+  });
+  await prisma.supervisorAssignment.create({ data: { thesisId: thesisE.id, supervisorId: dosen3.id, assignedById: admin.id } });
 
   // Riwayat keputusan judul (UC-12) agar pembatasan `decisions` per role teruji
   await prisma.submissionDecision.createMany({
@@ -74,6 +99,14 @@ before(async () => {
       { thesisId: thesisA.id, actorId: admin.id, stage: 'GUIDANCE_IN_PROGRESS', sourceEvent: 'FIRST_GUIDANCE_COMPLETED', changedAt: new Date('2026-02-01T08:00:00.000Z') },
       { thesisId: thesisA.id, actorId: admin.id, stage: 'REVISION_IN_PROGRESS', sourceEvent: 'FIRST_REVISION_UPLOADED', changedAt: new Date('2026-03-01T08:00:00.000Z') },
     ],
+  });
+
+  // Catatan dosen thesisA: satu lebih banyak dari batas detail agar pemotongan daftar teruji
+  await prisma.lecturerNote.createMany({
+    data: Array.from({ length: DETAIL_LIST_LIMIT + 1 }, (_, i) => ({
+      thesisId: thesisA.id, authorId: dosen1.id, content: `Catatan ${i + 1}`,
+      createdAt: new Date(Date.UTC(2026, 2, 1 + i, 8)),
+    })),
   });
 
   scheduleA = await prisma.guidanceSchedule.create({
@@ -113,9 +146,7 @@ before(async () => {
 });
 
 after(async () => {
-  await prisma.guidanceSchedule.deleteMany({
-    where: { thesis: { student: { email: { endsWith: SUFFIX } } } },
-  });
+  await purgeThesisChildren();
   await cleanup(SUFFIX);
   await prisma.$disconnect();
 });
@@ -161,6 +192,15 @@ describe('GET /api/v1/theses: scope, filter, pagination, allowlist', () => {
     assert.equal(none.body.meta.totalItems, 0);
   });
 
+  it('filter supervisorId hanya mencocokkan pembimbing aktif (mantan pembimbing tidak ikut)', async () => {
+    const former = await agentAdmin.get(`${BASE}/theses?supervisorId=${dosen2.id}`);
+    assert.equal(former.status, 200);
+    assert.ok(!idsOf(former.body).includes(thesisE.id), 'mantan pembimbing tidak boleh tercocokkan');
+    assert.ok(idsOf(former.body).includes(thesisB.id));
+    const current = await agentAdmin.get(`${BASE}/theses?supervisorId=${dosen3.id}`);
+    assert.deepEqual(idsOf(current.body), [thesisE.id]);
+  });
+
   it('filter supervisorId oleh non-admin -> 403 FORBIDDEN', async () => {
     const res = await agentMhs1.get(`${BASE}/theses?supervisorId=${dosen1.id}`);
     assert.equal(res.status, 403);
@@ -170,7 +210,8 @@ describe('GET /api/v1/theses: scope, filter, pagination, allowlist', () => {
   it('supervisorId bukan UUID -> 400 VALIDATION_ERROR', async () => {
     const res = await agentAdmin.get(`${BASE}/theses?supervisorId=bukan-uuid`);
     assert.equal(res.status, 400);
-    assert.match(res.body.error.message, /supervisorId/);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+    assert.deepEqual(res.body.error.details, [{ field: 'supervisorId', message: 'Harus berupa UUID' }]);
   });
 
   it('q mencari judul', async () => {
@@ -236,6 +277,22 @@ describe('GET /api/v1/theses/:id dan /stage-history', () => {
     assert.equal(res.body.data.id, thesisA.id);
     assert.equal(res.body.data.supervisor.id, dosen1.id);
     assert.equal(res.body.data.student.name, 'mon-mhs1');
+  });
+
+  it('daftar turunan dibatasi item terbaru, total lengkap di counts', async () => {
+    const res = await agentMhs1.get(`${BASE}/theses/${thesisA.id}`);
+    assert.equal(res.status, 200);
+    const { counts, lecturerNotes, guidanceSchedules, revisions } = res.body.data;
+    assert.deepEqual(counts, {
+      revisions: 0, guidanceSchedules: 2, completedGuidanceSchedules: 0, lecturerNotes: DETAIL_LIST_LIMIT + 1,
+    });
+    assert.equal(lecturerNotes.length, DETAIL_LIST_LIMIT);
+    // Catatan tertua terpotong; sisanya tetap urut kronologis
+    const contents = (lecturerNotes as Array<{ content: string }>).map((n) => n.content);
+    assert.equal(contents[0], 'Catatan 2');
+    assert.equal(contents.at(-1), `Catatan ${DETAIL_LIST_LIMIT + 1}`);
+    assert.equal(guidanceSchedules.length, 2);
+    assert.equal(revisions.length, 0);
   });
 
   it('admin: sourceSubmission memuat decisions (UC-12)', async () => {
@@ -492,5 +549,31 @@ describe('POST /api/v1/theses/:id/complete (CLR-001)', () => {
       .send({ note: 'selesai lagi' });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'THESIS_COMPLETED');
+  });
+
+  it('dashboard dosen: skripsi selesai tidak dihitung sebagai bimbingan aktif', async () => {
+    const res = await agentDosen1.get(`${BASE}/dashboard/summary`);
+    assert.equal(res.body.data.activeStudents, 1);
+    assert.equal(res.body.data.theses.COMPLETED, 1);
+    assert.equal(res.body.data.theses.REVISION_IN_PROGRESS, 1);
+  });
+
+  it('dua permintaan selesai bersamaan -> tepat satu sukses, satu 409, satu event', async () => {
+    const thesisF = await makeThesisWithStage(mhs7.id, 'Zeta Yyyuniq', 'REVISION_IN_PROGRESS', new Date('2026-06-05T08:00:00.000Z'));
+    await prisma.supervisorAssignment.create({ data: { thesisId: thesisF.id, supervisorId: dosen3.id, assignedById: admin.id } });
+    const { agent, csrf } = await loginAs(app, ORIGIN, `mon-dosen3${SUFFIX}`);
+
+    const complete = () => agent
+      .post(`${BASE}/theses/${thesisF.id}/complete`)
+      .set('Origin', ORIGIN).set('x-csrf-token', csrf)
+      .send({ note: 'Selesai bersamaan' });
+    const results = await Promise.all([complete(), complete()]);
+
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(results.find((r) => r.status === 409)?.body.error.code, 'THESIS_COMPLETED');
+    const events = await prisma.thesisStageHistory.count({
+      where: { thesisId: thesisF.id, sourceEvent: 'THESIS_COMPLETED' },
+    });
+    assert.equal(events, 1);
   });
 });

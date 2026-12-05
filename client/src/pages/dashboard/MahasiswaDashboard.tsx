@@ -76,8 +76,6 @@ export function MahasiswaDashboard() {
     );
   }
 
-  const schedules = detail.guidanceSchedules;
-  const completedSchedules = schedules.filter((schedule) => schedule.status === 'COMPLETED');
   const upcomingSchedules = summary.upcomingSchedules;
   const nextSchedule = upcomingSchedules[0] ?? null;
   const latestRevision = detail.revisions[0] ?? null;
@@ -95,9 +93,9 @@ export function MahasiswaDashboard() {
     },
     {
       label: 'Total Bimbingan',
-      value: String(schedules.length),
+      value: String(detail.counts.guidanceSchedules),
       unit: 'Sesi',
-      hint: `${completedSchedules.length} Selesai • ${upcomingSchedules.length} Terjadwal`,
+      hint: `${detail.counts.completedGuidanceSchedules} Selesai • ${upcomingSchedules.length} Terjadwal`,
       icon: Calendar,
       iconClassName: 'text-primary',
     },
@@ -111,7 +109,7 @@ export function MahasiswaDashboard() {
     },
     {
       label: 'Catatan Dosen',
-      value: `${detail.lecturerNotes.length} Catatan`,
+      value: `${detail.counts.lecturerNotes} Catatan`,
       unit: '',
       hint: latestNote?.content ?? 'Belum ada catatan',
       icon: MessageSquare,

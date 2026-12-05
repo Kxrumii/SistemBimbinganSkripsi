@@ -5,8 +5,8 @@ import { parseListQuery, type ListQuery } from '../../utils/query.js';
 
 /**
  * Filter enum daftar skripsi (api-contract §4: `stage`, `status`).
- * `supervisorId` bertipe teks karena divalidasi sebagai UUID di service
- * (hanya ADMIN — lihat `buildThesisWhere`).
+ * `supervisorId` divalidasi sebagai UUID di parser; pembatasan ke ADMIN
+ * ada di service (`buildThesisWhere`).
  */
 export const thesisListSpec: ListQuerySpec = {
   enums: {
@@ -14,7 +14,7 @@ export const thesisListSpec: ListQuerySpec = {
     status: Object.values(ThesisStatus),
   },
   dates: [],
-  text: ['supervisorId'],
+  uuids: ['supervisorId'],
   sorts: [],
 };
 

@@ -199,19 +199,28 @@ export function MahasiswaProgresView() {
 
   const upcomingSchedules = summary.upcomingSchedules;
   const latestActivity = activities[0];
+  // Detail hanya memuat item terbaru per jenis; total lengkap diambil dari `counts`.
+  const totalActivities =
+    (historyResult?.history.length ?? 0) +
+    detail.counts.guidanceSchedules +
+    detail.counts.revisions +
+    detail.counts.lecturerNotes;
+  const isTruncated = totalActivities > activities.length;
 
   const summaryCards = [
     {
       label: 'Total Aktivitas',
-      value: String(activities.length),
+      value: String(totalActivities),
       unit: 'Peristiwa',
-      hint: 'Log append-only dari aktivitas sistem',
+      hint: isTruncated
+        ? `Log menampilkan ${activities.length} peristiwa terbaru`
+        : 'Log append-only dari aktivitas sistem',
       icon: FileText,
       iconClassName: 'text-primary',
     },
     {
       label: 'Sesi Bimbingan',
-      value: String(detail.guidanceSchedules.length),
+      value: String(detail.counts.guidanceSchedules),
       unit: 'Pertemuan',
       hint:
         upcomingSchedules.length > 0

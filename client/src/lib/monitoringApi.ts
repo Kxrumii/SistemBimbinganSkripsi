@@ -154,6 +154,14 @@ export interface ThesisStageHistoryRow {
   actor: { id: string; name: string } | null;
 }
 
+/** Jumlah total per daftar turunan; daftar di detail hanya memuat item terbaru. */
+export interface ThesisDetailCounts {
+  revisions: number;
+  guidanceSchedules: number;
+  completedGuidanceSchedules: number;
+  lecturerNotes: number;
+}
+
 interface ThesisDetailDto extends ThesisListDto {
   supervisor: {
     id: string;
@@ -167,6 +175,7 @@ interface ThesisDetailDto extends ThesisListDto {
   revisions: ThesisRevisionView[];
   guidanceSchedules: ThesisScheduleView[];
   lecturerNotes: ThesisNoteView[];
+  counts: ThesisDetailCounts;
 }
 
 export interface ThesisDetailView extends ThesisView {
@@ -175,6 +184,7 @@ export interface ThesisDetailView extends ThesisView {
   revisions: ThesisRevisionView[];
   guidanceSchedules: ThesisScheduleView[];
   lecturerNotes: ThesisNoteView[];
+  counts: ThesisDetailCounts;
 }
 
 function toThesisDetail(dto: ThesisDetailDto): ThesisDetailView {
@@ -185,6 +195,7 @@ function toThesisDetail(dto: ThesisDetailDto): ThesisDetailView {
     revisions: dto.revisions,
     guidanceSchedules: dto.guidanceSchedules,
     lecturerNotes: dto.lecturerNotes,
+    counts: dto.counts,
   };
 }
 

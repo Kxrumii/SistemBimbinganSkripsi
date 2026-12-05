@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { getPrismaClient } from '../../database/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
@@ -21,6 +20,13 @@ import type { CompleteThesisBody } from './validation.js';
  */
 
 type AuthUser = { id: string; role: UserRole };
+
+/**
+ * Batas item per daftar turunan di detail skripsi. Detail hanya ringkasan;
+ * daftar lengkap tersedia lewat endpoint modul masing-masing (SBS-08/09/10).
+ * Jumlah totalnya dikirim di `counts`.
+ */
+export const DETAIL_LIST_LIMIT = 20;
 
 const thesisListInclude = {
   student: { select: { id: true, name: true, email: true } },
@@ -81,6 +87,7 @@ const thesisDetailInclude = {
   },
   revisions: {
     orderBy: { versionNumber: 'desc' as const },
+    take: DETAIL_LIST_LIMIT,
     select: {
       id: true,
       versionNumber: true,
@@ -97,6 +104,7 @@ const thesisDetailInclude = {
   },
   guidanceSchedules: {
     orderBy: { scheduledAt: 'desc' as const },
+    take: DETAIL_LIST_LIMIT,
     select: {
       id: true,
       scheduledAt: true,
@@ -106,8 +114,10 @@ const thesisDetailInclude = {
       createdAt: true,
     },
   },
+  // Diambil yang terbaru (desc), lalu dibalik ke urutan kronologis di `toDetail`.
   lecturerNotes: {
-    orderBy: { createdAt: 'asc' as const },
+    orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+    take: DETAIL_LIST_LIMIT,
     select: {
       id: true,
       content: true,
@@ -117,6 +127,7 @@ const thesisDetailInclude = {
       author: { select: { id: true, name: true } },
     },
   },
+  _count: { select: { revisions: true, guidanceSchedules: true, lecturerNotes: true } },
 } satisfies Prisma.ThesisInclude;
 
 type ThesisDetailRow = Prisma.ThesisGetPayload<{ include: typeof thesisDetailInclude }>;
@@ -159,7 +170,7 @@ function toListItem(row: ThesisListRow): ThesisListItem {
   };
 }
 
-function toDetail(row: ThesisDetailRow, user: AuthUser) {
+function toDetail(row: ThesisDetailRow, user: AuthUser, completedSchedules: number) {
   const assignment = row.supervisorAssignments[0];
   const { decisions: _decisions, ...sourceSubmission } = row.sourceSubmission;
   return {
@@ -178,9 +189,16 @@ function toDetail(row: ThesisDetailRow, user: AuthUser) {
     // jadi hanya `decisions` yang dibuang — objek sourceSubmission lain tetap utuh.
     sourceSubmission: user.role === 'DOSEN' ? sourceSubmission : row.sourceSubmission,
     stageHistories: row.stageHistories,
+    // Maksimal DETAIL_LIST_LIMIT item terbaru per daftar; total lengkap ada di `counts`.
     revisions: row.revisions,
     guidanceSchedules: row.guidanceSchedules,
-    lecturerNotes: row.lecturerNotes,
+    lecturerNotes: [...row.lecturerNotes].reverse(),
+    counts: {
+      revisions: row._count.revisions,
+      guidanceSchedules: row._count.guidanceSchedules,
+      completedGuidanceSchedules: completedSchedules,
+      lecturerNotes: row._count.lecturerNotes,
+    },
   };
 }
 
@@ -203,15 +221,14 @@ function buildThesisWhere(user: AuthUser, query: ListQuery): Prisma.ThesisWhereI
   const status = query.filters.status;
   if (status !== undefined) clauses.push({ status: status as ThesisStatus });
 
+  // Format UUID sudah divalidasi parser (`uuids` di thesisListSpec).
   const supervisorId = query.filters.supervisorId;
   if (supervisorId !== undefined) {
-    if (!z.uuid().safeParse(supervisorId).success) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'Input tidak valid: supervisorId');
-    }
     if (user.role !== 'ADMIN') {
       throw new AppError(403, 'FORBIDDEN', 'Filter supervisorId hanya untuk admin');
     }
-    clauses.push({ supervisorAssignments: { some: { supervisorId } } });
+    // Hanya pembimbing aktif; mantan pembimbing tidak ikut tercocokkan.
+    clauses.push({ supervisorAssignments: { some: { supervisorId, endedAt: null } } });
   }
 
   return { AND: clauses };
@@ -243,7 +260,10 @@ async function findThesisInScope(user: AuthUser, id: string) {
 export async function getThesisById(user: AuthUser, id: string) {
   const row = await findThesisInScope(user, id);
   if (!row) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
-  return toDetail(row, user);
+  const completedSchedules = await getPrismaClient().guidanceSchedule.count({
+    where: { thesisId: row.id, status: 'COMPLETED' },
+  });
+  return toDetail(row, user, completedSchedules);
 }
 
 export interface StageHistoryItem {
@@ -408,7 +428,8 @@ export async function getDashboardSummary(user: AuthUser) {
 
   if (user.role === 'DOSEN') {
     const [activeStudents, stageRows, schedules] = await Promise.all([
-      prisma.thesis.count({ where: scope }),
+      // Skripsi COMPLETED tetap terlihat di `theses`, tapi tidak dihitung sebagai bimbingan aktif.
+      prisma.thesis.count({ where: { AND: [scope, { status: 'ACTIVE' }] } }),
       prisma.thesis.groupBy({ by: ['currentStage'], where: scope, _count: { _all: true } }),
       findUpcomingSchedules({ thesis: scope }),
     ]);
