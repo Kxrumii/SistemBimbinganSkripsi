@@ -22,6 +22,7 @@ npm test
   - Validasi `loadEnv` (`NODE_ENV`, `API_HOST` default `127.0.0.1` dan override `0.0.0.0`, penolakan `API_HOST` tidak valid, `DATABASE_URL` wajib, `API_PORT`, serta penolakan `CLIENT_ORIGIN` wildcard `*`).
   - `GET /api/v1/health` mengembalikan `200`, struktur JSON standar API Contract, dan bebas credential/path.
   - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan kesalahan body dari klien (JSON rusak, body melebihi 1 MB, `Content-Encoding` tidak didukung) mengembalikan `400 VALIDATION_ERROR` dengan `details` field `body` tanpa dicatat sebagai error server.
+  - Kode error (`server/src/__tests__/appError.test.ts`): `ERROR_CODE_STATUS` di `utils/appError.ts` sama persis dengan tabel "Kode error" di [`api-contract.md`](design/api-contract.md) §1. `AppError` hanya menerima kode dari tabel itu dengan status yang cocok, sehingga kode di luar kontrak (mis. `SUBMISSION_NOT_FOUND`) atau pasangan yang salah (mis. `403` + `NOT_FOUND`) gagal di `typecheck`. Bila kontrak menambah kode, perbarui tabel dan `ERROR_CODE_STATUS` bersamaan.
   - Safeguard logging (`createErrorHandler`, `redactSensitiveMessage`): respons `500` generik; log production tidak mencetak `err.message` mentah maupun secret/URL database; log development meredaksi connection string, token, dan password.
 
 ### Pengujian Integritas Database (`SBS-19`)

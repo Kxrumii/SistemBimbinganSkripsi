@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
 import type { NodeEnv } from '../config/env.js';
-import { AppError } from '../utils/appError.js';
+import { AppError, type ErrorCode } from '../utils/appError.js';
 
 /** Error dari body-parser (`express.json`) membawa `type` dan status 4xx. */
 interface BodyParserError extends Error {
@@ -78,7 +78,7 @@ export function createErrorHandler(nodeEnv: NodeEnv): ErrorRequestHandler {
     res.status(500).json({
       success: false,
       error: {
-        code: 'INTERNAL_ERROR',
+        code: 'INTERNAL_ERROR' satisfies ErrorCode,
         message: 'Terjadi kesalahan internal pada server',
       },
     });
