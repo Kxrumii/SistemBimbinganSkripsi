@@ -2,18 +2,31 @@ import type { ErrorRequestHandler } from 'express';
 import type { NodeEnv } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
 
-interface BodyParserSyntaxError extends SyntaxError {
+/** Error dari body-parser (`express.json`) membawa `type` dan status 4xx. */
+interface BodyParserError extends Error {
   status?: number;
-  body?: unknown;
+  type?: string;
 }
 
-function isInvalidJsonError(err: unknown): err is BodyParserSyntaxError {
-  return (
-    err instanceof SyntaxError &&
-    typeof (err as BodyParserSyntaxError).status === 'number' &&
-    (err as BodyParserSyntaxError).status === 400 &&
-    'body' in err
-  );
+const BODY_ERROR_MESSAGES: Record<string, string> = {
+  'entity.parse.failed': 'Format JSON pada body request tidak valid',
+  'entity.too.large': 'Ukuran body request melebihi batas',
+  'encoding.unsupported': 'Content-Encoding body request tidak didukung',
+  'charset.unsupported': 'Charset body request tidak didukung',
+};
+
+/**
+ * Kesalahan body dari klien (JSON rusak, terlalu besar, encoding/charset tidak didukung)
+ * dipetakan ke `400 VALIDATION_ERROR` sesuai kontrak, bukan diperlakukan sebagai error server.
+ */
+function toBodyValidationError(err: unknown): AppError | null {
+  if (!(err instanceof Error)) return null;
+  const { status, type } = err as BodyParserError;
+  if (typeof type !== 'string' || typeof status !== 'number' || status < 400 || status >= 500) {
+    return null;
+  }
+  const message = BODY_ERROR_MESSAGES[type] ?? 'Body request tidak dapat diproses';
+  return new AppError(400, 'VALIDATION_ERROR', message, [{ field: 'body', message }]);
 }
 
 /**
@@ -30,17 +43,8 @@ export function redactSensitiveMessage(message: string): string {
 }
 
 export function createErrorHandler(nodeEnv: NodeEnv): ErrorRequestHandler {
-  return (err, req, res, _next) => {
-    if (isInvalidJsonError(err)) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_JSON',
-          message: 'Format JSON pada body request tidak valid',
-        },
-      });
-      return;
-    }
+  return (rawErr, req, res, _next) => {
+    const err: unknown = toBodyValidationError(rawErr) ?? rawErr;
 
     if (err instanceof AppError) {
       res.status(err.statusCode).json({
@@ -74,7 +78,7 @@ export function createErrorHandler(nodeEnv: NodeEnv): ErrorRequestHandler {
     res.status(500).json({
       success: false,
       error: {
-        code: 'INTERNAL_SERVER_ERROR',
+        code: 'INTERNAL_ERROR',
         message: 'Terjadi kesalahan internal pada server',
       },
     });

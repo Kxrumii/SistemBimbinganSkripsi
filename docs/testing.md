@@ -21,7 +21,7 @@ npm test
 - `npm test` (`server/src/__tests__/health.test.ts`):
   - Validasi `loadEnv` (`NODE_ENV`, `API_HOST` default `127.0.0.1` dan override `0.0.0.0`, penolakan `API_HOST` tidak valid, `DATABASE_URL` wajib, `API_PORT`, serta penolakan `CLIENT_ORIGIN` wildcard `*`).
   - `GET /api/v1/health` mengembalikan `200`, struktur JSON standar API Contract, dan bebas credential/path.
-  - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan JSON rusak mengembalikan `400` (`INVALID_JSON`).
+  - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan kesalahan body dari klien (JSON rusak, body melebihi 1 MB, `Content-Encoding` tidak didukung) mengembalikan `400 VALIDATION_ERROR` dengan `details` field `body` tanpa dicatat sebagai error server.
   - Safeguard logging (`createErrorHandler`, `redactSensitiveMessage`): respons `500` generik; log production tidak mencetak `err.message` mentah maupun secret/URL database; log development meredaksi connection string, token, dan password.
 
 ### Pengujian Integritas Database (`SBS-19`)

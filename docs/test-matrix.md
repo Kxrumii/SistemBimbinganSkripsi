@@ -88,7 +88,8 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | ID | Skenario | Hasil diharapkan | Bukti | Status |
 |---|---|---|---|---|
 | SEC-01 | Sink XSS di frontend: `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, URL `javascript:` | Ditolak `npm run lint` | `client/eslint.config.js` | Lulus (otomatis) |
-| SEC-02 | Error `500` di production | Pesan generik, tanpa stack trace atau secret di response dan log | `health.test.ts` | Lulus (otomatis) |
+| SEC-02 | Error `500` di production | `500 INTERNAL_ERROR` dengan pesan generik, tanpa stack trace atau secret di response dan log | `health.test.ts` | Lulus (otomatis) |
+| SEC-09 | Kesalahan body dari klien: JSON rusak, body > 1 MB, `Content-Encoding` tidak didukung | `400 VALIDATION_ERROR` + `details` field `body`, tidak dicatat sebagai error server | `health.test.ts` | Lulus (otomatis) |
 | SEC-03 | Header keamanan (`helmet`, Nginx) | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada | Manual di domain | Belum diuji |
 | SEC-04 | IP klien di belakang rantai proxy production | IP publik klien, prefix `X-Forwarded-For` palsu diabaikan | `health.test.ts` | Lulus (otomatis) |
 | SEC-05 | Data seed | Hanya data sintetis `seed.example.test` | `database/integrity.test.ts` | Lulus (otomatis) |
