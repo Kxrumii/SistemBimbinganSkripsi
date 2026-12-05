@@ -2,7 +2,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Download,
   FileText,
   MessageSquare,
   Search,
@@ -260,11 +259,6 @@ export function MahasiswaProgresView() {
         eyebrow="Pelacakan Tahapan & Audit"
         title="Monitoring Progres"
         description="Visualisasi milestone akademik dan log peristiwa otomatis yang tercatat secara atomik dari aktivitas pengajuan, jadwal, revisi, dan anotasi dosen."
-        actions={
-          <button className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold shadow-sm hover:bg-slate-50 transition-colors">
-            <Download size={16} /> Ekspor Laporan
-          </button>
-        }
       />
 
       {/* ================= STAGE TIMELINE ================= */}

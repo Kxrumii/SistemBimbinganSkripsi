@@ -1,4 +1,4 @@
-import { Calendar, CheckCircle2, FileText, MessageSquare, Search } from 'lucide-react';
+import { Calendar, CheckCircle2, FileText, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -131,15 +131,7 @@ export function MahasiswaDashboard() {
           <p className="text-sm text-slate-500 mt-1">{thesis.title}</p>
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="relative w-full md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              type="text"
-              placeholder="Cari berkas revisi..."
-              className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-            />
-          </div>
+        <div className="flex items-center gap-3">
           <Link to="/app/jadwal">
             <Button className="rounded-full whitespace-nowrap">
               <Calendar size={16} /> Ajukan Jadwal

@@ -247,6 +247,7 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 ### Verifikasi `SBS-11` perbaikan review PO (5 Desember 2026, lokal)
 
 - **Perubahan:** `supervisorId` divalidasi sebagai UUID di parser query (`400 VALIDATION_ERROR` + `details`), filter `supervisorId` hanya mencocokkan pembimbing aktif, `activeStudents` dosen hanya menghitung skripsi `ACTIVE`, dan detail `GET /theses/:id` memuat maks. 20 revisi/jadwal/catatan terbaru plus `counts` (UI mahasiswa memakai `counts`).
+- **Elemen UI tanpa fungsi dihapus:** tombol "Ekspor Laporan" di monitoring progres mahasiswa (ekspor tidak termasuk F/UC baseline) dan input "Cari berkas revisi" di dashboard mahasiswa (pencarian berkas revisi adalah scope `SBS-09` di halaman Berkas Revisi). Pencarian dan filter `SBS-11` yang terhubung ke backend tetap ada di monitoring progres admin (`GET /theses?q=...`).
 - **Gate aplikasi setelah merge `main` (termasuk guard `AppError` dari #34):** `npm run typecheck`, `npm run lint`, `npm run build` lulus; `npm test --workspace=server` `65/65` lulus; `npm run test:db --workspace=server` `111/111` lulus (`monitoring.test.ts` `49/49`).
 - **Uji mutasi:** mengembalikan filter `supervisorId` tanpa `endedAt: null` dan `activeStudents` tanpa filter `ACTIVE` membuat 2 test `monitoring.test.ts` gagal; kode dipulihkan setelahnya.
 - **Smoke endpoint aktual (dev server + seed):**
