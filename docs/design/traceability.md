@@ -4,7 +4,7 @@ Matriks ini membuktikan bahwa setiap kebutuhan tugas dan rencana awal (baseline 
 
 Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti uji di `docs/testing.md`).
 
-Pembaruan terakhir: `SBS-11` (monitoring progres, dashboard, pencarian dan filter) lewat PR #35 pada 5 Desember 2026.
+Pembaruan terakhir: `SBS-22` PR 1 (`DCR-001`: penghentian skripsi dan satu skripsi per mahasiswa) pada 6 Desember 2026. Sebelumnya `SBS-11` lewat PR #35 pada 5 Desember 2026.
 
 ## 1. Fitur wajib Kelompok A4
 
@@ -16,7 +16,7 @@ Pembaruan terakhir: `SBS-11` (monitoring progres, dashboard, pencarian dan filte
 | F4 | Jadwal bimbingan | UC-07, UC-13 | `GuidanceSchedule`, `GuidanceScheduleEvent` | `/theses/:id/schedules`, `/schedules/:id/*` | SBS-08 | Seluruh transisi ADR-008, reschedule ditolak kembali ke status asal, bentrok 60 menit | Rancangan |
 | F5 | Upload berkas revisi | UC-08, UC-14 | `Revision` | `/theses/:id/revisions`, `/revisions/:id/download` | SBS-09 | PDF/DOCX valid, format terlarang, MIME palsu, tepat 10.485.760 byte, lebih 1 byte, nomor versi bersamaan | Rancangan |
 | F6 | Catatan dosen | UC-09, UC-15 | `LecturerNote` | `/theses/:id/notes` | SBS-10 | Append-only, koreksi merujuk catatan lama, catatan lama tidak berubah | Rancangan |
-| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/dashboard/summary` | SBS-11 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen | Sebagian: timeline, tanpa persentase, dan penanda selesai teruji (`monitoring.test.ts`); tahap maju otomatis menunggu event dari SBS-06–SBS-10 |
+| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/theses/:id/cancel` (DCR-001), `/dashboard/summary` | SBS-11, SBS-22 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen, penghentian oleh admin | Sebagian: timeline, tanpa persentase, dan penanda selesai teruji (`monitoring.test.ts`); penghentian skripsi teruji di SBS-22 (`monitoring.test.ts`); tahap maju otomatis menunggu event dari SBS-06–SBS-10 |
 
 ## 2. Aturan bisnis Kelompok A4
 
@@ -25,6 +25,8 @@ Pembaruan terakhir: `SBS-11` (monitoring progres, dashboard, pencarian dan filte
 | Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, IDOR lintas mahasiswa → `404`), `/theses` dan `/dashboard/summary` teruji di SBS-11 (`monitoring.test.ts`), endpoint lain di SBS-07–SBS-10 |
 | Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, dosen lain dan mantan pembimbing → `404`), `/theses` dan `/dashboard/summary` teruji di SBS-11 (`monitoring.test.ts`, termasuk mantan pembimbing), endpoint lain di SBS-06–SBS-10 |
 | Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Sebagian: constraint database teruji di SBS-19 (`revision-and-notes.test.ts`), endpoint upload di SBS-09 |
+| Satu skripsi `ACTIVE`/`COMPLETED` per mahasiswa (DCR-001) | Partial unique index `Thesis_one_open_per_student`; `409 THESIS_ALREADY_EXISTS` di modul pengajuan | ADR-019, UC-11 | SBS-22, SBS-07 | Sebagian: index teruji di SBS-22 (`monitoring.test.ts`, `schema-erd.test.ts`), penolakan pengajuan di SBS-07 |
+| Skripsi hanya dihentikan prodi dengan alasan, lalu baca-saja (DCR-001) | `POST /theses/:id/cancel` (ADMIN, `updateMany` bersyarat `ACTIVE`), helper `assertThesisWritable` | ADR-019, UC-05 | SBS-22, SBS-08–SBS-10 | Sebagian: penghentian dan penolakan `complete` teruji di SBS-22 (`monitoring.test.ts`), modul tulis lain memanggil helper di SBS-08–SBS-10 |
 | Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma, smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
 
 ## 3. Persyaratan umum tugas besar
@@ -56,13 +58,13 @@ Pembaruan terakhir: `SBS-11` (monitoring progres, dashboard, pencarian dan filte
 | UC-02 | SBS-06 | Rancangan |
 | UC-03 | SBS-07 | Rancangan |
 | UC-04 | SBS-06 | Rancangan |
-| UC-05 | SBS-11 | Teruji (`monitoring.test.ts`) |
+| UC-05 | SBS-11, SBS-22 | Teruji (`monitoring.test.ts`, termasuk penghentian skripsi DCR-001) |
 | UC-06 | SBS-06, SBS-11 | Sebagian: daftar bimbingan aktif teruji di SBS-11 (`monitoring.test.ts`), penetapan di SBS-06 |
 | UC-07 | SBS-08 | Rancangan |
 | UC-08 | SBS-09 | Rancangan |
 | UC-09 | SBS-10 | Rancangan |
 | UC-10 | SBS-11 | Teruji (`monitoring.test.ts`) |
-| UC-11 | SBS-07 | Rancangan |
+| UC-11 | SBS-07 | Rancangan (aturan satu skripsi per mahasiswa dari DCR-001 ditegakkan index, teruji di SBS-22) |
 | UC-12 | SBS-06, SBS-07 | Rancangan |
 | UC-13 | SBS-08 | Rancangan |
 | UC-14 | SBS-09 | Rancangan |
@@ -76,7 +78,7 @@ Pembaruan terakhir: `SBS-11` (monitoring progres, dashboard, pencarian dan filte
 | `AuthSession` | SBS-19 | SBS-05 | Teruji (schema dan constraint, `test:db`; dipakai sesi login, pencabutan, dan kedaluwarsa di SBS-05) |
 | `TitleSubmission` | SBS-19 | SBS-07 | Teruji (schema dan constraint, `test:db`) |
 | `SubmissionDecision` | SBS-19 | SBS-07 | Teruji (schema dan constraint, `test:db`) |
-| `Thesis` | SBS-19 | SBS-07, SBS-11 | Teruji (schema dan constraint, `test:db`) |
+| `Thesis` | SBS-19, SBS-22 (DCR-001) | SBS-07, SBS-11, SBS-22 | Teruji (schema dan constraint, `test:db`; status `CANCELLED` dan index `Thesis_one_open_per_student` di `schema-erd.test.ts` dan `monitoring.test.ts`) |
 | `SupervisorAssignment` | SBS-19 | SBS-06 | Teruji (schema dan constraint, `test:db`) |
 | `GuidanceSchedule` | SBS-19 | SBS-08 | Teruji (schema dan constraint, `test:db`) |
 | `GuidanceScheduleEvent` | SBS-19 | SBS-08 | Teruji (schema dan constraint, `test:db`) |
