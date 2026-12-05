@@ -4,8 +4,20 @@ import { asyncHandler, createAuthMiddlewares, requireRole } from '../../middlewa
 import { rejectQueryParams } from '../../utils/query.js';
 import { sendList, sendOk } from '../../utils/response.js';
 import { parseInput } from '../../utils/validate.js';
-import { completeThesis, getDashboardSummary, getStageHistory, getThesisById, listTheses } from './service.js';
-import { completeThesisBodySchema, idParamSchema, parseThesisListQuery } from './validation.js';
+import {
+  cancelThesis,
+  completeThesis,
+  getDashboardSummary,
+  getStageHistory,
+  getThesisById,
+  listTheses,
+} from './service.js';
+import {
+  cancelThesisBodySchema,
+  completeThesisBodySchema,
+  idParamSchema,
+  parseThesisListQuery,
+} from './validation.js';
 
 /**
  * Endpoint monitoring progres (SBS-11, api-contract §4).
@@ -45,6 +57,20 @@ export function createMonitoringRouter(config: AppEnv): Router {
       const { id } = parseInput(idParamSchema, req.params);
       const body = parseInput(completeThesisBodySchema, req.body ?? {});
       sendOk(res, await completeThesis(req.auth!.user, id, body), 'Skripsi ditandai selesai');
+    }),
+  );
+
+  // DCR-001 / UC-05: prodi (ADMIN) menghentikan skripsi ACTIVE dengan alasan wajib
+  router.post(
+    '/theses/:id/cancel',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('ADMIN'),
+    asyncHandler(async (req, res) => {
+      const { id } = parseInput(idParamSchema, req.params);
+      const body = parseInput(cancelThesisBodySchema, req.body ?? {});
+      sendOk(res, await cancelThesis(req.auth!.user, id, body), 'Skripsi dihentikan');
     }),
   );
 

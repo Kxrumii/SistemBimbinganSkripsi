@@ -10,7 +10,8 @@ import {
 import { AppError } from '../../utils/appError.js';
 import { listMeta, type ListQuery } from '../../utils/query.js';
 import { thesisScope } from '../../utils/scope.js';
-import type { CompleteThesisBody } from './validation.js';
+import { assertThesisWritable } from '../../utils/thesisGuard.js';
+import type { CancelThesisBody, CompleteThesisBody } from './validation.js';
 
 /**
  * Sisi-baca monitoring progres (SBS-11 / UC-05, UC-06, UC-10, UC-15).
@@ -350,10 +351,76 @@ export async function completeThesis(user: AuthUser, id: string, body: CompleteT
     });
     // Di luar scope → 404 (bukan 403) agar tidak membocorkan keberadaan data.
     if (!existing) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
-    if (existing.status !== 'ACTIVE') {
-      throw new AppError(409, 'THESIS_COMPLETED', 'Skripsi sudah selesai dan baca-saja');
-    }
+    assertThesisWritable(existing);
     throw new AppError(409, 'INVALID_STATE_TRANSITION', 'Penyelesaian hanya bisa dari tahap REVISION_IN_PROGRESS');
+  }
+
+  return getThesisById(user, id);
+}
+
+/** Jadwal yang masih bisa berlangsung; ikut dibatalkan saat skripsi dihentikan. */
+const OPEN_SCHEDULE_STATUSES: GuidanceScheduleStatus[] = ['PENDING', 'RESCHEDULE_PROPOSED', 'CONFIRMED'];
+
+/**
+ * DCR-001 / ADR-019 / UC-05: ADMIN (prodi) menghentikan skripsi ACTIVE.
+ * Satu transaksi: status CANCELLED (tahap tetap), satu baris ThesisStageHistory
+ * THESIS_CANCELLED berisi alasan, dan jadwal terbuka dibatalkan beserta event-nya.
+ * `updateMany` bersyarat `status: ACTIVE` membuat dua request bersamaan hanya
+ * menghasilkan satu keberhasilan.
+ */
+export async function cancelThesis(user: AuthUser, id: string, body: CancelThesisBody) {
+  const prisma = getPrismaClient();
+
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const updated = await tx.thesis.updateMany({
+      where: { id, status: 'ACTIVE' },
+      data: { status: 'CANCELLED' },
+    });
+    if (updated.count === 0) return false;
+
+    const now = new Date();
+    const thesis = await tx.thesis.findUniqueOrThrow({ where: { id }, select: { currentStage: true } });
+    await tx.thesisStageHistory.create({
+      data: {
+        thesisId: id,
+        actorId: user.id,
+        stage: thesis.currentStage,
+        sourceEvent: 'THESIS_CANCELLED',
+        note: body.reason,
+        changedAt: now,
+      },
+    });
+
+    const openSchedules = await tx.guidanceSchedule.findMany({
+      where: { thesisId: id, status: { in: OPEN_SCHEDULE_STATUSES } },
+      select: { id: true, status: true },
+    });
+    if (openSchedules.length > 0) {
+      await tx.guidanceSchedule.updateMany({
+        where: { id: { in: openSchedules.map((s) => s.id) } },
+        data: { status: 'CANCELLED', proposedAt: null },
+      });
+      await tx.guidanceScheduleEvent.createMany({
+        data: openSchedules.map((s) => ({
+          scheduleId: s.id,
+          actorId: user.id,
+          eventType: 'CANCELLED',
+          previousStatus: s.status,
+          newStatus: 'CANCELLED',
+          reason: `Skripsi dihentikan prodi: ${body.reason}`,
+          createdAt: now,
+        })),
+      });
+    }
+    return true;
+  });
+
+  if (!cancelled) {
+    const existing = await prisma.thesis.findUnique({ where: { id }, select: { status: true } });
+    if (!existing) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
+    assertThesisWritable(existing);
+    // Tidak tercapai: status selain ACTIVE sudah ditolak di atas.
+    throw new AppError(409, 'INVALID_STATE_TRANSITION', 'Skripsi tidak dapat dihentikan pada status ini');
   }
 
   return getThesisById(user, id);

@@ -8,10 +8,18 @@ import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { StageTimeline } from '../../components/ui/StageTimeline';
+import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDate } from '../../lib/format';
-import { PROGRESS_STEPS } from '../../lib/labels';
-import { completeThesis, fetchStageHistory, fetchTheses } from '../../lib/monitoringApi';
+import { PROGRESS_STEPS, THESIS_STATUS_LABEL } from '../../lib/labels';
+import {
+  completeThesis,
+  fetchStageHistory,
+  fetchTheses,
+  findCancellation,
+  THESIS_CANCELLED_EVENT,
+  toTimelineEntries,
+} from '../../lib/monitoringApi';
 
 function stageLabel(key: string): string {
   return PROGRESS_STEPS.find((step) => step.key === key)?.label ?? key;
@@ -59,7 +67,8 @@ export function DosenProgresView() {
   }
 
   const history = historyHook.data?.history ?? [];
-  const timelineEntries = history.map((entry) => ({ step: entry.stage, at: entry.changedAt }));
+  const timelineEntries = toTimelineEntries(history);
+  const cancellation = thesis.status === 'CANCELLED' ? findCancellation(history) : null;
   const canComplete = thesis.currentStage === 'REVISION_IN_PROGRESS' && thesis.status === 'ACTIVE';
 
   const handleComplete = async () => {
@@ -97,6 +106,7 @@ export function DosenProgresView() {
               {theses.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.studentName}
+                  {item.status !== 'ACTIVE' ? ` (${THESIS_STATUS_LABEL[item.status]})` : ''}
                 </option>
               ))}
             </select>
@@ -105,6 +115,14 @@ export function DosenProgresView() {
           )
         }
       />
+
+      {thesis.status === 'CANCELLED' && (
+        <ThesisCancelledNotice
+          reason={cancellation?.note ?? null}
+          changedAt={cancellation?.changedAt}
+          actorName={cancellation?.actor?.name}
+        />
+      )}
 
       <Card
         title="Lini Masa Tahapan Skripsi"
@@ -120,11 +138,13 @@ export function DosenProgresView() {
             <ul className="divide-y divide-slate-100">
               {history.map((entry) => (
                 <li
-                  key={`${entry.stage}-${entry.changedAt}`}
+                  key={`${entry.sourceEvent}-${entry.changedAt}`}
                   className="py-3 flex items-center justify-between gap-4"
                 >
                   <div>
-                    <span className="text-sm font-semibold text-slate-800">{stageLabel(entry.stage)}</span>
+                    <span className="text-sm font-semibold text-slate-800">
+                      {entry.sourceEvent === THESIS_CANCELLED_EVENT ? 'Skripsi dihentikan' : stageLabel(entry.stage)}
+                    </span>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {entry.actor?.name ?? 'Sistem'} · {entry.sourceEvent}
                     </p>
@@ -147,11 +167,20 @@ export function DosenProgresView() {
           <div className="flex flex-col gap-4 h-full">
             <div className="flex items-start gap-3 text-sm text-slate-600">
               <FileText size={18} className="text-primary shrink-0 mt-0.5" />
-              <p>
-                Skripsi {thesis.studentName} berada pada tahap{' '}
-                <strong className="text-slate-800">{stageLabel(thesis.currentStage)}</strong>. Tombol selesai hanya
-                tersedia pada tahap <strong className="text-slate-800">Revisi Berjalan</strong>.
-              </p>
+              {thesis.status === 'ACTIVE' ? (
+                <p>
+                  Skripsi {thesis.studentName} berada pada tahap{' '}
+                  <strong className="text-slate-800">{stageLabel(thesis.currentStage)}</strong>. Tombol selesai hanya
+                  tersedia pada tahap <strong className="text-slate-800">Revisi Berjalan</strong>.
+                </p>
+              ) : (
+                <p>
+                  Skripsi {thesis.studentName} berstatus{' '}
+                  <strong className="text-slate-800">{THESIS_STATUS_LABEL[thesis.status]}</strong> pada tahap{' '}
+                  <strong className="text-slate-800">{stageLabel(thesis.currentStage)}</strong>. Tidak ada aksi yang
+                  tersedia.
+                </p>
+              )}
             </div>
 
             {actionError && (
@@ -163,7 +192,11 @@ export function DosenProgresView() {
                 <CheckCircle2 size={16} /> {completing ? 'Menandai...' : 'Tandai Skripsi Selesai'}
               </Button>
             ) : (
-              <p className="mt-auto text-xs text-slate-400">Tombol penyelesaian belum tersedia pada tahap ini.</p>
+              <p className="mt-auto text-xs text-slate-400">
+                {thesis.status === 'ACTIVE'
+                  ? 'Tombol penyelesaian belum tersedia pada tahap ini.'
+                  : `Skripsi berstatus ${THESIS_STATUS_LABEL[thesis.status]} dan bersifat baca-saja.`}
+              </p>
             )}
           </div>
         </Card>

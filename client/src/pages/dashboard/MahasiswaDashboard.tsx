@@ -2,13 +2,14 @@ import { Calendar, CheckCircle2, FileText, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { useAuth } from '../../contexts/useAuth';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDateTime } from '../../lib/format';
-import { PROGRESS_STEPS } from '../../lib/labels';
-import { fetchDashboardSummary, fetchThesis } from '../../lib/monitoringApi';
+import { PROGRESS_STEPS, THESIS_STATUS_LABEL } from '../../lib/labels';
+import { fetchDashboardSummary, fetchThesis, findCancellation } from '../../lib/monitoringApi';
 
 function stageLabel(stage: string): string {
   return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
@@ -81,13 +82,14 @@ export function MahasiswaDashboard() {
   const latestRevision = detail.revisions[0] ?? null;
   const latestNote = detail.lecturerNotes.at(-1) ?? null;
   const currentStageLabel = stageLabel(thesis.currentStage);
+  const cancellation = thesis.status === 'CANCELLED' ? findCancellation(detail.stageHistories) : null;
 
   const summaryCards = [
     {
       label: 'Status Skripsi',
       value: currentStageLabel,
       unit: '',
-      hint: thesis.status === 'ACTIVE' ? 'Skripsi Aktif' : 'Skripsi Selesai',
+      hint: `Skripsi ${THESIS_STATUS_LABEL[thesis.status]}`,
       icon: CheckCircle2,
       iconClassName: 'text-emerald-500',
     },
@@ -139,6 +141,14 @@ export function MahasiswaDashboard() {
           </Link>
         </div>
       </header>
+
+      {thesis.status === 'CANCELLED' && (
+        <ThesisCancelledNotice
+          reason={cancellation?.note ?? null}
+          changedAt={cancellation?.changedAt}
+          actorName={cancellation?.actor?.name}
+        />
+      )}
 
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {summaryCards.map((card) => {

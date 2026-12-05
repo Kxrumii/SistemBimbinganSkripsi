@@ -38,3 +38,13 @@ export const completeThesisBodySchema = z.object({
 });
 
 export type CompleteThesisBody = z.infer<typeof completeThesisBodySchema>;
+
+/** Body `POST /theses/:id/cancel` — alasan wajib (DCR-001 / ADR-019). */
+export const cancelThesisBodySchema = z.object({
+  reason: z
+    .string({ error: 'Alasan penghentian wajib diisi' })
+    .trim()
+    .min(10, 'Alasan penghentian minimal 10 karakter')
+    .max(500, 'Alasan penghentian maksimal 500 karakter'),
+});
+export type CancelThesisBody = z.infer<typeof cancelThesisBodySchema>;

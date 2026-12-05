@@ -125,6 +125,44 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-22` PR 1: `DCR-001` penghentian skripsi (6 Desember 2026, lokal)
+
+- **Perubahan:**
+  - nilai `ThesisStatus.CANCELLED`;
+  - `sourceEvent` `THESIS_CANCELLED`;
+  - partial unique index `Thesis_one_open_per_student` (migration `20261206000000_dcr001_thesis_cancellation`);
+  - kode error `THESIS_CANCELLED` dan `THESIS_ALREADY_EXISTS`, serta helper `assertThesisWritable`;
+  - `POST /theses/:id/cancel` (ADMIN);
+  - UI: panel penghentian di monitoring admin dan banner "Dihentikan" untuk mahasiswa dan dosen.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `65/65`. Tabel kode error kontrak cocok dengan `ERROR_CODE_STATUS`.
+  - `npm run test:db --workspace=server` lulus `121/121`, termasuk `monitoring.test.ts` `59/59` dan `schema-erd.test.ts` (enum dan index baru).
+  - Self-test Python `.github/scripts` `51/51` dan `infra` `9/9` lulus. `validate_db_contract.py check-schema-and-contract` terhadap `main` lulus (2 migration valid, migration lama tidak berubah).
+  - `prisma migrate diff` antara database dev dan schema kosong (tanpa drift).
+- **Uji mutasi:**
+  - Menghapus syarat `status: 'ACTIVE'` pada `updateMany` penghentian membuat 3 test gagal (penghentian ulang, penghentian Thesis `COMPLETED`, dan request bersamaan).
+  - Menghapus index `Thesis_one_open_per_student` membuat test skripsi kedua gagal.
+  - Kode dan index dipulihkan setelahnya.
+- **Probe endpoint aktual (dev server + seed, Thesis mhs5):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `POST /theses/:id/cancel` tanpa `X-CSRF-Token` | `403 CSRF_INVALID` |
+  | `POST /theses/:id/cancel` oleh dosen1 | `403 FORBIDDEN` |
+  | Alasan `"pendek"` / body kosong | `400 VALIDATION_ERROR`, `details: [{field:"reason", message:"Alasan penghentian minimal 10 karakter"}]` / `"... wajib diisi"` |
+  | Penghentian oleh admin | `200`, `status: CANCELLED`, `currentStage` tetap `SUPERVISOR_ASSIGNED` |
+  | Penghentian ulang | `409 THESIS_CANCELLED` |
+  | `GET /theses?status=CANCELLED` dan `GET /dashboard/summary` (admin) | `totalItems: 1`; `thesisStatuses: {ACTIVE:2, COMPLETED:0, CANCELLED:1}` |
+  | `GET /theses/:id/stage-history` | Entri terakhir `THESIS_CANCELLED` dengan alasan dan aktor "Admin Prodi" |
+
+  Setelah probe, Thesis mhs5 di database dev dikembalikan ke `ACTIVE` dan entri riwayat probe dihapus.
+- **UI (Chromium headless, 12 pemeriksaan lulus):**
+  - **Admin:** kartu "Dihentikan", tombol "Hentikan" hanya pada baris aktif, dan label "Baca-saja" pada baris lain. Tombol submit nonaktif saat alasan kurang dari 10 karakter, dan panel tertutup saat "Batal".
+  - **Mahasiswa dan dosen pembimbing:** banner berisi alasan, tanggal, dan aktor. Aktivitas "Skripsi dihentikan" tampil, dan panel aksi dosen menyatakan tidak ada aksi.
+  - **Mahasiswa dengan skripsi aktif:** tanpa banner.
+  - Tidak ada respons API gagal selain `401 GET /auth/me` sebelum login.
+
 ### `SBS-14`: smoke test domain (5 Desember 2026)
 
 - **Domain `https://sbs.kxrumii.my.id` (tanpa kredensial):** `tls` PASS (TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027), `redirect-https` PASS (`http://` → `301` ke `https://`), `akses-staging`: masih terkunci Basic Auth. Pemeriksaan lain `SKIP` karena dijalankan tanpa kredensial staging.

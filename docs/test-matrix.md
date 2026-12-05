@@ -33,7 +33,7 @@ Kolom **Role**: `A` = `ADMIN`, `D` = `DOSEN`, `M` = `MAHASISWA`, `—` = tidak b
 |---|---|---|---|---|---|
 | CSRF-01 | Request tulis tanpa token CSRF / token salah | N | `403 CSRF_INVALID` | `auth.unit.test.ts`, `database/auth.test.ts` (logout) | Lulus (otomatis) |
 | CSRF-02 | Request tulis dengan `Origin` asing atau tanpa `Origin`/`Referer` | N | `403 CSRF_INVALID` | `auth.unit.test.ts`, `database/auth.test.ts` | Lulus (otomatis) |
-| CSRF-03 | Setiap endpoint tulis fitur (`POST`/`PATCH`/`DELETE`) memakai `csrfProtect` | N | `403` tanpa token | Per PR fitur. `SBS-11`: `database/monitoring.test.ts` (`POST /theses/:id/complete`) | Belum diuji (bagian `SBS-11` lulus) |
+| CSRF-03 | Setiap endpoint tulis fitur (`POST`/`PATCH`/`DELETE`) memakai `csrfProtect` | N | `403` tanpa token | Per PR fitur. `SBS-11`: `database/monitoring.test.ts` (`POST /theses/:id/complete`). `SBS-22`: `database/monitoring.test.ts` (`POST /theses/:id/cancel`) | Belum diuji (bagian `SBS-11` lulus) |
 
 ## 3. RBAC dan anti-IDOR
 
@@ -48,7 +48,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | RBAC-05 | Dosen membuka `TitleSubmission` | N | `403` | `SBS-07` | Belum diuji |
 | RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body | N | Diabaikan, data milik user sesi | `SBS-07`–`SBS-10` | Belum diuji |
 | RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-11`: `database/monitoring.test.ts` (`/theses/:id`, `stage-history`, `complete`). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
-| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` | N | `409 THESIS_COMPLETED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
+| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` atau `CANCELLED` (DCR-001) | N | `409 THESIS_COMPLETED` / `409 THESIS_CANCELLED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-22`: `complete`/`cancel` pada Thesis `CANCELLED`, `cancel` pada Thesis `COMPLETED`. `SBS-08`–`SBS-10` menyusul lewat `assertThesisWritable` | Belum diuji (bagian `SBS-11` lulus) |
 | RBAC-09 | Response tidak memuat `passwordHash`, `tokenId`, `storedFileName`, atau path file | N | Field tidak ada | `database/auth.test.ts` (auth); fitur per PR | Belum diuji |
 
 ## 4. Fitur wajib A4
@@ -83,6 +83,12 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F7-03 | Monitoring progres | Tandai selesai oleh `M`/`A` | A, M | N | `403` | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F7-04 | Dashboard | Ringkasan per role | A, D, M | P | Data hanya dalam scope role | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F7-05 | Pencarian dan filter | `q`, `stage`, `status`, `supervisorId`, pagination di `/theses` | A, D, M | P/N | Scope diterapkan sebelum filter; parameter asing/tidak valid → `400 VALIDATION_ERROR` + `details`; `supervisorId` hanya ADMIN dan hanya pembimbing aktif | SBS-11, `database/monitoring.test.ts`, `query.unit.test.ts` | Lulus (otomatis) |
+| F8-01 | Penghentian skripsi (DCR-001) | Admin menghentikan skripsi `ACTIVE` dengan alasan | A | P | `status = CANCELLED`, `currentStage` tetap, satu riwayat `THESIS_CANCELLED` berisi alasan dan aktor, jadwal terbuka ikut `CANCELLED` beserta event, jadwal `COMPLETED` tidak berubah | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-02 | Penghentian skripsi (DCR-001) | Penghentian oleh `D`/`M` | D, M | N | `403 FORBIDDEN` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-03 | Penghentian skripsi (DCR-001) | Alasan kosong atau kurang dari 10 karakter, ID tidak ada | A | N | `400 VALIDATION_ERROR` + `details`; ID acak → `404` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-04 | Penghentian skripsi (DCR-001) | Dua penghentian bersamaan | A | N | Satu `200`, satu `409 THESIS_CANCELLED`, tepat satu baris riwayat | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-05 | Satu skripsi per mahasiswa (DCR-001) | Skripsi `ACTIVE` kedua untuk mahasiswa yang sama | — | N | Ditolak index `Thesis_one_open_per_student` (`P2002`); diterima setelah skripsi lama `CANCELLED` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-06 | Satu skripsi per mahasiswa (DCR-001) | Pengajuan judul oleh mahasiswa yang sudah punya skripsi `ACTIVE`/`COMPLETED` | M, A | N | `409 THESIS_ALREADY_EXISTS` | SBS-07 | Belum diuji |
 
 ## 5. Keamanan lintas fitur
 
