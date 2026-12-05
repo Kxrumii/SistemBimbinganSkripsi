@@ -150,7 +150,32 @@ Ketentuan:
 
 ---
 
-## 6. Troubleshooting Singkat
+## 6. Smoke Test Domain (`SBS-14`)
+
+Jalankan [`infra/smoke_test.py`](../infra/smoke_test.py) setiap kali server di-update. Skrip hanya memakai Python standard library, sehingga bisa dijalankan dari laptop maupun dari server:
+
+```bash
+python3 infra/smoke_test.py --prompt-secrets
+```
+
+`--prompt-secrets` menanyakan kredensial Basic Auth staging (`user:password`) dan password akun demo tanpa menampilkannya di layar. Alternatifnya, isi environment `SMOKE_BASIC_AUTH`, `SMOKE_PASSWORD`, `SMOKE_BASE_URL` (default `https://sbs.kxrumii.my.id`), dan `SMOKE_ACCOUNTS`.
+
+| Pemeriksaan | Lulus bila |
+|---|---|
+| `tls` | Sertifikat valid untuk domain dan masih berlaku minimal 7 hari |
+| `redirect-https` | `http://` dialihkan ke `https://` |
+| `akses-staging` | Melaporkan apakah situs masih dikunci Basic Auth |
+| `healthz`, `spa`, `spa-deep-link` | Nginx sehat, SPA dan route seperti `/app/dashboard` membalas HTML |
+| `header-keamanan` | `Content-Security-Policy` (`script-src 'self'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada |
+| `api-health` | `/api/v1/health` membalas `success: true` tanpa detail internal |
+| `api-tanpa-sesi`, `login-tanpa-origin` | `401 UNAUTHENTICATED` dan `403 CSRF_INVALID` |
+| `login-<role>` | Login `200` dengan role benar, cookie `HttpOnly; SameSite=Lax` (+ `Secure` pada HTTPS), `/auth/me` `200`, logout `200`, cookie lama ditolak `401` |
+
+Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanpa kredensial, atau `SMOKE_PASSWORD` tidak diisi. Setiap run memakai 4 percobaan login dari batas 20 per 15 menit per klien. Output tidak memuat password, cookie, atau token, sehingga aman dilampirkan sebagai evidence.
+
+---
+
+## 7. Troubleshooting Singkat
 
 - **Backend lokal gagal terhubung ke database:** Pastikan `npm run dev:db:up` sudah dijalankan dan `DATABASE_URL` pada `.env` menggunakan host `127.0.0.1:5432` dengan password hex URL-safe yang identik dengan `POSTGRES_PASSWORD`.
 - **Error validasi environment saat startup `api`:** Periksa `docker compose logs api`. Pastikan `DATABASE_URL` menggunakan skema `postgres://`/`postgresql://`, `API_HOST` berupa IP/hostname valid tanpa skema URL, dan `CLIENT_ORIGIN` berupa URL `http(s)` tanpa wildcard `*`.

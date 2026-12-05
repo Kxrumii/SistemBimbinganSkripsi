@@ -123,6 +123,12 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### `SBS-14`: smoke test domain (5 Desember 2026)
+
+- **Domain `https://sbs.kxrumii.my.id` (tanpa kredensial):** `tls` PASS (TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027), `redirect-https` PASS (`http://` → `301` ke `https://`), `akses-staging`: masih terkunci Basic Auth. Pemeriksaan lain `SKIP` karena dijalankan tanpa kredensial staging.
+- **Stack lokal mirip production** (image `web` dari `client/Dockerfile` + API development + PostgreSQL dev, `http://127.0.0.1:8080`): 11 PASS, 0 FAIL, 2 SKIP (`tls`, `redirect-https` karena bukan HTTPS). Login, `/auth/me`, logout, dan replay cookie lulus untuk `ADMIN`, `DOSEN`, `MAHASISWA`. Kontrol negatif dengan password salah: 3 FAIL (`401 INVALID_CREDENTIALS`), exit code `1`, password tidak tercetak di output.
+- **Self-test:** `python3 -m unittest discover -s infra -p 'test_*.py'`: 9 test lulus (alur lengkap, staging terkunci dengan/tanpa kredensial, CSP hilang, cookie tanpa `HttpOnly`, password salah, konfigurasi tidak valid, `--prompt-secrets`, parsing cookie).
+
 ### Audit `SBS-13`: XSS, CSP, dan rate limit login (5 Desember 2026, lokal)
 
 - **Lint anti-XSS (`client/eslint.config.js`):** file uji sementara berisi `innerHTML`, `insertAdjacentHTML`, `document.write`, URL `javascript:`, dan `dangerouslySetInnerHTML` menghasilkan 5 error lint. Kode `client/src` saat ini lolos tanpa perubahan (tidak ada sink HTML).
