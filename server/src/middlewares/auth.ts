@@ -39,7 +39,7 @@ export function createAuthMiddlewares(config: AppEnv) {
     try {
       payload = verifySessionToken(config, token);
     } catch {
-      throw new AppError(401, 'INVALID_TOKEN', 'Token tidak valid');
+      throw new AppError(401, 'UNAUTHENTICATED', 'Sesi tidak valid');
     }
 
     const session = await getPrismaClient().authSession.findUnique({
@@ -54,7 +54,7 @@ export function createAuthMiddlewares(config: AppEnv) {
       session.expiresAt <= new Date() ||
       session.user.status !== 'ACTIVE'
     ) {
-      throw new AppError(401, 'SESSION_INACTIVE', 'Sesi tidak aktif');
+      throw new AppError(401, 'UNAUTHENTICATED', 'Sesi tidak aktif atau sudah berakhir');
     }
 
     req.auth = {
@@ -86,7 +86,7 @@ export function createAuthMiddlewares(config: AppEnv) {
       }
     }
     if (!source || source !== config.clientOrigin) {
-      throw new AppError(403, 'INVALID_ORIGIN', 'Origin permintaan tidak sah');
+      throw new AppError(403, 'CSRF_INVALID', 'Origin permintaan tidak sah');
     }
     next();
   };
@@ -97,7 +97,7 @@ export function createAuthMiddlewares(config: AppEnv) {
 
     const sent = req.get('x-csrf-token');
     const expected = req.auth?.csrfToken;
-    if (!sent || !expected) throw new AppError(403, 'CSRF_REQUIRED', 'Token CSRF tidak ada');
+    if (!sent || !expected) throw new AppError(403, 'CSRF_INVALID', 'Token CSRF tidak ada');
 
     const a = Buffer.from(sent);
     const b = Buffer.from(expected);

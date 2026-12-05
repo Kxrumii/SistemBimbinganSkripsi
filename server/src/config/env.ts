@@ -1,9 +1,15 @@
+import { isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-
 export type NodeEnv = 'development' | 'test' | 'production';
+
+/**
+ * Nilai `trust proxy` Express: jumlah hop proxy tepercaya, atau daftar
+ * preset/IP/CIDR proxy tepercaya. Nilai `true` (percaya semua) sengaja tidak didukung.
+ */
+export type TrustProxySetting = number | string[];
 
 export interface AppEnv {
   nodeEnv: NodeEnv;
@@ -14,6 +20,7 @@ export interface AppEnv {
   uploadDir: string;
   jwtSecret: string;
   sessionTtlMs: number;
+  trustProxy: TrustProxySetting;
 }
 
 const VALID_NODE_ENVS = new Set<NodeEnv>(['development', 'test', 'production']);
@@ -52,7 +59,7 @@ function parsePort(rawValue: string | undefined): number {
 }
 
 function parseClientOrigin(rawValue: string | undefined): string {
-  const value = (rawValue ?? 'http://localhost:5173').trim();
+  const value = (rawValue ?? 'http://127.0.0.1:5173').trim();
   if (!value || value === '*' || value.includes('*')) {
     throw new Error('CLIENT_ORIGIN must be an explicit http(s) origin without wildcards');
   }
@@ -109,6 +116,50 @@ function parseSessionTtlMs(rawValue: string | undefined): number {
   return Number(value);
 }
 
+const TRUST_PROXY_PRESETS = new Set(['loopback', 'linklocal', 'uniquelocal']);
+const MAX_TRUST_PROXY_HOPS = 10;
+const TRUST_PROXY_ERROR =
+  'TRUST_PROXY must be a hop count (0-10) or a comma-separated list of loopback, linklocal, uniquelocal, IP, or CIDR';
+
+function isTrustProxyEntry(entry: string): boolean {
+  if (TRUST_PROXY_PRESETS.has(entry)) {
+    return true;
+  }
+  const [address, prefix, ...rest] = entry.split('/');
+  const family = isIP(address ?? '');
+  if (rest.length > 0 || family === 0) {
+    return false;
+  }
+  if (prefix === undefined) {
+    return true;
+  }
+  return /^\d+$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128);
+}
+
+/**
+ * Hop count cocok bila rantai proxy tetap; daftar subnet (mis. `loopback,uniquelocal`)
+ * tetap benar walau jumlah hop berubah, karena alamat publik pertama dari kanan
+ * dianggap sebagai klien.
+ */
+function parseTrustProxy(rawValue: string | undefined): TrustProxySetting {
+  const value = (rawValue ?? '1').trim();
+  if (/^\d+$/.test(value)) {
+    const hops = Number(value);
+    if (hops > MAX_TRUST_PROXY_HOPS) {
+      throw new Error(TRUST_PROXY_ERROR);
+    }
+    return hops;
+  }
+  const entries = value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.length === 0 || !entries.every(isTrustProxyEntry)) {
+    throw new Error(TRUST_PROXY_ERROR);
+  }
+  return entries;
+}
+
 /**
  * Validates required startup environment variables without exposing secret values.
  */
@@ -122,7 +173,6 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
       errors.push(error instanceof Error ? error.message : 'Invalid environment configuration');
       return undefined;
     }
-  
   };
 
   const nodeEnv = capture(() => parseNodeEnv(envSource.NODE_ENV));
@@ -133,6 +183,7 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
   const uploadDir = capture(() => parseUploadDir(envSource.UPLOAD_DIR));
   const jwtSecret = capture(() => parseJwtSecret(envSource.JWT_SECRET));
   const sessionTtlMs = capture(() => parseSessionTtlMs(envSource.SESSION_TTL_MS));
+  const trustProxy = capture(() => parseTrustProxy(envSource.TRUST_PROXY));
 
   if (
     errors.length > 0 ||
@@ -141,7 +192,10 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
     !apiPort ||
     !clientOrigin ||
     !databaseUrl ||
-    !uploadDir
+    !uploadDir ||
+    !jwtSecret ||
+    !sessionTtlMs ||
+    trustProxy === undefined
   ) {
     throw new Error(`Invalid startup environment configuration: ${errors.join('; ')}`);
   }
@@ -153,7 +207,8 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
     clientOrigin,
     databaseUrl,
     uploadDir,
-    jwtSecret: jwtSecret!,
-    sessionTtlMs: sessionTtlMs!,
+    jwtSecret,
+    sessionTtlMs,
+    trustProxy,
   };
 }

@@ -39,6 +39,9 @@ jobs:
         id: validator_tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
+      - name: Run deployment smoke test self-tests
+        run: python3 -m unittest discover -s infra -p 'test_*.py' -v
+
       - name: Verify Prisma 7.10.1 root .env discovery
         run: python3 .github/scripts/verify_prisma_root_env.py
 
@@ -99,6 +102,14 @@ jobs:
           DATABASE_URL="postgresql://sbs_ci_user:${PG_PASSWORD}@127.0.0.1:5432/sbs_ci?schema=public"
           echo "::add-mask::${DATABASE_URL}"
           echo "DATABASE_URL=${DATABASE_URL}" >> "${GITHUB_ENV}"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::${JWT_SECRET}"
+          # Dibaca loadEnv() pada test:db (auth SBS-05 membutuhkan konfigurasi runtime lengkap)
+          {
+            echo "JWT_SECRET=${JWT_SECRET}"
+            echo "UPLOAD_DIR=./storage/revisions"
+            echo "CLIENT_ORIGIN=http://127.0.0.1:18080"
+          } >> "${GITHUB_ENV}"
           printf '%s\n' \
             "NODE_ENV=test" \
             "WEB_BIND_ADDRESS=127.0.0.1" \
@@ -110,6 +121,7 @@ jobs:
             "POSTGRES_PASSWORD=${PG_PASSWORD}" \
             "DATABASE_URL=${DATABASE_URL}" \
             "UPLOAD_DIR=./storage/revisions" \
+            "JWT_SECRET=${JWT_SECRET}" \
             > "${ENV_FILE}"
           chmod 600 "${ENV_FILE}"
 
@@ -268,6 +280,8 @@ jobs:
           echo "ENV_FILE=${ENV_FILE}" >> "${GITHUB_ENV}"
           PG_PASSWORD="$(openssl rand -hex 32)"
           echo "::add-mask::${PG_PASSWORD}"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::${JWT_SECRET}"
           printf '%s\n' \
             "NODE_ENV=production" \
             "WEB_BIND_ADDRESS=127.0.0.1" \
@@ -279,6 +293,7 @@ jobs:
             "POSTGRES_PASSWORD=${PG_PASSWORD}" \
             "DATABASE_URL=postgresql://sbs_ci_user:${PG_PASSWORD}@127.0.0.1:5432/sbs_ci?schema=public" \
             "UPLOAD_DIR=./storage/revisions" \
+            "JWT_SECRET=${JWT_SECRET}" \
             > "${ENV_FILE}"
           chmod 600 "${ENV_FILE}"
 
@@ -397,3 +412,26 @@ jobs:
             docker compose --env-file "${ENV_TARGET}" -p "${COMPOSE_PROJECT_NAME}" -f compose.yaml down --remove-orphans || true
             rm -f "${ENV_TARGET}"
           fi
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Scan secrets in Git history (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS_IMAGE" \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
+      - name: Scan env files, personal emails, and host identity
+        env:
+          # Denylist identitas host (ADR-012) disimpan sebagai secret, tidak di repository.
+          HOST_DENYLIST: ${{ secrets.HOST_DENYLIST }}
+        run: python3 .github/scripts/scan_repository_hygiene.py --history

@@ -175,6 +175,8 @@ npm ci
 3. Buka `.env`, pertahankan `POSTGRES_DB` dan `POSTGRES_USER` sebagai identifier sederhana (`[a-z0-9_]+`), lalu isi password hasil `openssl rand -hex 32` yang **sama persis** ke:
    - `POSTGRES_PASSWORD`
    - segmen password pada `DATABASE_URL` (`postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@127.0.0.1:5432/<POSTGRES_DB>?schema=public`)
+4. Isi `JWT_SECRET` dengan nilai acak **berbeda** dari password database (minimal 32 karakter, mis. hasil `openssl rand -hex 32`). Backend menolak start tanpa `JWT_SECRET`, dan `compose.yaml` juga mewajibkannya. `SESSION_TTL_MS` (default `28800000` = 8 jam) mengatur masa berlaku sesi login.
+5. Samakan `CLIENT_ORIGIN` dengan alamat yang dibuka di browser. Backend mencocokkan header `Origin` secara persis untuk request tulis (login, logout, dan seterusnya), jadi `http://localhost:5173` dan `http://127.0.0.1:5173` dianggap berbeda. Default-nya `http://127.0.0.1:5173`, sesuai alamat yang dicetak Vite.
 
 > Jangan pernah meng-commit `.env` atau credential asli ke repository Git. File `.env` hanya disimpan di root repository (tidak membuat `server/.env`); konfigurasi Prisma `server/prisma7.config.ts` pada `SBS-19` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan.
 
@@ -188,7 +190,13 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    ```bash
    npm run dev:db:up
    ```
-2. Jalankan frontend Vite dan backend Express secara bersamaan:
+2. Buat tabel dan isi akun demo. **Wajib pada pertama kali**, dan diulang setiap kali `main` membawa migration baru. Tanpa langkah ini, login gagal dengan `500` karena tabel belum ada.
+   ```bash
+   npm run db:migrate:deploy --workspace=server
+   npm run db:seed --workspace=server
+   ```
+   Seed aman dijalankan berulang. Password semua akun demo diambil dari `SEED_DEMO_PASSWORD`; bila kosong, password-nya `DemoSBS2026!`. Akun utama: `admin@seed.example.test`, `dosen1@seed.example.test`, dan `mhs1@seed.example.test` (daftar lengkap di [`database/README.md`](database/README.md#akun-demo-data-sintetis)). Jika `SEED_DEMO_PASSWORD` diubah, jalankan ulang `db:seed` agar password akun demo ikut berubah.
+3. Jalankan frontend Vite dan backend Express secara bersamaan:
    ```bash
    npm run dev
    ```
@@ -199,10 +207,31 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    ```
    - Backend API mendengarkan pada `127.0.0.1:3000` (`API_HOST=127.0.0.1` secara default di `.env`).
    - Frontend dev berjalan di `http://127.0.0.1:5173` dan meneruskan request `/api/*` ke backend melalui Vite proxy.
-3. Setelah selesai bekerja, hentikan database development **tanpa menghapus volume data**:
+4. Setelah selesai bekerja, hentikan database development **tanpa menghapus volume data**:
    ```bash
    npm run dev:db:down
    ```
+
+### Login gagal saat development
+
+Saat terjadi error `500`, terminal backend mencetak `[sbs-api] Unhandled server error`. Baris terakhir pesannya menunjukkan penyebab:
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `500`, log: ``The table `public.User` does not exist`` | Migration belum dijalankan | Jalankan langkah 2 |
+| `500`, log: `Authentication failed against the database server` | Password di `DATABASE_URL` tidak sama dengan password database | Lihat catatan di bawah tabel |
+| `500`, log: `Can't reach database server` | Database development belum menyala | `npm run dev:db:up` |
+| `401 INVALID_CREDENTIALS` dengan akun demo | Seed belum dijalankan, atau `SEED_DEMO_PASSWORD` diubah setelah seed | Jalankan ulang `npm run db:seed --workspace=server` |
+| `403 CSRF_INVALID` | `CLIENT_ORIGIN` tidak sama persis dengan alamat di browser (`localhost` ≠ `127.0.0.1`) | Samakan `CLIENT_ORIGIN`, lalu restart backend |
+| Backend tidak mau start: `JWT_SECRET must be at least 32 characters` | `JWT_SECRET` kosong | Isi sesuai langkah 4 bagian `.env` |
+
+**Catatan password database:** password PostgreSQL ditetapkan saat volume development **pertama kali** dibuat. Mengubah `POSTGRES_PASSWORD` di `.env` setelahnya tidak mengubah password di database. Pilih salah satu:
+
+- Kembalikan `POSTGRES_PASSWORD` dan password di `DATABASE_URL` ke nilai lama.
+- Atau buat ulang database development. Perintah ini **menghapus seluruh data development lokal** (bukan database server), lalu ulangi langkah 1 dan 2:
+  ```bash
+  docker compose -p sbs-dev -f compose.yaml -f compose.dev.yaml down -v
+  ```
 
 ---
 

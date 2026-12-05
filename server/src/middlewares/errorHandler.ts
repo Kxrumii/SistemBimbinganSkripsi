@@ -48,6 +48,7 @@ export function createErrorHandler(nodeEnv: NodeEnv): ErrorRequestHandler {
         error: {
           code: err.code,
           message: err.message,
+          ...(err.details ? { details: err.details } : {}),
         },
       });
       return;

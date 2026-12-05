@@ -1,6 +1,6 @@
 # Panduan Deployment & Operasional Kontainer — Sistem Bimbingan Skripsi (Kelompok A4)
 
-> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Integrasi domain publik `sbs.kxrumii.my.id`, HTTPS, Cloudflare Tunnel, dan operasional server produksi akan dilengkapi pada `SBS-14` dan `SBS-15`.
+> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Integrasi domain publik `sbs.kxrumii.my.id`, HTTPS, dan Cloudflare Tunnel dikerjakan pada `SBS-14` (konfigurasi rantai proxy di §5.1 sudah tersedia), sedangkan backup dan restore pada `SBS-15`.
 
 ---
 
@@ -59,7 +59,9 @@ flowchart LR
    - `DATABASE_URL`: untuk Mode A, gunakan password yang sama persis dengan format `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@127.0.0.1:5432/<POSTGRES_DB>?schema=public`. (Pada Mode B, `compose.yaml` membentuk URL ke `@db:5432` secara otomatis.)
    - `API_HOST`: pertahankan `127.0.0.1` di `.env` untuk Mode A. (Pada Mode B, `compose.yaml` otomatis meng-override menjadi `0.0.0.0` di dalam jaringan internal container.)
    - `WEB_BIND_ADDRESS`: pertahankan `127.0.0.1`.
-   - `CLIENT_ORIGIN`: `http://localhost:5173` untuk Mode A, atau `http://127.0.0.1:8080` (atau origin HTTPS domain target) untuk Mode B.
+   - `CLIENT_ORIGIN`: `http://127.0.0.1:5173` untuk Mode A (sama dengan alamat Vite; backend mencocokkan `Origin` secara persis), atau `http://127.0.0.1:8080` (atau origin HTTPS domain target) untuk Mode B.
+   - `JWT_SECRET`: isi dengan hasil `openssl rand -hex 32` yang berbeda dari password database. `compose.yaml` dan backend menolak berjalan tanpa nilai ini.
+   - `TRUST_PROXY`: pertahankan `1` untuk Mode A dan Mode B lokal. Untuk server di belakang reverse proxy tambahan, lihat §5.1.
 4. Pastikan `.env` tidak dilacak Git (`git status --short`) dan tetap masuk `.dockerignore`.
 5. Repository menggunakan satu file `.env` di root saja (**jangan** membuat `server/.env`); `server/prisma7.config.ts` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan di atas `.env` lokal.
 
@@ -119,10 +121,63 @@ npm run dev:db:down
 - **`sbs_uploads`:** Dipasang khusus pada container `api` di `/app/storage/revisions` (user `node`). Tidak terpasang ke `web` dan tidak disajikan sebagai static file publik. Batas `client_max_body_size 12m;` pada `location /api/` di Nginx memberi ruang multipart overhead untuk batas bisnis 10 MiB (`10.485.760` byte) yang akan divalidasi backend di `SBS-09`.
 - **Integrasi `SBS-14` & `SBS-15`:** Reverse proxy utama dan/atau Cloudflare Tunnel pada server produksi cukup meneruskan trafik HTTPS `https://sbs.kxrumii.my.id` ke listener loopback `127.0.0.1:${WEB_PORT}`, dengan `CLIENT_ORIGIN=https://sbs.kxrumii.my.id`.
 
+### 5.1 Rantai proxy production dan IP klien (`SBS-14`)
+
+Di server, request melewati beberapa proxy sebelum sampai ke `api`:
+
+```mermaid
+flowchart LR
+    B["Browser"] -->|HTTPS| CF["Cloudflare"]
+    CF --> T["Cloudflare Tunnel (loopback)"]
+    T --> H["Reverse proxy host (Nginx)"]
+    H -->|"127.0.0.1:WEB_PORT"| WEB["web (Nginx container)"]
+    WEB -->|"/api/*"| API["api (Express)"]
+```
+
+Setiap proxy menambahkan alamat pengirimnya ke `X-Forwarded-For`, sehingga header yang tiba di `api` berbentuk `<IP klien>, <Cloudflare Tunnel>, <gateway Docker>`. Express memakai setting `trust proxy` untuk memilih IP klien dari header ini, dan IP tersebut menjadi kunci rate limit login (20 percobaan per 15 menit).
+
+| `TRUST_PROXY` | IP klien yang terbaca di server | Dampak |
+|---|---|---|
+| `1` (default) | gateway Docker, sama untuk semua pengunjung | Rate limit login berlaku global: satu orang yang salah password berkali-kali bisa memblokir login semua pengguna. |
+| `loopback,uniquelocal` (direkomendasikan untuk server) | IP publik klien | Rate limit berlaku per klien. Alamat loopback dan privat dianggap proxy, sehingga nilai ini tetap benar bila jumlah proxy berubah. |
+| `3` | IP publik klien | Setara untuk rantai di atas, tetapi harus diubah bila jumlah proxy berubah. Jumlah yang terlalu besar membuat header palsu dari klien ikut dipercaya. |
+
+Ketentuan:
+
+- `TRUST_PROXY` menerima jumlah hop (`0`–`10`) atau daftar preset `loopback`, `linklocal`, `uniquelocal`, IP, atau CIDR yang dipisah koma. Nilai `true` ditolak saat startup karena membuat `X-Forwarded-For` dari klien bisa dipalsukan.
+- Reverse proxy host wajib meneruskan `X-Forwarded-For $proxy_add_x_forwarded_for` dan `X-Forwarded-Proto https`. Container `web` mempertahankan `X-Forwarded-Proto` dari proxy di depannya, dan memakai skema koneksinya sendiri bila header itu tidak ada.
+- Listener reverse proxy host dan port `web` hanya di-bind ke loopback, sehingga satu-satunya jalur masuk adalah Cloudflare Tunnel dan klien tidak bisa melewati proxy yang dipercaya.
+
 ---
 
-## 6. Troubleshooting Singkat
+## 6. Smoke Test Domain (`SBS-14`)
+
+Jalankan [`infra/smoke_test.py`](../infra/smoke_test.py) setiap kali server di-update. Skrip hanya memakai Python standard library, sehingga bisa dijalankan dari laptop maupun dari server:
+
+```bash
+python3 infra/smoke_test.py --prompt-secrets
+```
+
+`--prompt-secrets` menanyakan kredensial Basic Auth staging (`user:password`) dan password akun demo tanpa menampilkannya di layar. Alternatifnya, isi environment `SMOKE_BASIC_AUTH`, `SMOKE_PASSWORD`, `SMOKE_BASE_URL` (default `https://sbs.kxrumii.my.id`), dan `SMOKE_ACCOUNTS`.
+
+| Pemeriksaan | Lulus bila |
+|---|---|
+| `tls` | Sertifikat valid untuk domain dan masih berlaku minimal 7 hari |
+| `redirect-https` | `http://` dialihkan ke `https://` |
+| `akses-staging` | Melaporkan apakah situs masih dikunci Basic Auth |
+| `healthz`, `spa`, `spa-deep-link` | Nginx sehat, SPA dan route seperti `/app/dashboard` membalas HTML |
+| `header-keamanan` | `Content-Security-Policy` (`script-src 'self'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada |
+| `api-health` | `/api/v1/health` membalas `success: true` tanpa detail internal |
+| `api-tanpa-sesi`, `login-tanpa-origin` | `401 UNAUTHENTICATED` dan `403 CSRF_INVALID` |
+| `login-<role>` | Login `200` dengan role benar, cookie `HttpOnly; SameSite=Lax` (+ `Secure` pada HTTPS), `/auth/me` `200`, logout `200`, cookie lama ditolak `401` |
+
+Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanpa kredensial, atau `SMOKE_PASSWORD` tidak diisi. Setiap run memakai 4 percobaan login dari batas 20 per 15 menit per klien. Output tidak memuat password, cookie, atau token, sehingga aman dilampirkan sebagai evidence.
+
+---
+
+## 7. Troubleshooting Singkat
 
 - **Backend lokal gagal terhubung ke database:** Pastikan `npm run dev:db:up` sudah dijalankan dan `DATABASE_URL` pada `.env` menggunakan host `127.0.0.1:5432` dengan password hex URL-safe yang identik dengan `POSTGRES_PASSWORD`.
 - **Error validasi environment saat startup `api`:** Periksa `docker compose logs api`. Pastikan `DATABASE_URL` menggunakan skema `postgres://`/`postgresql://`, `API_HOST` berupa IP/hostname valid tanpa skema URL, dan `CLIENT_ORIGIN` berupa URL `http(s)` tanpa wildcard `*`.
+- **Semua pengguna mendapat `429 TOO_MANY_REQUESTS` saat login di server:** `TRUST_PROXY` kemungkinan masih `1`, sehingga semua pengunjung terbaca sebagai satu IP. Set `TRUST_PROXY=loopback,uniquelocal` di `.env` server, lalu jalankan ulang `api` (`docker compose up -d api`).
 - **Port `5432` atau `8080` sudah dipakai di host:** Pastikan instance database atau service lain di host tidak memakai port tersebut; untuk `web`, ubah `WEB_PORT` di `.env` (misalnya `8081`).
