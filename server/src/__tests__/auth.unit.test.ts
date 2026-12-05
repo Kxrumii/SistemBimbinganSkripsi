@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Request, Response } from 'express';
+import request from 'supertest';
+import { createApp } from '../app.js';
 import type { AppEnv } from '../config/env.js';
 import { z } from 'zod';
 import { createAuthMiddlewares, requireRole } from '../middlewares/auth.js';
@@ -159,5 +161,30 @@ describe('VALIDATION_ERROR details', () => {
     handler(new AppError(403, 'FORBIDDEN', 'x'), fakeReq('GET'), b.r, noop);
     assert.equal(b.out.status, 403);
     assert.equal('details' in (b.out.body?.error ?? {}), false);
+  });
+});
+
+describe('rate limit login', () => {
+  // Rantai production (lihat docs/deployment.md §5.1); IP dokumentasi RFC 5737.
+  const attempt = (app: ReturnType<typeof createApp>, clientIp: string) =>
+    request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', `${clientIp}, 127.0.0.1, 172.18.0.1`)
+      .send({});
+
+  it('percobaan ke-21 dalam 15 menit dari klien yang sama -> 429, klien lain tidak terdampak', async () => {
+    // Limiter dilewati saat nodeEnv test, jadi uji memakai development.
+    const app = createApp({ ...config, nodeEnv: 'development', trustProxy: ['loopback', 'uniquelocal'] });
+
+    for (let i = 1; i <= 20; i++) {
+      // Tanpa Origin -> 403 dari originCheck, tetapi tetap dihitung limiter yang berjalan lebih dulu.
+      assert.equal((await attempt(app, '203.0.113.7')).status, 403, `percobaan ke-${i}`);
+    }
+    const blocked = await attempt(app, '203.0.113.7');
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.body.error.code, 'TOO_MANY_REQUESTS');
+    assert.ok(blocked.headers['ratelimit-policy'] ?? blocked.headers['ratelimit'], 'header RateLimit standar');
+
+    assert.equal((await attempt(app, '198.51.100.9')).status, 403, 'klien lain belum kena limit');
   });
 });

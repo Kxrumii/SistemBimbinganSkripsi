@@ -123,6 +123,15 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Audit `SBS-13`: XSS, CSP, dan rate limit login (5 Desember 2026, lokal)
+
+- **Lint anti-XSS (`client/eslint.config.js`):** file uji sementara berisi `innerHTML`, `insertAdjacentHTML`, `document.write`, URL `javascript:`, dan `dangerouslySetInnerHTML` menghasilkan 5 error lint. Kode `client/src` saat ini lolos tanpa perubahan (tidak ada sink HTML).
+- **Content-Security-Policy:** image `web` di-build dari `client/Dockerfile`, dijalankan di depan API development dan PostgreSQL dev. Chromium headless (Playwright) login sebagai `admin`, `dosen1`, `mhs1` (login `200`) dan membuka semua halaman menu tiap role (17 kunjungan): 0 pelanggaran CSP, 0 error JavaScript, font Inter dan Plus Jakarta Sans termuat. Kontrol negatif: `<script>` inline dan `<img onerror>` yang disuntikkan lewat DOM tidak dieksekusi, browser mencatat 2 pelanggaran CSP. Container, image, dan proses uji dihapus setelahnya.
+- **Rate limit login (`auth.unit.test.ts`):** dengan rantai proxy production dan `TRUST_PROXY=loopback,uniquelocal`, 20 percobaan dari satu klien diteruskan, percobaan ke-21 → `429 TOO_MANY_REQUESTS`, klien lain tetap diteruskan. Mutation check: dengan `trustProxy: 1` (perilaku sebelum `SBS-14`) test gagal karena klien lain ikut terblokir.
+- **Login tiga role (`database/auth.test.ts`):** `ADMIN`, `DOSEN`, `MAHASISWA` → `200`, role benar di response login dan `/auth/me`.
+- **Suite:** `npm test`: `tests 37`, `pass 37`. `npm run test:db`: `tests 62`, `pass 62`. `typecheck` dan `lint` lulus.
+- **Temuan rendah (belum diubah):** `client/src/index.css` memuat Google Fonts dari `fonts.googleapis.com`, sehingga setiap pengunjung mengirim request (termasuk IP) ke Google. CSP mengizinkan kedua domain tersebut. Alternatifnya self-host font, yang membutuhkan dependency atau aset baru dan keputusan Project Owner.
+
 ### Audit `SBS-13`: pemindaian secret dan kebersihan repository (5 Desember 2026, lokal)
 
 - **gitleaks `v8.30.1`** (ruleset bawaan + `.gitleaks.toml`) pada riwayat Git `main` `0214b48`: 60 commit dipindai, tidak ada temuan.
