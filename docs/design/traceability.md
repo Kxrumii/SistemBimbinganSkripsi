@@ -4,7 +4,7 @@ Matriks ini membuktikan bahwa setiap kebutuhan tugas dan rencana awal (baseline 
 
 Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti uji di `docs/testing.md`).
 
-Pembaruan terakhir: `SBS-05` (autentikasi dan RBAC) di-merge lewat PR #27 pada 5 Desember 2026.
+Pembaruan terakhir: `SBS-11` (monitoring progres, dashboard, pencarian dan filter) lewat PR #35 pada 5 Desember 2026.
 
 ## 1. Fitur wajib Kelompok A4
 
@@ -16,14 +16,14 @@ Pembaruan terakhir: `SBS-05` (autentikasi dan RBAC) di-merge lewat PR #27 pada 5
 | F4 | Jadwal bimbingan | UC-07, UC-13 | `GuidanceSchedule`, `GuidanceScheduleEvent` | `/theses/:id/schedules`, `/schedules/:id/*` | SBS-08 | Seluruh transisi ADR-008, reschedule ditolak kembali ke status asal, bentrok 60 menit | Rancangan |
 | F5 | Upload berkas revisi | UC-08, UC-14 | `Revision` | `/theses/:id/revisions`, `/revisions/:id/download` | SBS-09 | PDF/DOCX valid, format terlarang, MIME palsu, tepat 10.485.760 byte, lebih 1 byte, nomor versi bersamaan | Rancangan |
 | F6 | Catatan dosen | UC-09, UC-15 | `LecturerNote` | `/theses/:id/notes` | SBS-10 | Append-only, koreksi merujuk catatan lama, catatan lama tidak berubah | Rancangan |
-| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/dashboard/summary` | SBS-11 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen | Rancangan |
+| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/dashboard/summary` | SBS-11 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen | Sebagian: timeline, tanpa persentase, dan penanda selesai teruji (`monitoring.test.ts`); tahap maju otomatis menunggu event dari SBS-06–SBS-10 |
 
 ## 2. Aturan bisnis Kelompok A4
 
 | Aturan | Penegakan | Rujukan | Issue | Status |
 |---|---|---|---|---|
-| Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, IDOR lintas mahasiswa → `404`), penerapan per endpoint di SBS-07–SBS-11 |
-| Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, dosen lain dan mantan pembimbing → `404`), penerapan per endpoint di SBS-06–SBS-11 |
+| Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, IDOR lintas mahasiswa → `404`), `/theses` dan `/dashboard/summary` teruji di SBS-11 (`monitoring.test.ts`), endpoint lain di SBS-07–SBS-10 |
+| Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, dosen lain dan mantan pembimbing → `404`), `/theses` dan `/dashboard/summary` teruji di SBS-11 (`monitoring.test.ts`, termasuk mantan pembimbing), endpoint lain di SBS-06–SBS-10 |
 | Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Sebagian: constraint database teruji di SBS-19 (`revision-and-notes.test.ts`), endpoint upload di SBS-09 |
 | Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma, smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
 
@@ -34,11 +34,11 @@ Pembaruan terakhir: `SBS-05` (autentikasi dan RBAC) di-merge lewat PR #27 pada 5
 | Minimal 2 role | 3 role: `ADMIN`, `DOSEN`, `MAHASISWA` | SBS-05 | Teruji (login 3 role dan `requireRole`, `auth.test.ts`, `rbac-scope.test.ts`) |
 | Minimal 3 modul CRUD | Pengguna, Pengajuan Judul, Jadwal Bimbingan (`api-contract.md` §8) | SBS-06, SBS-07, SBS-08 | Rancangan |
 | Minimal 5 tabel relasional | 11 tabel (`database/erd.md`), dicek otomatis oleh `schema-erd.test.ts` | SBS-19 | Teruji |
-| Login, logout, dashboard | UC-01, `/dashboard/summary` | SBS-05, SBS-11, SBS-12 | Sebagian: login, logout, dan pemulihan sesi teruji di SBS-05 (`auth.test.ts`, uji UI di PR #27), `/dashboard/summary` di SBS-11 |
-| Pencarian dan filter | Query `q` + filter allowlist pada `/users`, `/title-submissions`, `/theses`, `/schedules`, `/revisions`, `/notes` | SBS-06–SBS-11 | Rancangan |
+| Login, logout, dashboard | UC-01, `/dashboard/summary` | SBS-05, SBS-11, SBS-12 | Sebagian: login, logout, dan pemulihan sesi teruji di SBS-05 (`auth.test.ts`, uji UI di PR #27), `/dashboard/summary` per role teruji di SBS-11 (`monitoring.test.ts`) |
+| Pencarian dan filter | Query `q` + filter allowlist pada `/users`, `/title-submissions`, `/theses`, `/schedules`, `/revisions`, `/notes` | SBS-06–SBS-11 | Sebagian: `/theses` teruji di SBS-11 (`monitoring.test.ts`, `query.unit.test.ts`) |
 | Desain responsif | Tailwind CSS, shared layout | SBS-12 | Rancangan |
 | Password hashing aman | bcrypt | SBS-05 | Teruji (bcrypt cost 12, hash tidak dikembalikan API, `auth.test.ts`) |
-| Validasi input backend | Validasi params/query/body per endpoint | SBS-05–SBS-11 | Sebagian: `parseInput` + `VALIDATION_ERROR` dengan `details` teruji di SBS-05 (endpoint auth), endpoint fitur di SBS-06–SBS-11 |
+| Validasi input backend | Validasi params/query/body per endpoint | SBS-05–SBS-11 | Sebagian: `parseInput` + `VALIDATION_ERROR` dengan `details` teruji di SBS-05 (endpoint auth), query `/theses` dan `/dashboard/summary` di SBS-11 (`monitoring.test.ts`), endpoint fitur lain di SBS-06–SBS-10 |
 | Hak akses di server | `rbac-matrix.md` | SBS-05 | Teruji (mekanisme: `authenticate`, `requireRole`, `originCheck`, `csrfProtect`, `thesisScope`, `auth.test.ts`, `rbac-scope.test.ts`); penerapan per endpoint diuji di Issue fitur |
 | ORM / parameterized query | Prisma ORM `7.10.1` dengan driver adapter PostgreSQL (`server/src/database/prisma.ts`) | SBS-19 | Diimplementasikan |
 | Rahasia tidak di repository | `.env` diabaikan Git, `.env.example` tanpa nilai rahasia | SBS-04 | Diimplementasikan |
@@ -56,17 +56,17 @@ Pembaruan terakhir: `SBS-05` (autentikasi dan RBAC) di-merge lewat PR #27 pada 5
 | UC-02 | SBS-06 | Rancangan |
 | UC-03 | SBS-07 | Rancangan |
 | UC-04 | SBS-06 | Rancangan |
-| UC-05 | SBS-11 | Rancangan |
-| UC-06 | SBS-06, SBS-11 | Rancangan |
+| UC-05 | SBS-11 | Teruji (`monitoring.test.ts`) |
+| UC-06 | SBS-06, SBS-11 | Sebagian: daftar bimbingan aktif teruji di SBS-11 (`monitoring.test.ts`), penetapan di SBS-06 |
 | UC-07 | SBS-08 | Rancangan |
 | UC-08 | SBS-09 | Rancangan |
 | UC-09 | SBS-10 | Rancangan |
-| UC-10 | SBS-11 | Rancangan |
+| UC-10 | SBS-11 | Teruji (`monitoring.test.ts`) |
 | UC-11 | SBS-07 | Rancangan |
 | UC-12 | SBS-06, SBS-07 | Rancangan |
 | UC-13 | SBS-08 | Rancangan |
 | UC-14 | SBS-09 | Rancangan |
-| UC-15 | SBS-10, SBS-11 | Rancangan |
+| UC-15 | SBS-10, SBS-11 | Sebagian: progres teruji di SBS-11 (`monitoring.test.ts`), catatan di SBS-10 |
 
 ## 5. Tabel ERD → implementasi
 

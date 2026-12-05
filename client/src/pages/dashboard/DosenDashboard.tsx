@@ -1,41 +1,31 @@
-import { Calendar, CheckCircle2, Clock, FileText, Users } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
+import { BookOpen, Calendar, CheckCircle2, Clock, Users } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../contexts/useAuth';
-import { formatDate, formatDateTime } from '../../lib/format';
-import { DEMO_REVISIONS, DEMO_SCHEDULES, DEMO_THESES } from '../../mocks/demoData';
-
-const UPCOMING_STATUS = new Set(['PENDING', 'RESCHEDULE_PROPOSED', 'CONFIRMED']);
+import { useApiData } from '../../hooks/useApiData';
+import { formatDateTime } from '../../lib/format';
+import { SCHEDULE_STATUS_LABEL } from '../../lib/labels';
+import { fetchDashboardSummary } from '../../lib/monitoringApi';
 
 export function DosenDashboard() {
   const { user } = useAuth();
+  const { data: summary, error, loading, reload } = useApiData(() => fetchDashboardSummary(), []);
 
-  const myStudents = DEMO_THESES.filter((thesis) => thesis.supervisorId === user?.id);
-  const myThesisIds = new Set(myStudents.map((thesis) => thesis.id));
+  if (loading) return <LoadingState label="Memuat ringkasan bimbingan..." />;
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (!summary || summary.role !== 'DOSEN') return null;
 
-  const pendingSchedules = DEMO_SCHEDULES.filter(
-    (schedule) => schedule.status === 'PENDING' && myThesisIds.has(schedule.thesisId),
-  ).sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-
-  const now = Date.now();
-  const upcomingSchedules = DEMO_SCHEDULES.filter(
-    (schedule) =>
-      UPCOMING_STATUS.has(schedule.status) &&
-      new Date(schedule.scheduledAt).getTime() >= now &&
-      myThesisIds.has(schedule.thesisId),
-  );
-
-  const latestRevisions = DEMO_REVISIONS.filter((revision) => myThesisIds.has(revision.thesisId)).sort(
-    (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-  );
+  const upcomingSchedules = summary.upcomingSchedules;
+  const pendingSchedules = upcomingSchedules.filter((schedule) => schedule.status === 'PENDING');
 
   const summaryCards = [
     {
       label: 'Mahasiswa Bimbingan',
-      value: String(myStudents.length),
+      value: String(summary.activeStudents),
       hint: 'Assignment aktif',
       icon: Users,
     },
@@ -52,10 +42,10 @@ export function DosenDashboard() {
       icon: Calendar,
     },
     {
-      label: 'Revisi Baru',
-      value: String(latestRevisions.length),
-      hint: 'Belum ditinjau',
-      icon: FileText,
+      label: 'Skripsi Selesai',
+      value: String(summary.theses.COMPLETED),
+      hint: 'Tuntas direvisi',
+      icon: CheckCircle2,
     },
   ];
 
@@ -64,7 +54,7 @@ export function DosenDashboard() {
       <PageHeader
         eyebrow="Ringkasan Bimbingan"
         title={`Selamat datang, ${user?.name ?? 'Dosen'}`}
-        description="Pantau mahasiswa bimbingan, permintaan jadwal, dan revisi terbaru dari satu tempat."
+        description="Pantau mahasiswa bimbingan, permintaan jadwal, dan tahapan skripsi dari satu tempat."
       />
 
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -104,13 +94,8 @@ export function DosenDashboard() {
                       <Calendar size={12} /> {formatDateTime(item.scheduledAt)} WIB
                     </p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" className="gap-1.5">
-                      <CheckCircle2 size={14} /> Konfirmasi
-                    </Button>
-                    <Button size="sm" variant="outline">
-                      Tolak
-                    </Button>
+                  <div>
+                    <StatusBadge label={SCHEDULE_STATUS_LABEL[item.status]} tone="warning" />
                   </div>
                 </li>
               ))}
@@ -124,39 +109,41 @@ export function DosenDashboard() {
         </Card>
 
         <Card
-          title="Revisi Terbaru"
+          title="Jadwal Mendatang"
           actions={
             <StatusBadge
-              label={`${latestRevisions.length} berkas`}
-              tone={latestRevisions.length > 0 ? 'info' : 'neutral'}
+              label={`${upcomingSchedules.length} jadwal`}
+              tone={upcomingSchedules.length > 0 ? 'info' : 'neutral'}
             />
           }
         >
-          {latestRevisions.length > 0 ? (
+          {upcomingSchedules.length > 0 ? (
             <ul className="divide-y divide-slate-100">
-              {latestRevisions.map((item) => (
+              {upcomingSchedules.map((item) => (
                 <li key={item.id} className="py-4 flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
                     <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                      <FileText size={16} />
+                      <Calendar size={16} />
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-slate-900">{item.studentName}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Versi {item.versionNumber} · {item.originalFileName}
+                      <p className="text-xs text-slate-500 mt-0.5">{item.topic}</p>
+                      <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                        <BookOpen size={12} /> {item.thesisTitle}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs text-slate-400 whitespace-nowrap">
-                    {formatDate(item.uploadedAt)}
-                  </span>
+                  <div className="flex flex-col items-end gap-1.5 whitespace-nowrap">
+                    <span className="text-xs text-slate-500">{formatDateTime(item.scheduledAt)} WIB</span>
+                    <StatusBadge label={SCHEDULE_STATUS_LABEL[item.status]} tone="info" />
+                  </div>
                 </li>
               ))}
             </ul>
           ) : (
             <EmptyState
-              title="Belum ada berkas revisi"
-              description="Berkas terbaru yang diunggah mahasiswa bimbingan akan tampil di sini."
+              title="Belum ada jadwal mendatang"
+              description="Jadwal bimbingan yang dikonfirmasi akan tampil di sini."
             />
           )}
         </Card>

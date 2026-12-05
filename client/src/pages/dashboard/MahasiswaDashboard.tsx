@@ -1,37 +1,121 @@
-import { Calendar, CheckCircle2, FileText, MessageSquare, Search } from 'lucide-react';
+import { Calendar, CheckCircle2, FileText, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { useAuth } from '../../contexts/useAuth';
-import { formatDate, formatDateTime, formatFileSize } from '../../lib/format';
+import { useApiData } from '../../hooks/useApiData';
+import { formatDateTime } from '../../lib/format';
 import { PROGRESS_STEPS } from '../../lib/labels';
-import {
-  DEMO_NOTES,
-  DEMO_REVISIONS,
-  DEMO_SCHEDULES,
-  DEMO_THESIS,
-  DEMO_USERS,
-} from '../../mocks/demoData';
+import { fetchDashboardSummary, fetchThesis } from '../../lib/monitoringApi';
 
-const COMPLETED_SESSIONS = DEMO_SCHEDULES.filter((schedule) => schedule.status === 'COMPLETED');
-const UPCOMING_SCHEDULES = DEMO_SCHEDULES.filter(
-  (schedule) => schedule.status === 'CONFIRMED' || schedule.status === 'PENDING',
-).sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-const NEXT_SCHEDULE = UPCOMING_SCHEDULES[0] ?? null;
-const LATEST_REVISION = [...DEMO_REVISIONS].sort(
-  (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-)[0];
-const LATEST_NOTE = [...DEMO_NOTES].sort(
-  (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-)[0];
-const SUPERVISOR = DEMO_THESIS.supervisorId
-  ? DEMO_USERS.find((item) => item.id === DEMO_THESIS.supervisorId)
-  : undefined;
-const CURRENT_STAGE_LABEL =
-  PROGRESS_STEPS.find((step) => step.key === DEMO_THESIS.currentStage)?.label ??
-  DEMO_THESIS.currentStage;
+function stageLabel(stage: string): string {
+  return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
+}
+
+function initials(name: string): string {
+  return (
+    name
+      .split(' ')
+      .filter((part) => /^[A-Z]/.test(part))
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('') || '—'
+  );
+}
 
 export function MahasiswaDashboard() {
   const { user } = useAuth();
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+  const thesisId = summaryHook.data?.role === 'MAHASISWA' ? (summaryHook.data.thesis?.id ?? null) : null;
+  const detailHook = useApiData(
+    () => (thesisId ? fetchThesis(thesisId) : Promise.resolve(null)),
+    [thesisId],
+  );
+
+  if (summaryHook.loading || (thesisId !== null && detailHook.loading)) {
+    return <LoadingState label="Memuat ringkasan akademik..." />;
+  }
+  const firstError = summaryHook.error ?? detailHook.error;
+  if (firstError) {
+    return (
+      <ErrorState
+        message={firstError}
+        onRetry={() => {
+          summaryHook.reload();
+          detailHook.reload();
+        }}
+      />
+    );
+  }
+
+  const summary = summaryHook.data;
+  if (!summary || summary.role !== 'MAHASISWA') return null;
+
+  const thesis = summary.thesis;
+  const detail = detailHook.data;
+
+  if (!thesis || !detail) {
+    return (
+      <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+        <header className="pb-6 border-b border-slate-200">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="w-2 h-2 rounded-full bg-primary"></span>
+            <span className="text-xs font-bold tracking-wider uppercase text-primary">Ringkasan Akademik</span>
+          </div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+            Selamat datang, {user?.name ?? 'Mahasiswa'}
+          </h1>
+        </header>
+        <EmptyState
+          title="Belum ada skripsi aktif"
+          description="Skripsi Anda akan muncul di sini setelah judul disetujui."
+        />
+      </div>
+    );
+  }
+
+  const upcomingSchedules = summary.upcomingSchedules;
+  const nextSchedule = upcomingSchedules[0] ?? null;
+  const latestRevision = detail.revisions[0] ?? null;
+  const latestNote = detail.lecturerNotes.at(-1) ?? null;
+  const currentStageLabel = stageLabel(thesis.currentStage);
+
+  const summaryCards = [
+    {
+      label: 'Status Skripsi',
+      value: currentStageLabel,
+      unit: '',
+      hint: thesis.status === 'ACTIVE' ? 'Skripsi Aktif' : 'Skripsi Selesai',
+      icon: CheckCircle2,
+      iconClassName: 'text-emerald-500',
+    },
+    {
+      label: 'Total Bimbingan',
+      value: String(detail.counts.guidanceSchedules),
+      unit: 'Sesi',
+      hint: `${detail.counts.completedGuidanceSchedules} Selesai • ${upcomingSchedules.length} Terjadwal`,
+      icon: Calendar,
+      iconClassName: 'text-primary',
+    },
+    {
+      label: 'Versi Berkas',
+      value: latestRevision ? `Versi ${latestRevision.versionNumber}` : 'Belum ada',
+      unit: '',
+      hint: latestRevision?.originalFileName ?? 'Belum ada berkas',
+      icon: FileText,
+      iconClassName: 'text-primary',
+    },
+    {
+      label: 'Catatan Dosen',
+      value: `${detail.counts.lecturerNotes} Catatan`,
+      unit: '',
+      hint: latestNote?.content ?? 'Belum ada catatan',
+      icon: MessageSquare,
+      iconClassName: 'text-amber-500',
+    },
+  ];
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto">
@@ -44,18 +128,10 @@ export function MahasiswaDashboard() {
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
             Selamat datang, {user?.name ?? 'Mahasiswa'}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">{DEMO_THESIS.title}</p>
+          <p className="text-sm text-slate-500 mt-1">{thesis.title}</p>
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="relative w-full md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              type="text"
-              placeholder="Cari berkas revisi..."
-              className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-            />
-          </div>
+        <div className="flex items-center gap-3">
           <Link to="/app/jadwal">
             <Button className="rounded-full whitespace-nowrap">
               <Calendar size={16} /> Ajukan Jadwal
@@ -65,95 +141,37 @@ export function MahasiswaDashboard() {
       </header>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex justify-between items-center mb-4">
-            <span className="text-sm font-semibold text-slate-500">Status Skripsi</span>
-            <CheckCircle2 size={20} className="text-emerald-500" />
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold text-slate-900 tracking-tight">{CURRENT_STAGE_LABEL}</h3>
-            <p className="text-sm text-slate-400 mt-1">Skripsi Aktif</p>
-          </div>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between text-xs">
-            <span className="text-slate-500">Tahap Saat Ini</span>
-            <span className="font-semibold text-primary">{CURRENT_STAGE_LABEL}</span>
-          </div>
-        </div>
-
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex justify-between items-center mb-4">
-            <span className="text-sm font-semibold text-slate-500">Total Bimbingan</span>
-            <Calendar size={20} className="text-primary" />
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {DEMO_SCHEDULES.length} Sesi
-            </h3>
-            <p className="text-sm text-slate-400 mt-1">
-              {COMPLETED_SESSIONS.length} Selesai • {UPCOMING_SCHEDULES.length} Terjadwal
-            </p>
-          </div>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between text-xs">
-            <span className="text-slate-500">Sesi Terakhir</span>
-            <span className="font-semibold text-slate-700">
-              {COMPLETED_SESSIONS.length > 0
-                ? formatDate(COMPLETED_SESSIONS[COMPLETED_SESSIONS.length - 1].scheduledAt)
-                : 'Belum ada'}
-            </span>
-          </div>
-        </div>
-
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex justify-between items-center mb-4">
-            <span className="text-sm font-semibold text-slate-500">Versi Berkas</span>
-            <FileText size={20} className="text-primary" />
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {LATEST_REVISION ? `Versi ${LATEST_REVISION.versionNumber}` : 'Belum ada'}
-            </h3>
-            <p className="text-sm text-slate-400 mt-1 truncate">
-              {LATEST_REVISION?.originalFileName ?? 'Belum ada berkas'}
-            </p>
-          </div>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between text-xs">
-            <span className="text-slate-500">Ukuran</span>
-            <span className="font-semibold text-slate-700">
-              {LATEST_REVISION ? formatFileSize(LATEST_REVISION.fileSizeBytes) : '—'}
-            </span>
-          </div>
-        </div>
-
-        <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex justify-between items-center mb-4">
-            <span className="text-sm font-semibold text-slate-500">Catatan Dosen</span>
-            <MessageSquare size={20} className="text-amber-500" />
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {DEMO_NOTES.length} Catatan
-            </h3>
-            <p className="text-sm text-slate-400 mt-1 truncate">
-              {LATEST_NOTE?.content ?? 'Belum ada catatan'}
-            </p>
-          </div>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between text-xs">
-            <span className="text-slate-500">Terakhir</span>
-            <span className="font-semibold text-slate-700">
-              {LATEST_NOTE ? formatDate(LATEST_NOTE.createdAt) : '—'}
-            </span>
-          </div>
-        </div>
+        {summaryCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.label}
+              className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between"
+            >
+              <div className="flex justify-between items-center mb-4">
+                <span className="text-sm font-semibold text-slate-500">{card.label}</span>
+                <Icon size={20} className={card.iconClassName} />
+              </div>
+              <div>
+                <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+                  {card.value}{' '}
+                  {card.unit && <span className="text-sm font-medium text-slate-400">{card.unit}</span>}
+                </h3>
+                <p className="text-sm text-slate-400 mt-1 truncate">{card.hint}</p>
+              </div>
+            </div>
+          );
+        })}
       </section>
 
-      {NEXT_SCHEDULE && (
+      {nextSchedule && (
         <section className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-5 rounded-2xl bg-primary/5 border border-primary/10">
           <p className="text-sm text-slate-700 flex-1">
             Sesi bimbingan berikutnya dijadwalkan pada{' '}
             <strong className="font-semibold text-slate-900">
-              {formatDateTime(NEXT_SCHEDULE.scheduledAt)} WIB
+              {formatDateTime(nextSchedule.scheduledAt)} WIB
             </strong>{' '}
-            di {NEXT_SCHEDULE.locationOrLink ?? 'lokasi menyusul'}.
+            untuk agenda {nextSchedule.topic}.
           </p>
           <Link
             to="/app/jadwal"
@@ -170,21 +188,19 @@ export function MahasiswaDashboard() {
             <div className="flex justify-between items-center pb-5 border-b border-slate-100 mb-5">
               <h3 className="font-bold text-slate-900 text-lg">Jadwal Bimbingan Terdekat</h3>
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                {NEXT_SCHEDULE ? 'Terkonfirmasi' : 'Belum ada'}
+                {nextSchedule ? 'Terkonfirmasi' : 'Belum ada'}
               </span>
             </div>
 
-            {NEXT_SCHEDULE ? (
+            {nextSchedule ? (
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
                   <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <Calendar size={18} className="text-primary" />
-                    {formatDateTime(NEXT_SCHEDULE.scheduledAt)} WIB
+                    {formatDateTime(nextSchedule.scheduledAt)} WIB
                   </p>
-                  <p className="text-sm text-slate-600 mt-2 font-medium">
-                    {NEXT_SCHEDULE.locationOrLink ?? 'Lokasi menyusul'}
-                  </p>
-                  <p className="text-sm text-slate-500 mt-1">Agenda: {NEXT_SCHEDULE.topic}</p>
+                  <p className="text-sm text-slate-600 mt-2 font-medium">{nextSchedule.topic}</p>
+                  <p className="text-sm text-slate-500 mt-1">{nextSchedule.thesisTitle}</p>
                 </div>
                 <Link to="/app/jadwal">
                   <Button className="whitespace-nowrap">Lihat Jadwal</Button>
@@ -204,19 +220,14 @@ export function MahasiswaDashboard() {
             </div>
             <div className="flex items-center gap-4 mb-6">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-primary to-[#237a5e] text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                {SUPERVISOR?.name
-                  .split(' ')
-                  .filter((part) => /^[A-Z]/.test(part))
-                  .slice(0, 2)
-                  .map((part) => part[0])
-                  .join('') ?? '—'}
+                {thesis.supervisorName ? initials(thesis.supervisorName) : '—'}
               </div>
               <div>
                 <h4 className="font-bold text-slate-900 text-base">
-                  {DEMO_THESIS.supervisorName ?? 'Belum ditetapkan'}
+                  {thesis.supervisorName ?? 'Belum ditetapkan'}
                 </h4>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  {SUPERVISOR?.identityNumber ?? 'Pembimbing belum tersedia'}
+                  {detail.supervisorIdentityNumber ?? 'Pembimbing belum tersedia'}
                 </p>
               </div>
             </div>
