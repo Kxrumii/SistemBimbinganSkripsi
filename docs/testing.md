@@ -46,7 +46,7 @@ npm run test:db --workspace=server
 | `integrity.test.ts` | Email, `identityNumber`, dan `tokenId` unik, riwayat tidak ikut terhapus (`RESTRICT`), seed idempoten dan hanya berisi data sintetis |
 | `auth.test.ts` (`SBS-05`) | Login sukses/gagal (password salah, email tak terdaftar, akun `INACTIVE`), flag cookie development vs production, `/auth/me`, `/auth/csrf`, logout dengan/tanpa CSRF dan Origin sah, replay token setelah logout, sesi kedaluwarsa, akun dinonaktifkan saat sesi aktif, serta kode error sesuai kontrak (`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `CSRF_INVALID`, `VALIDATION_ERROR` + `details`) |
 | `rbac-scope.test.ts` (`SBS-05`) | Role check (`401`/`403`/`200`), ownership mahasiswa, akses dosen hanya untuk assignment aktif (mantan pembimbing ditolak), dan simulasi IDOR lintas mahasiswa/dosen yang dibalas `404` |
-| `monitoring.test.ts` (`SBS-11`) | Scope daftar `GET /theses` per role, allowlist filter/pagination/sort, `GET /theses/:id` + `/stage-history`, `POST /complete` (CLR-001), penolakan query param di `/dashboard/summary`, kode `CSRF_INVALID`, serta penyembunyian `sourceSubmission.decisions` untuk DOSEN (UC-12) |
+| `monitoring.test.ts` (`SBS-11`) | Scope daftar `GET /theses` per role, allowlist filter/pagination/sort, `GET /theses/:id` + `/stage-history`, `POST /complete` (CLR-001), penolakan query param di `/dashboard/summary`, kode `CSRF_INVALID`, penyembunyian `sourceSubmission.decisions` untuk DOSEN (UC-12), filter `supervisorId` hanya pembimbing aktif, batas daftar turunan + `counts` di detail, `activeStudents` tanpa skripsi selesai, serta `POST /complete` bersamaan (tepat satu sukses) |
 
 ### Autentikasi & RBAC (`SBS-05`)
 
@@ -219,7 +219,7 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   | `POST .../complete` tanpa Origin | `403 CSRF_INVALID` |
   | `POST .../complete` Origin tanpa CSRF | `403 CSRF_INVALID` |
 - **Console browser (login admin/dosen/mahasiswa + dashboard & monitoring progres):** 0 error JS; permintaan `401` hanya pada `GET /auth/me` saat restore sesi sebelum login (diharapkan).
-- **Screenshot bukti UI terhubung ke API/PostgreSQL** (`docs/evidence/sbs-11/`):
+- **Screenshot bukti UI terhubung ke API/PostgreSQL** (dilampirkan di deskripsi PR #35, tidak disimpan di repository):
   - `admin-dashboard.jpeg`, `admin-progres.jpeg` — daftar + filter/pagination dari `GET /theses` & `/dashboard/summary`.
   - `dosen-dashboard.jpeg`, `dosen-progres-timeline.jpeg` — ringkasan dosen + lini masa dari `GET /theses/:id/stage-history`.
   - `mahasiswa-dashboard.jpeg`, `mahasiswa-progres-timeline.jpeg` — skripsi milik sendiri + log peristiwa dari data nyata.
@@ -243,3 +243,18 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   | `POST /theses/<mhs1>/complete` tanpa Origin | `403 CSRF_INVALID` ("Origin permintaan tidak sah") |
   | `POST /theses/<mhs1>/complete` Origin sah tanpa CSRF | `403 CSRF_INVALID` ("Token CSRF tidak ada") |
   | `POST /theses/<mhs1>/complete` Origin + CSRF sah (admin, bukan role DOSEN) | `403 FORBIDDEN` (role) |
+
+### Verifikasi `SBS-11` perbaikan review PO (5 Desember 2026, lokal)
+
+- **Perubahan:** `supervisorId` divalidasi sebagai UUID di parser query (`400 VALIDATION_ERROR` + `details`), filter `supervisorId` hanya mencocokkan pembimbing aktif, `activeStudents` dosen hanya menghitung skripsi `ACTIVE`, dan detail `GET /theses/:id` memuat maks. 20 revisi/jadwal/catatan terbaru plus `counts` (UI mahasiswa memakai `counts`).
+- **Gate aplikasi setelah merge `main` (termasuk guard `AppError` dari #34):** `npm run typecheck`, `npm run lint`, `npm run build` lulus; `npm test --workspace=server` `65/65` lulus; `npm run test:db --workspace=server` `111/111` lulus (`monitoring.test.ts` `49/49`).
+- **Uji mutasi:** mengembalikan filter `supervisorId` tanpa `endedAt: null` dan `activeStudents` tanpa filter `ACTIVE` membuat 2 test `monitoring.test.ts` gagal; kode dipulihkan setelahnya.
+- **Smoke endpoint aktual (dev server + seed):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `GET /theses?supervisorId=abc` (admin) | `400 VALIDATION_ERROR`, `details: [{field:"supervisorId", message:"Harus berupa UUID"}]` |
+  | `GET /theses/<mhs1>` (mhs1) | `200`, `counts: {revisions:0, guidanceSchedules:2, completedGuidanceSchedules:1, lecturerNotes:2}` |
+  | `GET /dashboard/summary` (dosen1) | `200`, `activeStudents: 1` |
+
+- **UI tiga role (Chromium headless, dashboard + monitoring progres):** tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login (pemulihan sesi, diharapkan). Kartu mahasiswa tetap menampilkan "2 Sesi, 1 Selesai", "2 Catatan", dan "8 Peristiwa" seperti sebelum perubahan.

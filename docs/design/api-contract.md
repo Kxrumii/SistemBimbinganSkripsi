@@ -111,7 +111,7 @@ Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machi
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
 | `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja) |
-| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif. `sourceSubmission.decisions` hanya untuk ADMIN & mahasiswa pemilik (UC-12); DOSEN menerima objek tanpa `decisions` |
+| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif. `sourceSubmission.decisions` hanya untuk ADMIN & mahasiswa pemilik (UC-12); DOSEN menerima objek tanpa `decisions`. `revisions`, `guidanceSchedules`, dan `lecturerNotes` berisi maks. 20 item terbaru, jumlah lengkapnya di `counts`; daftar lengkap lewat endpoint SBS-08–SBS-10 |
 | `PATCH` | `/theses/:id/supervisor-assignment` | ADMIN | UC-04 | Body `{ supervisorId, endReason? }`. `endReason` wajib saat mengganti pembimbing |
 | `GET` | `/theses/:id/supervisor-assignments` | Semua (S) | UC-04, UC-12 | ADMIN melihat seluruh riwayat, DOSEN/MAHASISWA hanya assignment aktif |
 | `GET` | `/theses/:id/stage-history` | Semua (S) | UC-05, UC-10, UC-15 | Timeline tahap + `TITLE_SUBMITTED` dari `submittedAt` pengajuan asal |

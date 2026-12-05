@@ -33,7 +33,7 @@ Kolom **Role**: `A` = `ADMIN`, `D` = `DOSEN`, `M` = `MAHASISWA`, `—` = tidak b
 |---|---|---|---|---|---|
 | CSRF-01 | Request tulis tanpa token CSRF / token salah | N | `403 CSRF_INVALID` | `auth.unit.test.ts`, `database/auth.test.ts` (logout) | Lulus (otomatis) |
 | CSRF-02 | Request tulis dengan `Origin` asing atau tanpa `Origin`/`Referer` | N | `403 CSRF_INVALID` | `auth.unit.test.ts`, `database/auth.test.ts` | Lulus (otomatis) |
-| CSRF-03 | Setiap endpoint tulis fitur (`POST`/`PATCH`/`DELETE`) memakai `csrfProtect` | N | `403` tanpa token | Per PR fitur | Belum diuji |
+| CSRF-03 | Setiap endpoint tulis fitur (`POST`/`PATCH`/`DELETE`) memakai `csrfProtect` | N | `403` tanpa token | Per PR fitur. `SBS-11`: `database/monitoring.test.ts` (`POST /theses/:id/complete`) | Belum diuji (bagian `SBS-11` lulus) |
 
 ## 3. RBAC dan anti-IDOR
 
@@ -47,8 +47,8 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | RBAC-04 | Mantan pembimbing setelah assignment ditutup | N | `404` | `database/rbac-scope.test.ts` (mekanisme) | Lulus (otomatis) |
 | RBAC-05 | Dosen membuka `TitleSubmission` | N | `403` | `SBS-07` | Belum diuji |
 | RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body | N | Diabaikan, data milik user sesi | `SBS-07`–`SBS-10` | Belum diuji |
-| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-08`–`SBS-11` | Belum diuji |
-| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` | N | `409 THESIS_COMPLETED` | `SBS-08`–`SBS-11` | Belum diuji |
+| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-11`: `database/monitoring.test.ts` (`/theses/:id`, `stage-history`, `complete`). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
+| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` | N | `409 THESIS_COMPLETED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
 | RBAC-09 | Response tidak memuat `passwordHash`, `tokenId`, `storedFileName`, atau path file | N | Field tidak ada | `database/auth.test.ts` (auth); fitur per PR | Belum diuji |
 
 ## 4. Fitur wajib A4
@@ -78,10 +78,11 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F6-01 | Catatan dosen | Tulis catatan dan koreksi | D | P | Koreksi merujuk catatan lama, catatan lama tidak berubah | SBS-10 | Belum diuji |
 | F6-02 | Catatan dosen | Ubah/hapus catatan | D | N | Tidak ada endpoint (append-only) | SBS-10 | Belum diuji |
 | F6-03 | Catatan dosen | Mahasiswa menulis catatan | M | N | `403` | SBS-10 | Belum diuji |
-| F7-01 | Monitoring progres | Timeline tahap sesuai CLR-002 | A, D, M | P | Urutan tahap benar, tanpa persentase | SBS-11 | Belum diuji |
-| F7-02 | Monitoring progres | Tandai selesai oleh pembimbing aktif | D | P | Hanya dari `REVISION_IN_PROGRESS`, Thesis jadi baca-saja | SBS-11 | Belum diuji |
-| F7-03 | Monitoring progres | Tandai selesai oleh `M`/`A` | A, M | N | `403` | SBS-11 | Belum diuji |
-| F7-04 | Dashboard | Ringkasan per role | A, D, M | P | Data hanya dalam scope role | SBS-11 | Belum diuji |
+| F7-01 | Monitoring progres | Timeline tahap sesuai CLR-002 | A, D, M | P | Urutan tahap benar, tanpa persentase | SBS-11, `database/monitoring.test.ts` (sisi baca; event pemicu tahap di `SBS-06`–`SBS-10`) | Lulus (otomatis) |
+| F7-02 | Monitoring progres | Tandai selesai oleh pembimbing aktif | D | P | Hanya dari `REVISION_IN_PROGRESS`, Thesis jadi baca-saja; dua request bersamaan → satu `200`, satu `409` | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F7-03 | Monitoring progres | Tandai selesai oleh `M`/`A` | A, M | N | `403` | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F7-04 | Dashboard | Ringkasan per role | A, D, M | P | Data hanya dalam scope role | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F7-05 | Pencarian dan filter | `q`, `stage`, `status`, `supervisorId`, pagination di `/theses` | A, D, M | P/N | Scope diterapkan sebelum filter; parameter asing/tidak valid → `400 VALIDATION_ERROR` + `details`; `supervisorId` hanya ADMIN dan hanya pembimbing aktif | SBS-11, `database/monitoring.test.ts`, `query.unit.test.ts` | Lulus (otomatis) |
 
 ## 5. Keamanan lintas fitur
 
