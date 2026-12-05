@@ -1,4 +1,4 @@
-import { BookOpen, Clock, FileText, Layers, UserCheck } from 'lucide-react';
+import { BookOpen, Clock, FileText, Hourglass, Layers, UserCheck } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -8,6 +8,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useApiData } from '../../hooks/useApiData';
 import { fetchDashboardSummary, fetchTheses } from '../../lib/monitoringApi';
 import {
+  INACTIVITY_DAYS,
   PROGRESS_STEPS,
   SUBMISSION_STATUS_LABEL,
 } from '../../lib/labels';
@@ -80,7 +81,7 @@ export function AdminDashboard() {
   const activeTheses = summary.thesisStatuses.ACTIVE;
 
   const thesesWithoutSupervisor: ThesisRow[] = list.items
-    .filter((thesis) => thesis.supervisorId === null)
+    .filter((thesis) => thesis.status === 'ACTIVE' && thesis.supervisorId === null)
     .map((thesis) => ({
       id: thesis.id,
       student: thesis.studentName,
@@ -108,6 +109,12 @@ export function AdminDashboard() {
       hint: 'Perlu penetapan',
       icon: UserCheck,
     },
+    {
+      label: 'Tanpa Aktivitas',
+      value: String(summary.inactiveTheses),
+      hint: `Lebih dari ${INACTIVITY_DAYS} hari (juknis C.6.b)`,
+      icon: Hourglass,
+    },
   ];
 
   const submissionSummary = SUBMISSION_STATUSES.map((status) => ({
@@ -123,7 +130,7 @@ export function AdminDashboard() {
         description="Ringkasan pengajuan judul, tahapan skripsi, dan pengguna sistem."
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (

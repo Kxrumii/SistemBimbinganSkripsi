@@ -5,6 +5,7 @@ import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { FilterSelect } from '../../components/ui/FilterSelect';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
@@ -12,7 +13,15 @@ import { Textarea } from '../../components/ui/FormField';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
 import { useApiData } from '../../hooks/useApiData';
-import { PROGRESS_STEPS, THESIS_STAGE_FILTER_OPTIONS, THESIS_STATUS_LABEL } from '../../lib/labels';
+import { formatDate } from '../../lib/format';
+import {
+  guidanceSessionLabel,
+  INACTIVITY_DAYS,
+  MIN_GUIDANCE_SESSIONS,
+  PROGRESS_STEPS,
+  THESIS_STAGE_FILTER_OPTIONS,
+  THESIS_STATUS_LABEL,
+} from '../../lib/labels';
 import {
   cancelThesis,
   fetchDashboardSummary,
@@ -61,12 +70,31 @@ const BASE_COLUMNS: DataTableColumn<ThesisView>[] = [
   {
     key: 'currentStage',
     header: 'Tahap',
-    render: (row) => <StatusBadge label={stageLabel(row.currentStage)} tone={stageTone(row.currentStage)} />,
+    render: (row) => (
+      <div className="flex flex-col items-start gap-1.5">
+        <StatusBadge label={stageLabel(row.currentStage)} tone={stageTone(row.currentStage)} />
+        {row.isInactive && (
+          <span className="text-[11px] font-medium text-amber-700" title={`Aktivitas terakhir ${formatDate(row.lastActivityAt)}`}>
+            Tanpa aktivitas sejak {formatDate(row.lastActivityAt)}
+          </span>
+        )}
+      </div>
+    ),
   },
   {
     key: 'status',
     header: 'Status',
     render: (row) => <StatusBadge label={THESIS_STATUS_LABEL[row.status]} tone={statusTone(row.status)} />,
+  },
+  {
+    key: 'completedGuidanceSchedules',
+    header: 'Sesi',
+    render: (row) => (
+      <StatusBadge
+        label={guidanceSessionLabel(row.completedGuidanceSchedules)}
+        tone={row.completedGuidanceSchedules >= MIN_GUIDANCE_SESSIONS ? 'success' : 'neutral'}
+      />
+    ),
   },
   {
     key: 'supervisorName',
@@ -85,6 +113,13 @@ const STATUS_OPTIONS = [
   ...(Object.keys(THESIS_STATUS_LABEL) as ThesisStatus[]).map((key) => ({ value: key, label: THESIS_STATUS_LABEL[key] })),
 ];
 
+type ActivityFilter = 'all' | 'inactive';
+
+const ACTIVITY_OPTIONS = [
+  { value: 'all', label: 'Semua Aktivitas' },
+  { value: 'inactive', label: `Tanpa aktivitas > ${INACTIVITY_DAYS} hari` },
+];
+
 const STAGE_OPTIONS = [
   { value: 'all', label: 'Semua Tahap' },
   ...THESIS_STAGE_FILTER_OPTIONS.map((option) => ({ value: option.key, label: option.label })),
@@ -94,6 +129,7 @@ export function AdminProgresView() {
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<'all' | ThesisStage>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ThesisStatus>('all');
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
   const [cancelTarget, setCancelTarget] = useState<ThesisView | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -109,7 +145,7 @@ export function AdminProgresView() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedQuery, stageFilter, statusFilter]);
+  }, [debouncedQuery, stageFilter, statusFilter, activityFilter]);
 
   const listHook = useApiData(
     () =>
@@ -117,10 +153,11 @@ export function AdminProgresView() {
         q: debouncedQuery || undefined,
         stage: stageFilter === 'all' ? undefined : stageFilter,
         status: statusFilter === 'all' ? undefined : statusFilter,
+        inactive: activityFilter === 'inactive' || undefined,
         page,
         pageSize: PAGE_SIZE,
       }),
-    [debouncedQuery, stageFilter, statusFilter, page],
+    [debouncedQuery, stageFilter, statusFilter, activityFilter, page],
   );
   const summaryHook = useApiData(() => fetchDashboardSummary(), []);
 
@@ -183,14 +220,18 @@ export function AdminProgresView() {
     {
       key: 'actions',
       header: 'Aksi',
-      render: (row) =>
-        row.status === 'ACTIVE' ? (
-          <Button variant="outline" size="sm" onClick={() => openCancel(row)}>
-            <Ban size={14} /> Hentikan
-          </Button>
-        ) : (
-          <span className="text-xs text-slate-400">Baca-saja</span>
-        ),
+      render: (row) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <GuidanceCardLink thesisId={row.id} label="Kartu" />
+          {row.status === 'ACTIVE' ? (
+            <Button variant="outline" size="sm" onClick={() => openCancel(row)}>
+              <Ban size={14} /> Hentikan
+            </Button>
+          ) : (
+            <span className="text-xs text-slate-400">Baca-saja</span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -217,6 +258,11 @@ export function AdminProgresView() {
               onChange={(value) => setStatusFilter(value as 'all' | ThesisStatus)}
               options={STATUS_OPTIONS}
             />
+            <FilterSelect
+              value={activityFilter}
+              onChange={(value) => setActivityFilter(value as ActivityFilter)}
+              options={ACTIVITY_OPTIONS}
+            />
           </>
         }
       />
@@ -229,6 +275,9 @@ export function AdminProgresView() {
         <Card>
           <p className="text-sm font-semibold text-slate-500">Sedang Berjalan</p>
           <h2 className="text-3xl font-bold text-primary mt-2">{inProgress}</h2>
+          <p className={`text-xs mt-1 ${summary.inactiveTheses > 0 ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>
+            {summary.inactiveTheses} tanpa aktivitas &gt; {INACTIVITY_DAYS} hari
+          </p>
         </Card>
         <Card>
           <p className="text-sm font-semibold text-slate-500">Selesai</p>

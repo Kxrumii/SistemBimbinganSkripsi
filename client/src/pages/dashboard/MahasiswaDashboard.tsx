@@ -2,13 +2,15 @@ import { Calendar, CheckCircle2, FileText, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
+import { InactivityNotice } from '../../components/ui/InactivityNotice';
 import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { useAuth } from '../../contexts/useAuth';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDateTime } from '../../lib/format';
-import { PROGRESS_STEPS, THESIS_STATUS_LABEL } from '../../lib/labels';
+import { MIN_GUIDANCE_SESSIONS, PROGRESS_STEPS, THESIS_STATUS_LABEL } from '../../lib/labels';
 import { fetchDashboardSummary, fetchThesis, findCancellation } from '../../lib/monitoringApi';
 
 function stageLabel(stage: string): string {
@@ -94,10 +96,10 @@ export function MahasiswaDashboard() {
       iconClassName: 'text-emerald-500',
     },
     {
-      label: 'Total Bimbingan',
-      value: String(detail.counts.guidanceSchedules),
+      label: 'Sesi Bimbingan Selesai',
+      value: `${detail.counts.completedGuidanceSchedules}/${MIN_GUIDANCE_SESSIONS}`,
       unit: 'Sesi',
-      hint: `${detail.counts.completedGuidanceSchedules} Selesai • ${upcomingSchedules.length} Terjadwal`,
+      hint: `${detail.counts.guidanceSchedules} jadwal • ${upcomingSchedules.length} terjadwal`,
       icon: Calendar,
       iconClassName: 'text-primary',
     },
@@ -134,6 +136,7 @@ export function MahasiswaDashboard() {
         </div>
 
         <div className="flex items-center gap-3">
+          <GuidanceCardLink thesisId={thesis.id} size="md" />
           <Link to="/app/jadwal">
             <Button className="rounded-full whitespace-nowrap">
               <Calendar size={16} /> Ajukan Jadwal
@@ -141,6 +144,8 @@ export function MahasiswaDashboard() {
           </Link>
         </div>
       </header>
+
+      {thesis.isInactive && <InactivityNotice lastActivityAt={thesis.lastActivityAt} hint={'Juknis C.6.b: laporkan perkembangan kepada pembimbing minimal sebulan sekali, misalnya dengan mengajukan jadwal bimbingan atau mengunggah revisi.'} />}
 
       {thesis.status === 'CANCELLED' && (
         <ThesisCancelledNotice

@@ -12,6 +12,7 @@ import { JadwalBimbinganPage } from './pages/jadwal/JadwalBimbinganPage';
 import { BerkasRevisiPage } from './pages/revisi/BerkasRevisiPage';
 import { CatatanDosenPage } from './pages/catatan/CatatanDosenPage';
 import { ProgresPage } from './pages/progres/ProgresPage';
+import { GuidanceCardPage } from './pages/progres/GuidanceCardPage';
 import { KelolaPenggunaPage } from './pages/pengguna/KelolaPenggunaPage';
 import { SkripsiPembimbingPage } from './pages/skripsi/SkripsiPembimbingPage';
 import { MahasiswaBimbinganPage } from './pages/bimbingan/MahasiswaBimbinganPage';
@@ -44,6 +45,8 @@ export function App() {
             <Route path="revisi" element={guarded('revisi', <BerkasRevisiPage />)} />
             <Route path="catatan" element={guarded('catatan', <CatatanDosenPage />)} />
             <Route path="progres" element={guarded('progres', <ProgresPage />)} />
+            {/* CLR-010: kartu bimbingan; scope ditegakkan server (di luar scope → 404) */}
+            <Route path="progres/:thesisId/kartu" element={guarded('progres', <GuidanceCardPage />)} />
             <Route path="pengguna" element={guarded('pengguna', <KelolaPenggunaPage />)} />
             <Route path="skripsi" element={guarded('skripsi', <SkripsiPembimbingPage />)} />
           </Route>

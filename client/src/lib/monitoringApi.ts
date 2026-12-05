@@ -26,6 +26,11 @@ export interface ThesisView {
   studentName: string;
   supervisorId: string | null;
   supervisorName: string | null;
+  /** CLR-009: aktivitas mahasiswa terakhir dan penanda tanpa aktivitas 30 hari (hanya ACTIVE). */
+  lastActivityAt: string;
+  isInactive: boolean;
+  /** CLR-009: jumlah sesi bimbingan COMPLETED. */
+  completedGuidanceSchedules: number;
 }
 
 interface ThesisListDto {
@@ -38,6 +43,9 @@ interface ThesisListDto {
   student: { id: string; name: string; email: string };
   sourceSubmission: { id: string; status: TitleSubmissionStatus; submittedAt: string | null };
   supervisor: { id: string; name: string; email: string; assignedAt: string; assignmentId: string } | null;
+  lastActivityAt: string;
+  isInactive: boolean;
+  completedGuidanceSchedules: number;
 }
 
 function toThesisView(dto: ThesisListDto): ThesisView {
@@ -52,6 +60,9 @@ function toThesisView(dto: ThesisListDto): ThesisView {
     studentName: dto.student.name,
     supervisorId: dto.supervisor?.id ?? null,
     supervisorName: dto.supervisor?.name ?? null,
+    lastActivityAt: dto.lastActivityAt,
+    isInactive: dto.isInactive,
+    completedGuidanceSchedules: dto.completedGuidanceSchedules,
   };
 }
 
@@ -64,6 +75,8 @@ export interface ThesisListParams {
   stage?: ThesisStage;
   status?: ThesisStatus;
   supervisorId?: string;
+  /** CLR-009: hanya skripsi ACTIVE tanpa aktivitas 30 hari. */
+  inactive?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -79,6 +92,7 @@ export async function fetchTheses(params: ThesisListParams = {}): Promise<Thesis
   if (params.stage) search.set('stage', params.stage);
   if (params.status) search.set('status', params.status);
   if (params.supervisorId) search.set('supervisorId', params.supervisorId);
+  if (params.inactive) search.set('inactive', 'true');
   if (params.page) search.set('page', String(params.page));
   if (params.pageSize) search.set('pageSize', String(params.pageSize));
   const suffix = search.toString();
@@ -295,12 +309,14 @@ export interface AdminDashboardSummary {
   titleSubmissions: SubmissionCounts;
   theses: StageCounts;
   thesisStatuses: ThesisStatusCounts;
+  inactiveTheses: number;
   upcomingSchedules: ScheduleView[];
 }
 
 export interface DosenDashboardSummary {
   role: 'DOSEN';
   activeStudents: number;
+  inactiveStudents: number;
   theses: StageCounts;
   upcomingSchedules: ScheduleView[];
 }
@@ -326,6 +342,7 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
       titleSubmissions: data.titleSubmissions as SubmissionCounts,
       theses: data.theses as StageCounts,
       thesisStatuses: data.thesisStatuses as ThesisStatusCounts,
+      inactiveTheses: (data.inactiveTheses as number) ?? 0,
       upcomingSchedules,
     };
   }
@@ -333,6 +350,7 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
     return {
       role: 'DOSEN',
       activeStudents: data.activeStudents as number,
+      inactiveStudents: (data.inactiveStudents as number) ?? 0,
       theses: data.theses as StageCounts,
       upcomingSchedules,
     };
@@ -343,4 +361,41 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
     thesis: thesisDto ? toThesisView(thesisDto) : null,
     upcomingSchedules,
   };
+}
+
+// ---------------------------------------------------------------------------
+// GET /theses/:id/guidance-card — CLR-010, scope sama dengan detail
+// ---------------------------------------------------------------------------
+
+export interface GuidanceCardSession {
+  number: number;
+  id: string;
+  scheduledAt: string;
+  topic: string;
+  locationOrLink: string | null;
+  completedAt: string | null;
+  completedBy: { id: string; name: string } | null;
+  notes: { id: string; content: string; createdAt: string; author: { id: string; name: string } }[];
+}
+
+export interface GuidanceCard {
+  thesis: { id: string; title: string; status: ThesisStatus; currentStage: ThesisStage };
+  student: { id: string; name: string; identityNumber: string | null };
+  supervisor: {
+    id: string;
+    name: string;
+    identityNumber: string | null;
+    assignedAt: string;
+    endedAt: string | null;
+    isActive: boolean;
+  } | null;
+  sessions: GuidanceCardSession[];
+  summary: { completed: number; minimum: number; fulfilled: boolean };
+  truncated: boolean;
+  generatedAt: string;
+}
+
+export async function fetchGuidanceCard(thesisId: string): Promise<GuidanceCard> {
+  const response = await apiFetch<GuidanceCard>(`/theses/${thesisId}/guidance-card`);
+  return response.data;
 }
