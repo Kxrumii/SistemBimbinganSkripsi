@@ -18,6 +18,8 @@ before(async () => {
   await cleanup(SUFFIX);
   await makeUser(SUFFIX, 'auth-admin', 'ADMIN');
   await makeUser(SUFFIX, 'auth-nonaktif', 'MAHASISWA', 'INACTIVE');
+  await makeUser(SUFFIX, 'auth-dosen', 'DOSEN');
+  await makeUser(SUFFIX, 'auth-mhs', 'MAHASISWA');
 });
 after(async () => {
   await cleanup(SUFFIX);
@@ -33,6 +35,16 @@ describe('Login', () => {
     assert.match(cookie, /SameSite=Lax/i);
     assert.doesNotMatch(cookie, /Secure/i);
     assert.doesNotMatch(JSON.stringify(res.body), /passwordHash/);
+  });
+  it('ketiga role dapat login dengan role yang benar di response dan /auth/me', async () => {
+    for (const [tag, role] of [['auth-admin', 'ADMIN'], ['auth-dosen', 'DOSEN'], ['auth-mhs', 'MAHASISWA']]) {
+      const { agent, res } = await loginAs(app, ORIGIN, `${tag}${SUFFIX}`);
+      assert.equal(res.status, 200, tag);
+      assert.equal(res.body.data.user.role, role, tag);
+      const me = await agent.get(`${BASE}/me`);
+      assert.equal(me.status, 200, tag);
+      assert.equal(me.body.data.user.role, role, tag);
+    }
   });
   it('mode production: cookie ber-Secure', async () => {
     const prodApp = createApp({ ...config, nodeEnv: 'production' });
