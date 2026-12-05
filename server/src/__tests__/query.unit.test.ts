@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { AppError, type AppErrorDetail } from '../utils/appError.js';
 import { listMeta, parseListQuery, rejectQueryParams, type ListQuerySpec } from '../utils/query.js';
+import { parseThesisListQuery } from '../modules/monitoring/validation.js';
 
 const spec: ListQuerySpec = {
   enums: {
@@ -232,5 +233,28 @@ describe('listMeta', () => {
 
   it('data kosong tetap minimal 1 halaman', () => {
     assert.equal(listMeta({ page: 1, pageSize: 20 }, 0).totalPages, 1);
+  });
+});
+
+describe('parseThesisListQuery: filter inactive (CLR-009)', () => {
+  it('hanya menerima nilai true', () => {
+    assert.deepEqual(parseThesisListQuery({ inactive: 'true' }).filters, { inactive: 'true' });
+    assert.deepEqual(parseThesisListQuery({}).filters, {});
+  });
+
+  it('nilai lain -> 400 VALIDATION_ERROR dengan field inactive', () => {
+    for (const value of ['false', 'TRUE', '1', 'yes']) {
+      assert.throws(
+        () => parseThesisListQuery({ inactive: value }),
+        (e: unknown) => statusOf(400)(e) && (e as AppError).details?.[0]?.field === 'inactive',
+        value,
+      );
+    }
+  });
+
+  it('tetap bisa digabung dengan filter lain', () => {
+    const q = parseThesisListQuery({ inactive: 'true', status: 'ACTIVE', q: 'judul' });
+    assert.deepEqual(q.filters, { inactive: 'true', status: 'ACTIVE' });
+    assert.equal(q.q, 'judul');
   });
 });
