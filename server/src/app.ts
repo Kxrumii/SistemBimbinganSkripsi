@@ -15,7 +15,8 @@ export function createApp(config: AppEnv): express.Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Rantai proxy production berbeda dengan development; lihat TRUST_PROXY di docs/deployment.md.
+  app.set('trust proxy', config.trustProxy);
 
   app.use(helmet());
   app.use(

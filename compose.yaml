@@ -34,6 +34,7 @@ services:
       UPLOAD_DIR: /app/storage/revisions
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       SESSION_TTL_MS: ${SESSION_TTL_MS:-28800000}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
     volumes:
       - sbs_uploads:/app/storage/revisions
     networks:
