@@ -159,8 +159,9 @@ function toListItem(row: ThesisListRow): ThesisListItem {
   };
 }
 
-function toDetail(row: ThesisDetailRow) {
+function toDetail(row: ThesisDetailRow, user: AuthUser) {
   const assignment = row.supervisorAssignments[0];
+  const { decisions: _decisions, ...sourceSubmission } = row.sourceSubmission;
   return {
     ...toListItem(row),
     supervisor: assignment
@@ -173,7 +174,9 @@ function toDetail(row: ThesisDetailRow) {
           assignmentId: assignment.id,
         }
       : null,
-    sourceSubmission: row.sourceSubmission,
+    // UC-12: DOSEN tidak berhak melihat pengajuan judul & keputusannya (rbac-matrix),
+    // jadi hanya `decisions` yang dibuang — objek sourceSubmission lain tetap utuh.
+    sourceSubmission: user.role === 'DOSEN' ? sourceSubmission : row.sourceSubmission,
     stageHistories: row.stageHistories,
     revisions: row.revisions,
     guidanceSchedules: row.guidanceSchedules,
@@ -240,7 +243,7 @@ async function findThesisInScope(user: AuthUser, id: string) {
 export async function getThesisById(user: AuthUser, id: string) {
   const row = await findThesisInScope(user, id);
   if (!row) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
-  return toDetail(row);
+  return toDetail(row, user);
 }
 
 export interface StageHistoryItem {

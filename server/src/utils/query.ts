@@ -1,4 +1,4 @@
-import { AppError } from './appError.js';
+import { AppError, type AppErrorDetail } from './appError.js';
 
 /**
  * Parser query string daftar dengan allowlist (api-contract §1, ADR-009).
@@ -51,8 +51,19 @@ export interface ListMeta {
   totalPages: number;
 }
 
-function invalid(fields: string[]): never {
-  throw new AppError(400, 'VALIDATION_ERROR', `Input tidak valid: ${[...new Set(fields)].join(', ')}`);
+/**
+ * Melempar 400 VALIDATION_ERROR dengan daftar field bermasalah.
+ * `message` tetap menyebut setiap field (format lama, dipakai klien untuk pesan),
+ * `details` memberi pesan per penyebab sesuai api-contract §1.
+ */
+function invalid(details: AppErrorDetail[]): never {
+  const fields = [...new Set(details.map((detail) => detail.field))];
+  throw new AppError(
+    400,
+    'VALIDATION_ERROR',
+    `Input tidak valid: ${fields.join(', ')}`,
+    [...new Map(details.map((detail) => [detail.field, detail])).values()],
+  );
 }
 
 /**
@@ -60,15 +71,30 @@ function invalid(fields: string[]): never {
  * Mengembalikan `undefined` bila tidak dikirim atau kosong (dianggap tidak dikirim),
  * atau menandai field tidak valid bila nilainya bukan string tunggal (mis. param berulang).
  */
-function readString(query: Record<string, unknown>, key: string, invalidFields: string[]): string | undefined {
+function readString(query: Record<string, unknown>, key: string, invalidDetails: AppErrorDetail[]): string | undefined {
   const value = query[key];
   if (value === undefined) return undefined;
   if (typeof value !== 'string') {
-    invalidFields.push(key);
+    invalidDetails.push({ field: key, message: 'Harus berupa nilai tunggal' });
     return undefined;
   }
   const trimmed = value.trim();
   return trimmed === '' ? undefined : trimmed;
+}
+
+/**
+ * Menolak seluruh query parameter pada endpoint yang tidak menerimanya
+ * (mis. `GET /dashboard/summary` yang hanya membaca sesi — api-contract §4).
+ * Setiap parameter yang dikirim memicu 400 VALIDATION_ERROR berdetails per field.
+ */
+export function rejectQueryParams(raw: unknown): void {
+  const query = (raw ?? {}) as Record<string, unknown>;
+  const details: AppErrorDetail[] = [];
+  for (const key of Object.keys(query)) {
+    if (query[key] === undefined) continue;
+    details.push({ field: key, message: 'Endpoint ini tidak menerima query parameter' });
+  }
+  if (details.length > 0) invalid(details);
 }
 
 export function parseListQuery(raw: unknown, spec: ListQuerySpec = {}): ListQuery {
@@ -78,64 +104,69 @@ export function parseListQuery(raw: unknown, spec: ListQuerySpec = {}): ListQuer
   const textFilters = spec.text ?? [];
   const sorts = spec.sorts ?? [];
   const allowed = new Set([...COMMON_PARAMS, ...Object.keys(enums), ...dateFilters, ...textFilters]);
-  const invalidFields: string[] = [];
+  const invalidDetails: AppErrorDetail[] = [];
 
   for (const key of Object.keys(query)) {
     if (query[key] === undefined) continue;
-    if (!allowed.has(key)) invalidFields.push(key);
+    if (!allowed.has(key)) invalidDetails.push({ field: key, message: 'Tidak dikenal oleh endpoint ini' });
   }
 
   let page = 1;
-  const pageRaw = readString(query, 'page', invalidFields);
+  const pageRaw = readString(query, 'page', invalidDetails);
   if (pageRaw !== undefined) {
     const value = Number(pageRaw);
-    if (!POSITIVE_INT.test(pageRaw) || !Number.isSafeInteger(value)) invalidFields.push('page');
-    else page = value;
+    if (!POSITIVE_INT.test(pageRaw) || !Number.isSafeInteger(value)) {
+      invalidDetails.push({ field: 'page', message: 'Harus bilangan bulat positif' });
+    } else page = value;
   }
 
   let pageSize = DEFAULT_PAGE_SIZE;
-  const pageSizeRaw = readString(query, 'pageSize', invalidFields);
+  const pageSizeRaw = readString(query, 'pageSize', invalidDetails);
   if (pageSizeRaw !== undefined) {
     const value = Number(pageSizeRaw);
     if (!POSITIVE_INT.test(pageSizeRaw) || value > MAX_PAGE_SIZE || !Number.isSafeInteger(value)) {
-      invalidFields.push('pageSize');
+      invalidDetails.push({ field: 'pageSize', message: 'Harus bilangan bulat antara 1 dan 100' });
     } else pageSize = value;
   }
 
-  const q = readString(query, 'q', invalidFields);
-  if (q !== undefined && q.length > MAX_Q_LENGTH) invalidFields.push('q');
+  const q = readString(query, 'q', invalidDetails);
+  if (q !== undefined && q.length > MAX_Q_LENGTH) {
+    invalidDetails.push({ field: 'q', message: 'Maksimal 100 karakter' });
+  }
 
   let sort: string | undefined;
-  const sortRaw = readString(query, 'sort', invalidFields);
+  const sortRaw = readString(query, 'sort', invalidDetails);
   if (sortRaw !== undefined) {
-    if (!sorts.includes(sortRaw)) invalidFields.push('sort');
+    if (!sorts.includes(sortRaw)) invalidDetails.push({ field: 'sort', message: 'Tidak diizinkan endpoint ini' });
     else sort = sortRaw;
   }
 
   const filters: Record<string, string> = {};
   for (const [name, values] of Object.entries(enums)) {
-    const value = readString(query, name, invalidFields);
+    const value = readString(query, name, invalidDetails);
     if (value === undefined) continue;
-    if (!values.includes(value)) invalidFields.push(name);
+    if (!values.includes(value)) invalidDetails.push({ field: name, message: 'Nilai tidak valid' });
     else filters[name] = value;
   }
 
   for (const name of textFilters) {
-    const value = readString(query, name, invalidFields);
+    const value = readString(query, name, invalidDetails);
     if (value === undefined) continue;
-    if (value.length > MAX_FILTER_LENGTH) invalidFields.push(name);
-    else filters[name] = value;
+    if (value.length > MAX_FILTER_LENGTH) {
+      invalidDetails.push({ field: name, message: 'Maksimal 100 karakter' });
+    } else filters[name] = value;
   }
 
   const dates: Record<string, Date> = {};
   for (const name of dateFilters) {
-    const value = readString(query, name, invalidFields);
+    const value = readString(query, name, invalidDetails);
     if (value === undefined) continue;
-    if (!ISO_DATE.test(value) || Number.isNaN(Date.parse(value))) invalidFields.push(name);
-    else dates[name] = new Date(value);
+    if (!ISO_DATE.test(value) || Number.isNaN(Date.parse(value))) {
+      invalidDetails.push({ field: name, message: 'Harus tanggal/waktu ISO-8601' });
+    } else dates[name] = new Date(value);
   }
 
-  if (invalidFields.length > 0) invalid(invalidFields);
+  if (invalidDetails.length > 0) invalid(invalidDetails);
 
   return { page, pageSize, skip: (page - 1) * pageSize, take: pageSize, q, sort, filters, dates };
 }

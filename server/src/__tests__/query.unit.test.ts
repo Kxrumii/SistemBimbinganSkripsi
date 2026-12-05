@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AppError } from '../utils/appError.js';
-import { listMeta, parseListQuery, type ListQuerySpec } from '../utils/query.js';
+import { AppError, type AppErrorDetail } from '../utils/appError.js';
+import { listMeta, parseListQuery, rejectQueryParams, type ListQuerySpec } from '../utils/query.js';
 
 const spec: ListQuerySpec = {
   enums: {
@@ -118,6 +118,83 @@ describe('parseListQuery', () => {
     assert.equal(q.page, 2);
     assert.deepEqual(q.filters, {});
     assert.throws(() => parseListQuery({ stage: 'COMPLETED' }), statusOf(400));
+  });
+});
+
+describe('VALIDATION_ERROR details', () => {
+  const detailsOf = (fn: () => unknown): AppErrorDetail[] => {
+    try {
+      fn();
+    } catch (e) {
+      if (e instanceof AppError) return e.details ?? [];
+      throw e;
+    }
+    throw new Error('tidak melempar AppError');
+  };
+  const messageOfField = (query: Record<string, unknown>, field: string): string | undefined =>
+    detailsOf(() => parseListQuery(query, spec)).find((d) => d.field === field)?.message;
+
+  it('setiap field invalid memuat pesan penyebabnya sendiri', () => {
+    const details = detailsOf(() => parseListQuery({ page: 'x', stage: 'NOPE', unknown: '1' }, spec));
+    assert.deepEqual(
+      details.map((d) => [d.field, d.message]),
+      [
+        ['unknown', 'Tidak dikenal oleh endpoint ini'],
+        ['page', 'Harus bilangan bulat positif'],
+        ['stage', 'Nilai tidak valid'],
+      ],
+    );
+  });
+
+  it('pesan per jenis validasi', () => {
+    assert.equal(messageOfField({ pageSize: '999' }, 'pageSize'), 'Harus bilangan bulat antara 1 dan 100');
+    assert.equal(messageOfField({ q: 'x'.repeat(101) }, 'q'), 'Maksimal 100 karakter');
+    assert.equal(messageOfField({ sort: 'password' }, 'sort'), 'Tidak diizinkan endpoint ini');
+    assert.equal(messageOfField({ from: 'kemarin' }, 'from'), 'Harus tanggal/waktu ISO-8601');
+    assert.equal(messageOfField({ supervisorId: 'x'.repeat(101) }, 'supervisorId'), 'Maksimal 100 karakter');
+    assert.equal(messageOfField({ stage: 'SELESAI' }, 'stage'), 'Nilai tidak valid');
+  });
+
+  it('param berulang -> nilai tunggal, dan field tidak diduplikasi', () => {
+    const details = detailsOf(() => parseListQuery({ page: ['1', '2'], stage: 'SELESAI' }, spec));
+    assert.equal(details.find((d) => d.field === 'page')?.message, 'Harus berupa nilai tunggal');
+    const fields = details.map((d) => d.field);
+    assert.deepEqual(fields, [...new Set(fields)]);
+  });
+});
+
+describe('rejectQueryParams', () => {
+  const detailsOf = (fn: () => unknown): AppErrorDetail[] => {
+    try {
+      fn();
+    } catch (e) {
+      if (e instanceof AppError) return e.details ?? [];
+      throw e;
+    }
+    throw new Error('tidak melempar AppError');
+  };
+
+  it('query kosong -> lolos tanpa error', () => {
+    assert.equal(rejectQueryParams({}), undefined);
+    assert.equal(rejectQueryParams(undefined), undefined);
+  });
+
+  it('setiap param yang dikirim -> 400 dengan details per field', () => {
+    const details = detailsOf(() => rejectQueryParams({ foo: '1', page: '1', q: 'a', pageSize: '10' }));
+    assert.deepEqual(
+      details.map((d) => [d.field, d.message]),
+      [
+        ['foo', 'Endpoint ini tidak menerima query parameter'],
+        ['page', 'Endpoint ini tidak menerima query parameter'],
+        ['q', 'Endpoint ini tidak menerima query parameter'],
+        ['pageSize', 'Endpoint ini tidak menerima query parameter'],
+      ],
+    );
+  });
+
+  it('param dengan nilai kosong tetap ditolak (paramnya dikirim)', () => {
+    const details = detailsOf(() => rejectQueryParams({ foo: '' }));
+    assert.deepEqual(details, [{ field: 'foo', message: 'Endpoint ini tidak menerima query parameter' }]);
   });
 });
 

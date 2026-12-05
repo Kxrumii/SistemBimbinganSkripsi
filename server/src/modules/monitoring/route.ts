@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { AppEnv } from '../../config/env.js';
 import { asyncHandler, createAuthMiddlewares, requireRole } from '../../middlewares/auth.js';
-import { parseListQuery } from '../../utils/query.js';
+import { rejectQueryParams } from '../../utils/query.js';
 import { sendList, sendOk } from '../../utils/response.js';
 import { parseInput } from '../../utils/validate.js';
 import { completeThesis, getDashboardSummary, getStageHistory, getThesisById, listTheses } from './service.js';
@@ -48,9 +48,9 @@ export function createMonitoringRouter(config: AppEnv): Router {
     }),
   );
 
-  // Ringkasan dashboard peran (UC-05, UC-10, UC-15); allowlist ketat (ADR-009)
+  // Ringkasan dashboard peran (UC-05, UC-10, UC-15); tanpa query param sama sekali (ADR-009)
   router.get('/dashboard/summary', authenticate, asyncHandler(async (req, res) => {
-    parseListQuery(req.query);
+    rejectQueryParams(req.query);
     sendOk(res, await getDashboardSummary(req.auth!.user), 'Ringkasan dashboard diambil');
   }));
 

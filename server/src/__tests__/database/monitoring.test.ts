@@ -23,7 +23,7 @@ let csrfAdmin: string, csrfDosen1: string, csrfDosen2: string, csrfMhs1: string;
 let admin: { id: string };
 let dosen1: { id: string }, dosen2: { id: string };
 let mhs1: { id: string }, mhs2: { id: string }, mhs3: { id: string }, mhs4: { id: string };
-let thesisA: { id: string }, thesisB: { id: string }, thesisC: { id: string }, thesisD: { id: string };
+let thesisA: { id: string; sourceSubmissionId: string }, thesisB: { id: string; sourceSubmissionId: string }, thesisC: { id: string }, thesisD: { id: string };
 let scheduleA: { id: string }, pastA: { id: string }, scheduleB: { id: string };
 
 const submittedAtA = new Date('2026-01-05T08:00:00.000Z');
@@ -58,6 +58,14 @@ before(async () => {
   await prisma.supervisorAssignment.create({ data: { thesisId: thesisA.id, supervisorId: dosen1.id, assignedById: admin.id } });
   await prisma.supervisorAssignment.create({ data: { thesisId: thesisB.id, supervisorId: dosen2.id, assignedById: admin.id } });
   await prisma.supervisorAssignment.create({ data: { thesisId: thesisC.id, supervisorId: dosen1.id, assignedById: admin.id } });
+
+  // Riwayat keputusan judul (UC-12) agar pembatasan `decisions` per role teruji
+  await prisma.submissionDecision.createMany({
+    data: [
+      { submissionId: thesisA.sourceSubmissionId, actorId: admin.id, decision: 'APPROVED', note: 'Judul A disetujui' },
+      { submissionId: thesisB.sourceSubmissionId, actorId: admin.id, decision: 'APPROVED', note: 'Judul B disetujui' },
+    ],
+  });
 
   // Riwayat tahap thesisA: event bisnis sah (bukan input manual)
   await prisma.thesisStageHistory.createMany({
@@ -230,6 +238,41 @@ describe('GET /api/v1/theses/:id dan /stage-history', () => {
     assert.equal(res.body.data.student.name, 'mon-mhs1');
   });
 
+  it('admin: sourceSubmission memuat decisions (UC-12)', async () => {
+    const res = await agentAdmin.get(`${BASE}/theses/${thesisA.id}`);
+    assert.equal(res.status, 200);
+    const submission = res.body.data.sourceSubmission;
+    assert.equal(submission.id, thesisA.sourceSubmissionId);
+    assert.equal(submission.decisions.length, 1);
+    assert.equal(submission.decisions[0].decision, 'APPROVED');
+    assert.equal(submission.decisions[0].actor.name, 'mon-admin');
+  });
+
+  it('mahasiswa pemilik: keputusan pengajuan sendiri terlihat (UC-12 scope)', async () => {
+    const res = await agentMhs1.get(`${BASE}/theses/${thesisA.id}`);
+    assert.equal(res.status, 200);
+    const submission = res.body.data.sourceSubmission;
+    assert.equal(submission.decisions.length, 1);
+    assert.equal(submission.decisions[0].decision, 'APPROVED');
+  });
+
+  it('dosen pembimbing: decisions tidak ikut dikirim (UC-12 —)', async () => {
+    const res = await agentDosen1.get(`${BASE}/theses/${thesisA.id}`);
+    assert.equal(res.status, 200);
+    const submission = res.body.data.sourceSubmission;
+    assert.equal('decisions' in submission, false);
+    // Field lain pada sourceSubmission tetap utuh
+    assert.equal(submission.id, thesisA.sourceSubmissionId);
+    assert.equal(submission.status, 'APPROVED');
+    assert.equal(submission.title, 'Alpha Zzzuniq');
+  });
+
+  it('dosen pada skripsi bimbingannya sendiri tetap tanpa decisions', async () => {
+    const res = await agentDosen2.get(`${BASE}/theses/${thesisB.id}`);
+    assert.equal(res.status, 200);
+    assert.equal('decisions' in res.body.data.sourceSubmission, false);
+  });
+
   it('detail lintas scope -> 404 (bukan 403)', async () => {
     const res = await agentMhs1.get(`${BASE}/theses/${thesisB.id}`);
     assert.equal(res.status, 404);
@@ -328,10 +371,18 @@ describe('GET /api/v1/dashboard/summary peran', () => {
     assert.deepEqual(res.body.data.upcomingSchedules, []);
   });
 
-  it('parameter di luar allowlist -> 400 (ADR-009)', async () => {
-    const res = await agentAdmin.get(`${BASE}/dashboard/summary?foo=1`);
-    assert.equal(res.status, 400);
-    assert.match(res.body.error.message, /foo/);
+  it('semua query parameter ditolak -> 400 VALIDATION_ERROR dengan details per field (ADR-009)', async () => {
+    for (const param of ['foo=1', 'page=1', 'q=a', 'pageSize=10']) {
+      const field = param.split('=')[0];
+      const res = await agentAdmin.get(`${BASE}/dashboard/summary?${param}`);
+      assert.equal(res.status, 400, param);
+      assert.equal(res.body.error.code, 'VALIDATION_ERROR', param);
+      assert.deepEqual(
+        res.body.error.details,
+        [{ field, message: 'Endpoint ini tidak menerima query parameter' }],
+        param,
+      );
+    }
   });
 
   it('tanpa sesi -> 401', async () => {
@@ -340,16 +391,16 @@ describe('GET /api/v1/dashboard/summary peran', () => {
 });
 
 describe('POST /api/v1/theses/:id/complete (CLR-001)', () => {
-  it('tanpa Origin -> 403 INVALID_ORIGIN', async () => {
+  it('tanpa Origin -> 403 CSRF_INVALID', async () => {
     const res = await agentDosen1.post(`${BASE}/theses/${thesisC.id}/complete`).send({ note: 'selesai' });
     assert.equal(res.status, 403);
-    assert.equal(res.body.error.code, 'INVALID_ORIGIN');
+    assert.equal(res.body.error.code, 'CSRF_INVALID');
   });
 
-  it('Origin sah tanpa token CSRF -> 403 CSRF_REQUIRED', async () => {
+  it('Origin sah tanpa token CSRF -> 403 CSRF_INVALID', async () => {
     const res = await agentDosen1.post(`${BASE}/theses/${thesisC.id}/complete`).set('Origin', ORIGIN).send({ note: 'selesai' });
     assert.equal(res.status, 403);
-    assert.equal(res.body.error.code, 'CSRF_REQUIRED');
+    assert.equal(res.body.error.code, 'CSRF_INVALID');
   });
 
   it('mahasiswa -> 403 FORBIDDEN (hanya DOSEN)', async () => {

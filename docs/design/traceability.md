@@ -16,7 +16,7 @@ Pembaruan terakhir: `SBS-05` (autentikasi dan RBAC) di-merge lewat PR #27 pada 5
 | F4 | Jadwal bimbingan | UC-07, UC-13 | `GuidanceSchedule`, `GuidanceScheduleEvent` | `/theses/:id/schedules`, `/schedules/:id/*` | SBS-08 | Seluruh transisi ADR-008, reschedule ditolak kembali ke status asal, bentrok 60 menit | Rancangan |
 | F5 | Upload berkas revisi | UC-08, UC-14 | `Revision` | `/theses/:id/revisions`, `/revisions/:id/download` | SBS-09 | PDF/DOCX valid, format terlarang, MIME palsu, tepat 10.485.760 byte, lebih 1 byte, nomor versi bersamaan | Rancangan |
 | F6 | Catatan dosen | UC-09, UC-15 | `LecturerNote` | `/theses/:id/notes` | SBS-10 | Append-only, koreksi merujuk catatan lama, catatan lama tidak berubah | Rancangan |
-| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/dashboard/summary` | SBS-11 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen | Teruji |
+| F7 | Monitoring progres | UC-05, UC-10, UC-15 | `Thesis`, `ThesisStageHistory` | `/theses`, `/theses/:id/stage-history`, `/theses/:id/complete`, `/dashboard/summary` | SBS-11 | Tahap maju sesuai CLR-002, tanpa persentase, penanda selesai oleh dosen | Rancangan |
 
 ## 2. Aturan bisnis Kelompok A4
 
