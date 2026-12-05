@@ -20,7 +20,7 @@ Workflow `CI` berjalan otomatis tanpa filter `paths` maupun `paths-ignore` pada 
 - **`push` (`main`):** Memverifikasi integritas integrasi setelah merge ke `main`.
 - **`workflow_dispatch`:** Trigger manual melalui tab **Actions** bila pemeriksaan ulang diperlukan.
 
-Pengaturan `concurrency` membatalkan workflow run lama pada branch PR yang sama ketika commit baru di-push, sementara run pada branch `main` tetap dijalankan sampai selesai. Pengaktifan kembali Ruleset `Main Rule` serta pendaftaran required status checks (**`Quality Gate`**, **`Database Integration`**, dan **`Docker Compose Integration`**) dilakukan manual oleh Project Owner setelah PR CI di-merge.
+Pengaturan `concurrency` membatalkan workflow run lama pada branch PR yang sama ketika commit baru di-push, sementara run pada branch `main` tetap dijalankan sampai selesai. Pengaktifan kembali Ruleset `Main Rule` serta pendaftaran required status checks (**`Quality Gate`**, **`Database Integration`**, **`Docker Compose Integration`**, dan **`Security Scan`** sejak `SBS-13`) dilakukan manual oleh Project Owner setelah PR CI di-merge.
 
 ---
 
@@ -71,6 +71,17 @@ Berjalan setelah `Quality Gate` lulus (paralel dengan `Database Integration`):
    - `pg_isready` dan `psql -Atc "SELECT 1;"` pada container `db` memastikan PostgreSQL 16 menerima koneksi dan mengeksekusi query SQL.
 5. **Verifikasi isolasi port, jaringan, dan volume:** Memastikan `db` dan `api` tidak memiliki port host publik, `web` hanya di-bind ke `127.0.0.1`, network `internal` memiliki `Internal=true`, `sbs_pgdata` terpasang pada `db`, serta `sbs_uploads` hanya terpasang pada `api` (tidak pada `web`).
 6. **Cleanup aman:** Langkah `if: always()` menghentikan stack dengan `docker compose ... down --remove-orphans` (tanpa `-v` dan tanpa `docker volume prune`) serta menghapus file environment sementara.
+
+### Job 4: `Security Scan` (`security-scan`)
+Berjalan paralel dengan `Quality Gate` (`SBS-13`):
+1. **Checkout riwayat penuh** (`fetch-depth: 0`), supaya secret yang pernah di-commit lalu dihapus tetap terdeteksi.
+2. **gitleaks** (`ghcr.io/gitleaks/gitleaks:v8.30.1`, di-pin dengan digest) memindai seluruh riwayat Git dengan [`.gitleaks.toml`](../.gitleaks.toml): ruleset bawaan ditambah aturan password di URL PostgreSQL. Output memakai `--redact`, sehingga nilai secret tidak tercetak di log.
+3. **[`scan_repository_hygiene.py`](../.github/scripts/scan_repository_hygiene.py) `--history`** memeriksa file terlacak dan seluruh riwayat untuk:
+   - file `.env` selain `.env.example`;
+   - email di luar domain sintetis (`example.test` dan sejenisnya), sebagai indikasi data pribadi nyata;
+   - identitas host privat (ADR-012) berdasarkan denylist regex dari GitHub Secret `HOST_DENYLIST`. Denylist tidak disimpan di repository, dan output hanya menyebut lokasi serta nomor pola.
+
+   Bila `HOST_DENYLIST` kosong, job gagal dengan exit code `2` agar pemeriksaan tidak terlewat diam-diam. Unit test skrip ini (`test_scan_repository_hygiene.py`) ikut berjalan di `Quality Gate`.
 
 ---
 
