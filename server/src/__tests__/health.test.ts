@@ -42,6 +42,8 @@ describe('loadEnv validation', () => {
       JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
     assert.equal(containerConfig.apiHost, '0.0.0.0');
+    // Default harus sama dengan alamat Vite (bind 127.0.0.1) agar Origin check lolos
+    assert.equal(containerConfig.clientOrigin, 'http://127.0.0.1:5173');
 
     assert.throws(
       () =>

@@ -59,7 +59,7 @@ flowchart LR
    - `DATABASE_URL`: untuk Mode A, gunakan password yang sama persis dengan format `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@127.0.0.1:5432/<POSTGRES_DB>?schema=public`. (Pada Mode B, `compose.yaml` membentuk URL ke `@db:5432` secara otomatis.)
    - `API_HOST`: pertahankan `127.0.0.1` di `.env` untuk Mode A. (Pada Mode B, `compose.yaml` otomatis meng-override menjadi `0.0.0.0` di dalam jaringan internal container.)
    - `WEB_BIND_ADDRESS`: pertahankan `127.0.0.1`.
-   - `CLIENT_ORIGIN`: `http://localhost:5173` untuk Mode A, atau `http://127.0.0.1:8080` (atau origin HTTPS domain target) untuk Mode B.
+   - `CLIENT_ORIGIN`: `http://127.0.0.1:5173` untuk Mode A (sama dengan alamat Vite; backend mencocokkan `Origin` secara persis), atau `http://127.0.0.1:8080` (atau origin HTTPS domain target) untuk Mode B.
 4. Pastikan `.env` tidak dilacak Git (`git status --short`) dan tetap masuk `.dockerignore`.
 5. Repository menggunakan satu file `.env` di root saja (**jangan** membuat `server/.env`); `server/prisma7.config.ts` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan di atas `.env` lokal.
 

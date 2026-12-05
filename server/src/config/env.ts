@@ -51,7 +51,7 @@ function parsePort(rawValue: string | undefined): number {
 }
 
 function parseClientOrigin(rawValue: string | undefined): string {
-  const value = (rawValue ?? 'http://localhost:5173').trim();
+  const value = (rawValue ?? 'http://127.0.0.1:5173').trim();
   if (!value || value === '*' || value.includes('*')) {
     throw new Error('CLIENT_ORIGIN must be an explicit http(s) origin without wildcards');
   }
