@@ -18,7 +18,7 @@ const TEST_CONFIG: AppEnv = {
 
 describe('loadEnv validation', () => {
   it('parses valid environment configuration with default API_HOST 127.0.0.1', () => {
-        const config = loadEnv({
+    const config = loadEnv({
       NODE_ENV: 'production',
       API_PORT: '4000',
       CLIENT_ORIGIN: 'https://sbs.example.test',
@@ -35,7 +35,7 @@ describe('loadEnv validation', () => {
   });
 
   it('accepts explicit API_HOST for container binding and rejects invalid API_HOST', () => {
-      const containerConfig = loadEnv({
+    const containerConfig = loadEnv({
       API_HOST: '0.0.0.0',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
@@ -45,7 +45,7 @@ describe('loadEnv validation', () => {
 
     assert.throws(
       () =>
-                loadEnv({
+        loadEnv({
           API_HOST: 'http://127.0.0.1',
           DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
           UPLOAD_DIR: '/app/storage/revisions',
@@ -79,6 +79,28 @@ describe('loadEnv validation', () => {
         }),
       /API_PORT.*CLIENT_ORIGIN/,
     );
+  });
+
+  it('requires JWT_SECRET of at least 32 characters without echoing it', () => {
+    const base = { DATABASE_URL: 'postgresql://u:p@db:5432/sbs', UPLOAD_DIR: './storage/revisions' };
+    assert.throws(() => loadEnv(base), /JWT_SECRET must be at least 32 characters/);
+    assert.throws(
+      () => loadEnv({ ...base, JWT_SECRET: 'pendek-rahasia' }),
+      (err: unknown) =>
+        err instanceof Error &&
+        /JWT_SECRET must be at least 32 characters/.test(err.message) &&
+        !err.message.includes('pendek-rahasia'),
+    );
+  });
+
+  it('defaults SESSION_TTL_MS to 8 hours and rejects values below 60000', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
+      UPLOAD_DIR: './storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
+    };
+    assert.equal(loadEnv(base).sessionTtlMs, 28_800_000);
+    assert.throws(() => loadEnv({ ...base, SESSION_TTL_MS: '1000' }), /SESSION_TTL_MS must be an integer/);
   });
 });
 

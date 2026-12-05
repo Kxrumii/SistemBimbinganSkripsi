@@ -2,7 +2,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-
 export type NodeEnv = 'development' | 'test' | 'production';
 
 export interface AppEnv {
@@ -122,7 +121,6 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
       errors.push(error instanceof Error ? error.message : 'Invalid environment configuration');
       return undefined;
     }
-  
   };
 
   const nodeEnv = capture(() => parseNodeEnv(envSource.NODE_ENV));
@@ -141,7 +139,9 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
     !apiPort ||
     !clientOrigin ||
     !databaseUrl ||
-    !uploadDir
+    !uploadDir ||
+    !jwtSecret ||
+    !sessionTtlMs
   ) {
     throw new Error(`Invalid startup environment configuration: ${errors.join('; ')}`);
   }
@@ -153,7 +153,7 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
     clientOrigin,
     databaseUrl,
     uploadDir,
-    jwtSecret: jwtSecret!,
-    sessionTtlMs: sessionTtlMs!,
+    jwtSecret,
+    sessionTtlMs,
   };
 }
