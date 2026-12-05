@@ -32,6 +32,8 @@ services:
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://127.0.0.1:8080}
       DATABASE_URL: postgresql://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?schema=public
       UPLOAD_DIR: /app/storage/revisions
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      SESSION_TTL_MS: ${SESSION_TTL_MS:-28800000}
     volumes:
       - sbs_uploads:/app/storage/revisions
     networks:

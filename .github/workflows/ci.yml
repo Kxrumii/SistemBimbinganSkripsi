@@ -99,6 +99,14 @@ jobs:
           DATABASE_URL="postgresql://sbs_ci_user:${PG_PASSWORD}@127.0.0.1:5432/sbs_ci?schema=public"
           echo "::add-mask::${DATABASE_URL}"
           echo "DATABASE_URL=${DATABASE_URL}" >> "${GITHUB_ENV}"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::${JWT_SECRET}"
+          # Dibaca loadEnv() pada test:db (auth SBS-05 membutuhkan konfigurasi runtime lengkap)
+          {
+            echo "JWT_SECRET=${JWT_SECRET}"
+            echo "UPLOAD_DIR=./storage/revisions"
+            echo "CLIENT_ORIGIN=http://127.0.0.1:18080"
+          } >> "${GITHUB_ENV}"
           printf '%s\n' \
             "NODE_ENV=test" \
             "WEB_BIND_ADDRESS=127.0.0.1" \
@@ -110,6 +118,7 @@ jobs:
             "POSTGRES_PASSWORD=${PG_PASSWORD}" \
             "DATABASE_URL=${DATABASE_URL}" \
             "UPLOAD_DIR=./storage/revisions" \
+            "JWT_SECRET=${JWT_SECRET}" \
             > "${ENV_FILE}"
           chmod 600 "${ENV_FILE}"
 
@@ -268,6 +277,8 @@ jobs:
           echo "ENV_FILE=${ENV_FILE}" >> "${GITHUB_ENV}"
           PG_PASSWORD="$(openssl rand -hex 32)"
           echo "::add-mask::${PG_PASSWORD}"
+          JWT_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::${JWT_SECRET}"
           printf '%s\n' \
             "NODE_ENV=production" \
             "WEB_BIND_ADDRESS=127.0.0.1" \
@@ -279,6 +290,7 @@ jobs:
             "POSTGRES_PASSWORD=${PG_PASSWORD}" \
             "DATABASE_URL=postgresql://sbs_ci_user:${PG_PASSWORD}@127.0.0.1:5432/sbs_ci?schema=public" \
             "UPLOAD_DIR=./storage/revisions" \
+            "JWT_SECRET=${JWT_SECRET}" \
             > "${ENV_FILE}"
           chmod 600 "${ENV_FILE}"
 
