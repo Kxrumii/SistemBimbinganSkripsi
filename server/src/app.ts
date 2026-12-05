@@ -5,6 +5,8 @@ import type { AppEnv } from './config/env.js';
 import { createErrorHandler } from './middlewares/errorHandler.js';
 import { notFoundHandler } from './middlewares/notFound.js';
 import { apiRouter } from './routes/index.js';
+import cookieParser from 'cookie-parser';
+import { createFeatureRouter } from './routes/features.js';
 
 /**
  * Creates the configured Express application without binding a network port.
@@ -23,7 +25,9 @@ export function createApp(config: AppEnv): express.Express {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
 
+  app.use('/api/v1', createFeatureRouter(config));
   app.use('/api/v1', apiRouter);
 
   app.use(notFoundHandler);

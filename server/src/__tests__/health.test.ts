@@ -12,6 +12,8 @@ const TEST_CONFIG: AppEnv = {
   clientOrigin: 'http://localhost:5173',
   databaseUrl: 'postgresql://test_user:test_pass@localhost:5432/sbs_test?schema=public',
   uploadDir: './storage/revisions',
+  jwtSecret: 'test-only-secret-minimal-32-characters-long',
+  sessionTtlMs: 3_600_000,
 };
 
 describe('loadEnv validation', () => {
@@ -22,6 +24,7 @@ describe('loadEnv validation', () => {
       CLIENT_ORIGIN: 'https://sbs.example.test',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
 
     assert.equal(config.nodeEnv, 'production');
@@ -36,8 +39,11 @@ describe('loadEnv validation', () => {
       API_HOST: '0.0.0.0',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
     assert.equal(containerConfig.apiHost, '0.0.0.0');
+    // Default harus sama dengan alamat Vite (bind 127.0.0.1) agar Origin check lolos
+    assert.equal(containerConfig.clientOrigin, 'http://127.0.0.1:5173');
 
     assert.throws(
       () =>
@@ -45,6 +51,7 @@ describe('loadEnv validation', () => {
           API_HOST: 'http://127.0.0.1',
           DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
           UPLOAD_DIR: '/app/storage/revisions',
+          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
         }),
       /API_HOST must be a valid bind IP or hostname/,
     );
@@ -74,6 +81,28 @@ describe('loadEnv validation', () => {
         }),
       /API_PORT.*CLIENT_ORIGIN/,
     );
+  });
+
+  it('requires JWT_SECRET of at least 32 characters without echoing it', () => {
+    const base = { DATABASE_URL: 'postgresql://u:p@db:5432/sbs', UPLOAD_DIR: './storage/revisions' };
+    assert.throws(() => loadEnv(base), /JWT_SECRET must be at least 32 characters/);
+    assert.throws(
+      () => loadEnv({ ...base, JWT_SECRET: 'pendek-rahasia' }),
+      (err: unknown) =>
+        err instanceof Error &&
+        /JWT_SECRET must be at least 32 characters/.test(err.message) &&
+        !err.message.includes('pendek-rahasia'),
+    );
+  });
+
+  it('defaults SESSION_TTL_MS to 8 hours and rejects values below 60000', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
+      UPLOAD_DIR: './storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
+    };
+    assert.equal(loadEnv(base).sessionTtlMs, 28_800_000);
+    assert.throws(() => loadEnv({ ...base, SESSION_TTL_MS: '1000' }), /SESSION_TTL_MS must be an integer/);
   });
 });
 

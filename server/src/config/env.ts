@@ -11,6 +11,8 @@ export interface AppEnv {
   clientOrigin: string;
   databaseUrl: string;
   uploadDir: string;
+  jwtSecret: string;
+  sessionTtlMs: number;
 }
 
 const VALID_NODE_ENVS = new Set<NodeEnv>(['development', 'test', 'production']);
@@ -49,7 +51,7 @@ function parsePort(rawValue: string | undefined): number {
 }
 
 function parseClientOrigin(rawValue: string | undefined): string {
-  const value = (rawValue ?? 'http://localhost:5173').trim();
+  const value = (rawValue ?? 'http://127.0.0.1:5173').trim();
   if (!value || value === '*' || value.includes('*')) {
     throw new Error('CLIENT_ORIGIN must be an explicit http(s) origin without wildcards');
   }
@@ -90,6 +92,22 @@ function parseUploadDir(rawValue: string | undefined): string {
   return value;
 }
 
+function parseJwtSecret(rawValue: string | undefined): string {
+  const value = rawValue?.trim() ?? '';
+  if (value.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters');
+  }
+  return value;
+}
+
+function parseSessionTtlMs(rawValue: string | undefined): number {
+  const value = (rawValue ?? '28800000').trim();
+  if (!/^\d+$/.test(value) || Number(value) < 60_000) {
+    throw new Error('SESSION_TTL_MS must be an integer of at least 60000');
+  }
+  return Number(value);
+}
+
 /**
  * Validates required startup environment variables without exposing secret values.
  */
@@ -111,6 +129,8 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
   const clientOrigin = capture(() => parseClientOrigin(envSource.CLIENT_ORIGIN));
   const databaseUrl = capture(() => parseDatabaseUrl(envSource.DATABASE_URL));
   const uploadDir = capture(() => parseUploadDir(envSource.UPLOAD_DIR));
+  const jwtSecret = capture(() => parseJwtSecret(envSource.JWT_SECRET));
+  const sessionTtlMs = capture(() => parseSessionTtlMs(envSource.SESSION_TTL_MS));
 
   if (
     errors.length > 0 ||
@@ -119,7 +139,9 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
     !apiPort ||
     !clientOrigin ||
     !databaseUrl ||
-    !uploadDir
+    !uploadDir ||
+    !jwtSecret ||
+    !sessionTtlMs
   ) {
     throw new Error(`Invalid startup environment configuration: ${errors.join('; ')}`);
   }
@@ -131,5 +153,7 @@ export function loadEnv(envSource: NodeJS.ProcessEnv = process.env): AppEnv {
     clientOrigin,
     databaseUrl,
     uploadDir,
+    jwtSecret,
+    sessionTtlMs,
   };
 }
