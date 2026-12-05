@@ -108,6 +108,13 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Persiapan `SBS-14`: rantai proxy dan IP klien (5 Desember 2026, lokal)
+
+- **Temuan di staging (pemeriksaan read-only):** log akses container `web` menunjukkan `X-Forwarded-For` masuk berbentuk `<IP klien>, 127.0.0.1` dari gateway Docker. Setelah ditambah container `web`, header yang tiba di `api` berbentuk `<IP klien>, 127.0.0.1, <gateway Docker>`. Dengan `trust proxy 1` yang di-hardcode, `req.ip` selalu bernilai gateway Docker, sehingga rate limit login berlaku global.
+- **Perbaikan:** `trust proxy` dibaca dari `TRUST_PROXY` (default `1`). Container `web` meneruskan `X-Forwarded-Proto` dari proxy di depannya.
+- **Aplikasi:** `npm run typecheck` dan `npm run lint` lulus. `npm test`: `tests 36`, `pass 36`, `fail 0`, termasuk simulasi rantai production memakai IP dokumentasi (RFC 5737): `1` → gateway, `loopback,uniquelocal` dan `3` → IP klien, dan prefix `X-Forwarded-For` palsu dari klien diabaikan.
+- **Nginx (`nginxinc/nginx-unprivileged:1.30.6-alpine`, template `client/nginx.conf`):** `nginx -t` lulus. Uji fungsional dengan upstream echo sementara: tanpa header depan → `X-Forwarded-Proto: http`; dengan `X-Forwarded-For: 203.0.113.7, 127.0.0.1` dan `X-Forwarded-Proto: https` → upstream menerima `203.0.113.7, 127.0.0.1, <gateway>` dan `https`. Container dan network sementara dihapus setelah pengujian.
+
 ### Verifikasi `SBS-05` (5 Desember 2026, lokal)
 
 - **Aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus. `npm test`: `tests 30`, `pass 30`, `fail 0`.

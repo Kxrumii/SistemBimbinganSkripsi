@@ -15,7 +15,7 @@ import { parseInput } from '../utils/validate.js';
 const config: AppEnv = {
   nodeEnv: 'test', apiHost: '127.0.0.1', apiPort: 3000,
   clientOrigin: 'http://localhost:5173', databaseUrl: 'postgresql://x', uploadDir: '/tmp',
-  jwtSecret: 'a'.repeat(32), sessionTtlMs: 3_600_000,
+  jwtSecret: 'a'.repeat(32), sessionTtlMs: 3_600_000, trustProxy: 1,
 };
 const { originCheck, csrfProtect } = createAuthMiddlewares(config);
 
