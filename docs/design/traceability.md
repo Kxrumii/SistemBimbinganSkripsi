@@ -4,7 +4,7 @@ Matriks ini membuktikan bahwa setiap kebutuhan tugas dan rencana awal (baseline 
 
 Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti uji di `docs/testing.md`).
 
-Pembaruan terakhir: `SBS-19` (database) di-merge lewat PR #24 pada 30 November 2026.
+Pembaruan terakhir: `SBS-05` (autentikasi dan RBAC) di-merge lewat PR #27 pada 5 Desember 2026.
 
 ## 1. Fitur wajib Kelompok A4
 
@@ -22,8 +22,8 @@ Pembaruan terakhir: `SBS-19` (database) di-merge lewat PR #24 pada 30 November 2
 
 | Aturan | Penegakan | Rujukan | Issue | Status |
 |---|---|---|---|---|
-| Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Rancangan |
-| Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Rancangan |
+| Mahasiswa hanya melihat skripsinya sendiri | Scope `studentId = user` di setiap query | `rbac-matrix.md`, UC-12/14/15 | SBS-05, SBS-07–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, IDOR lintas mahasiswa → `404`), penerapan per endpoint di SBS-07–SBS-11 |
+| Dosen hanya melihat mahasiswa bimbingannya | Scope assignment aktif | `rbac-matrix.md`, ADR-007 | SBS-05, SBS-06–SBS-11 | Sebagian: helper `thesisScope` teruji di SBS-05 (`rbac-scope.test.ts`, dosen lain dan mantan pembimbing → `404`), penerapan per endpoint di SBS-06–SBS-11 |
 | Riwayat revisi wajib tersimpan | Unique `(thesisId, versionNumber)`, tanpa update/delete, tanpa cascade | ADR-003, ADR-011 | SBS-09, SBS-19 | Sebagian: constraint database teruji di SBS-19 (`revision-and-notes.test.ts`), endpoint upload di SBS-09 |
 | Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma, smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
 
@@ -31,15 +31,15 @@ Pembaruan terakhir: `SBS-19` (database) di-merge lewat PR #24 pada 30 November 2
 
 | Persyaratan | Pemenuhan | Issue | Status |
 |---|---|---|---|
-| Minimal 2 role | 3 role: `ADMIN`, `DOSEN`, `MAHASISWA` | SBS-05 | Rancangan |
+| Minimal 2 role | 3 role: `ADMIN`, `DOSEN`, `MAHASISWA` | SBS-05 | Teruji (login 3 role dan `requireRole`, `auth.test.ts`, `rbac-scope.test.ts`) |
 | Minimal 3 modul CRUD | Pengguna, Pengajuan Judul, Jadwal Bimbingan (`api-contract.md` §8) | SBS-06, SBS-07, SBS-08 | Rancangan |
 | Minimal 5 tabel relasional | 11 tabel (`database/erd.md`), dicek otomatis oleh `schema-erd.test.ts` | SBS-19 | Teruji |
-| Login, logout, dashboard | UC-01, `/dashboard/summary` | SBS-05, SBS-11, SBS-12 | Rancangan |
+| Login, logout, dashboard | UC-01, `/dashboard/summary` | SBS-05, SBS-11, SBS-12 | Sebagian: login, logout, dan pemulihan sesi teruji di SBS-05 (`auth.test.ts`, uji UI di PR #27), `/dashboard/summary` di SBS-11 |
 | Pencarian dan filter | Query `q` + filter allowlist pada `/users`, `/title-submissions`, `/theses`, `/schedules`, `/revisions`, `/notes` | SBS-06–SBS-11 | Rancangan |
 | Desain responsif | Tailwind CSS, shared layout | SBS-12 | Rancangan |
-| Password hashing aman | bcrypt | SBS-05 | Rancangan |
-| Validasi input backend | Validasi params/query/body per endpoint | SBS-05–SBS-11 | Rancangan |
-| Hak akses di server | `rbac-matrix.md` | SBS-05 | Rancangan |
+| Password hashing aman | bcrypt | SBS-05 | Teruji (bcrypt cost 12, hash tidak dikembalikan API, `auth.test.ts`) |
+| Validasi input backend | Validasi params/query/body per endpoint | SBS-05–SBS-11 | Sebagian: `parseInput` + `VALIDATION_ERROR` dengan `details` teruji di SBS-05 (endpoint auth), endpoint fitur di SBS-06–SBS-11 |
+| Hak akses di server | `rbac-matrix.md` | SBS-05 | Teruji (mekanisme: `authenticate`, `requireRole`, `originCheck`, `csrfProtect`, `thesisScope`, `auth.test.ts`, `rbac-scope.test.ts`); penerapan per endpoint diuji di Issue fitur |
 | ORM / parameterized query | Prisma ORM `7.10.1` dengan driver adapter PostgreSQL (`server/src/database/prisma.ts`) | SBS-19 | Diimplementasikan |
 | Rahasia tidak di repository | `.env` diabaikan Git, `.env.example` tanpa nilai rahasia | SBS-04 | Diimplementasikan |
 | Upload file divalidasi | ADR-011 | SBS-09 | Rancangan |
@@ -52,7 +52,7 @@ Pembaruan terakhir: `SBS-19` (database) di-merge lewat PR #24 pada 30 November 2
 
 | Use case | Issue | Status |
 |---|---|---|
-| UC-01 | SBS-05 | Rancangan |
+| UC-01 | SBS-05 | Teruji (`auth.test.ts`, `docs/testing.md` "Verifikasi `SBS-05`") |
 | UC-02 | SBS-06 | Rancangan |
 | UC-03 | SBS-07 | Rancangan |
 | UC-04 | SBS-06 | Rancangan |
@@ -73,7 +73,7 @@ Pembaruan terakhir: `SBS-19` (database) di-merge lewat PR #24 pada 30 November 2
 | Tabel | Issue pembuat schema | Issue pengguna utama | Status |
 |---|---|---|---|
 | `User` | SBS-19 | SBS-05, SBS-06 | Teruji (schema dan constraint, `test:db`) |
-| `AuthSession` | SBS-19 | SBS-05 | Teruji (schema dan constraint, `test:db`) |
+| `AuthSession` | SBS-19 | SBS-05 | Teruji (schema dan constraint, `test:db`; dipakai sesi login, pencabutan, dan kedaluwarsa di SBS-05) |
 | `TitleSubmission` | SBS-19 | SBS-07 | Teruji (schema dan constraint, `test:db`) |
 | `SubmissionDecision` | SBS-19 | SBS-07 | Teruji (schema dan constraint, `test:db`) |
 | `Thesis` | SBS-19 | SBS-07, SBS-11 | Teruji (schema dan constraint, `test:db`) |

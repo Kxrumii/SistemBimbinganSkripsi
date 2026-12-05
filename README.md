@@ -175,6 +175,8 @@ npm ci
 3. Buka `.env`, pertahankan `POSTGRES_DB` dan `POSTGRES_USER` sebagai identifier sederhana (`[a-z0-9_]+`), lalu isi password hasil `openssl rand -hex 32` yang **sama persis** ke:
    - `POSTGRES_PASSWORD`
    - segmen password pada `DATABASE_URL` (`postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@127.0.0.1:5432/<POSTGRES_DB>?schema=public`)
+4. Isi `JWT_SECRET` dengan nilai acak **berbeda** dari password database (minimal 32 karakter, mis. hasil `openssl rand -hex 32`). Backend menolak start tanpa `JWT_SECRET`, dan `compose.yaml` juga mewajibkannya. `SESSION_TTL_MS` (default `28800000` = 8 jam) mengatur masa berlaku sesi login.
+5. Samakan `CLIENT_ORIGIN` dengan alamat yang dibuka di browser. Backend mencocokkan header `Origin` secara persis untuk request tulis (login, logout, dan seterusnya), jadi `http://localhost:5173` dan `http://127.0.0.1:5173` dianggap berbeda. Default-nya `http://127.0.0.1:5173`, sesuai alamat yang dicetak Vite.
 
 > Jangan pernah meng-commit `.env` atau credential asli ke repository Git. File `.env` hanya disimpan di root repository (tidak membuat `server/.env`); konfigurasi Prisma `server/prisma7.config.ts` pada `SBS-19` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan.
 
@@ -262,6 +264,7 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 - [Panduan GitHub Actions CI](docs/ci.md)
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
+- [Komponen UI Bersama](docs/frontend-components.md)
 - [Kontrak Database (`database/README.md`)](database/README.md)
 - [Kontrak Infrastruktur (`infra/README.md`)](infra/README.md)
 - [Template Pull Request](.github/pull_request_template.md)

@@ -1,9 +1,18 @@
 export const API_BASE_PATH = '/api/v1';
 
+export interface ApiListMeta {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
 export interface ApiSuccessResponse<T> {
   success: true;
   message: string;
   data: T;
+  /** Hanya pada response daftar (api-contract §1). */
+  meta?: ApiListMeta;
 }
 
 export interface ApiErrorResponse {
@@ -33,6 +42,18 @@ export class ApiClientError extends Error {
 }
 
 /**
+ * Token CSRF dipegang di memori saja (tanpa storage) dan diperbarui dari
+ * /auth/login serta /auth/me. Request tulis menyertakan header X-CSRF-Token (CLR-003).
+ */
+let csrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
  * Shared HTTP client anchored at /api/v1 with cookie credentials enabled.
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<ApiSuccessResponse<T>> {
@@ -43,6 +64,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
   if (init.body && typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (!SAFE_METHODS.has(method) && csrfToken) {
+    headers.set('X-CSRF-Token', csrfToken);
   }
 
   const response = await fetch(`${API_BASE_PATH}${normalizedPath}`, {

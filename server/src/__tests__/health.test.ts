@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
+import express from 'express';
+import request from 'supertest';
 import { createApp } from '../app.js';
 import { loadEnv, type AppEnv } from '../config/env.js';
 import { createErrorHandler, redactSensitiveMessage } from '../middlewares/errorHandler.js';
@@ -12,6 +14,9 @@ const TEST_CONFIG: AppEnv = {
   clientOrigin: 'http://localhost:5173',
   databaseUrl: 'postgresql://test_user:test_pass@localhost:5432/sbs_test?schema=public',
   uploadDir: './storage/revisions',
+  jwtSecret: 'test-only-secret-minimal-32-characters-long',
+  sessionTtlMs: 3_600_000,
+  trustProxy: 1,
 };
 
 describe('loadEnv validation', () => {
@@ -22,6 +27,7 @@ describe('loadEnv validation', () => {
       CLIENT_ORIGIN: 'https://sbs.example.test',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
 
     assert.equal(config.nodeEnv, 'production');
@@ -36,8 +42,11 @@ describe('loadEnv validation', () => {
       API_HOST: '0.0.0.0',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
     assert.equal(containerConfig.apiHost, '0.0.0.0');
+    // Default harus sama dengan alamat Vite (bind 127.0.0.1) agar Origin check lolos
+    assert.equal(containerConfig.clientOrigin, 'http://127.0.0.1:5173');
 
     assert.throws(
       () =>
@@ -45,6 +54,7 @@ describe('loadEnv validation', () => {
           API_HOST: 'http://127.0.0.1',
           DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
           UPLOAD_DIR: '/app/storage/revisions',
+          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
         }),
       /API_HOST must be a valid bind IP or hostname/,
     );
@@ -74,6 +84,100 @@ describe('loadEnv validation', () => {
         }),
       /API_PORT.*CLIENT_ORIGIN/,
     );
+  });
+
+  it('requires JWT_SECRET of at least 32 characters without echoing it', () => {
+    const base = { DATABASE_URL: 'postgresql://u:p@db:5432/sbs', UPLOAD_DIR: './storage/revisions' };
+    assert.throws(() => loadEnv(base), /JWT_SECRET must be at least 32 characters/);
+    assert.throws(
+      () => loadEnv({ ...base, JWT_SECRET: 'pendek-rahasia' }),
+      (err: unknown) =>
+        err instanceof Error &&
+        /JWT_SECRET must be at least 32 characters/.test(err.message) &&
+        !err.message.includes('pendek-rahasia'),
+    );
+  });
+
+  it('defaults SESSION_TTL_MS to 8 hours and rejects values below 60000', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
+      UPLOAD_DIR: './storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
+    };
+    assert.equal(loadEnv(base).sessionTtlMs, 28_800_000);
+    assert.throws(() => loadEnv({ ...base, SESSION_TTL_MS: '1000' }), /SESSION_TTL_MS must be an integer/);
+  });
+
+  it('parses TRUST_PROXY as hop count or subnet list and rejects trust-all values', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
+      UPLOAD_DIR: './storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
+    };
+    assert.equal(loadEnv(base).trustProxy, 1);
+    assert.equal(loadEnv({ ...base, TRUST_PROXY: '3' }).trustProxy, 3);
+    assert.equal(loadEnv({ ...base, TRUST_PROXY: '0' }).trustProxy, 0);
+    assert.deepEqual(loadEnv({ ...base, TRUST_PROXY: 'loopback, uniquelocal' }).trustProxy, [
+      'loopback',
+      'uniquelocal',
+    ]);
+    assert.deepEqual(loadEnv({ ...base, TRUST_PROXY: '127.0.0.1,10.0.0.0/8,fd00::/8' }).trustProxy, [
+      '127.0.0.1',
+      '10.0.0.0/8',
+      'fd00::/8',
+    ]);
+
+    // Entri kosong di akhir diabaikan.
+    assert.deepEqual(loadEnv({ ...base, TRUST_PROXY: 'loopback,' }).trustProxy, ['loopback']);
+
+    for (const invalid of ['true', '*', '', ',', 'anything', '11', '10.0.0.0/33', '10.0.0.0/8/1']) {
+      assert.throws(() => loadEnv({ ...base, TRUST_PROXY: invalid }), /TRUST_PROXY must be/, invalid);
+    }
+  });
+
+  it('applies TRUST_PROXY to the Express app', () => {
+    const app = createApp({ ...TEST_CONFIG, trustProxy: ['loopback', 'uniquelocal'] });
+    assert.deepEqual(app.get('trust proxy'), ['loopback', 'uniquelocal']);
+  });
+});
+
+describe('Client IP behind the production proxy chain', () => {
+  // Rantai production: Cloudflare -> cloudflared (loopback) -> Nginx host -> container web -> api.
+  // Header yang tiba di api: "<klien>, <cloudflared>, <gateway Docker>", socket dari container web.
+  const chain = '203.0.113.7, 127.0.0.1, 172.18.0.1';
+
+  async function clientIpFor(trustProxyEnv: string, forwardedFor: string): Promise<string> {
+    const { trustProxy } = loadEnv({
+      DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
+      UPLOAD_DIR: './storage/revisions',
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
+      TRUST_PROXY: trustProxyEnv,
+    });
+    const probe = express();
+    probe.set('trust proxy', trustProxy);
+    probe.get('/ip', (req, res) => {
+      res.json({ ip: req.ip });
+    });
+    const res = await request(probe).get('/ip').set('X-Forwarded-For', forwardedFor);
+    return (res.body as { ip: string }).ip;
+  }
+
+  it('default hop count 1 collapses every visitor into the Docker gateway', async () => {
+    assert.equal(await clientIpFor('1', chain), '172.18.0.1');
+  });
+
+  it('loopback,uniquelocal resolves the real client IP', async () => {
+    assert.equal(await clientIpFor('loopback,uniquelocal', chain), '203.0.113.7');
+  });
+
+  it('hop count 3 resolves the real client IP', async () => {
+    assert.equal(await clientIpFor('3', chain), '203.0.113.7');
+  });
+
+  it('ignores a spoofed X-Forwarded-For prefix sent by the client', async () => {
+    const spoofed = `198.51.100.9, ${chain}`;
+    assert.equal(await clientIpFor('loopback,uniquelocal', spoofed), '203.0.113.7');
+    assert.equal(await clientIpFor('3', spoofed), '203.0.113.7');
   });
 });
 

@@ -1,6 +1,6 @@
 # Panduan & Log Pengujian — Sistem Bimbingan Skripsi (Kelompok A4)
 
-Dokumen ini mendefinisikan skenario verifikasi fondasi aplikasi dan containerization (`SBS-04`), fondasi database (`SBS-19`), serta mencatat hasil eksekusi aktual.
+Dokumen ini mendefinisikan skenario verifikasi fondasi aplikasi dan containerization (`SBS-04`), fondasi database (`SBS-19`), autentikasi dan RBAC (`SBS-05`), audit keamanan (`SBS-13`), serta mencatat hasil eksekusi aktual. Daftar skenario wajib beserta statusnya ada di [`test-matrix.md`](test-matrix.md).
 
 ---
 
@@ -43,6 +43,29 @@ npm run test:db --workspace=server
 | `supervisor-assignment.test.ts` | Satu pembimbing aktif per Thesis (termasuk dua request bersamaan), pergantian pembimbing menyimpan riwayat |
 | `revision-and-notes.test.ts` | Nomor versi revisi dan nama file unik, batas ukuran 1 sampai 10.485.760 byte, catatan koreksi tidak mengubah catatan lama, allowlist `eventType` dan `sourceEvent` |
 | `integrity.test.ts` | Email, `identityNumber`, dan `tokenId` unik, riwayat tidak ikut terhapus (`RESTRICT`), seed idempoten dan hanya berisi data sintetis |
+| `auth.test.ts` (`SBS-05`) | Login sukses/gagal (password salah, email tak terdaftar, akun `INACTIVE`), flag cookie development vs production, `/auth/me`, `/auth/csrf`, logout dengan/tanpa CSRF dan Origin sah, replay token setelah logout, sesi kedaluwarsa, akun dinonaktifkan saat sesi aktif, serta kode error sesuai kontrak (`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `CSRF_INVALID`, `VALIDATION_ERROR` + `details`) |
+| `rbac-scope.test.ts` (`SBS-05`) | Role check (`401`/`403`/`200`), ownership mahasiswa, akses dosen hanya untuk assignment aktif (mantan pembimbing ditolak), dan simulasi IDOR lintas mahasiswa/dosen yang dibalas `404` |
+
+### Autentikasi & RBAC (`SBS-05`)
+
+`test:db` untuk auth memanggil `loadEnv()`, jadi `JWT_SECRET` (minimal 32 karakter) harus tersedia di `.env` atau environment proses. Unit test `auth.unit.test.ts` (tanpa database) mencakup `requireRole`, `originCheck`, `csrfProtect`, round-trip JWT, token CSRF per sesi, opsi cookie per environment, `thesisScope`, kode error kontrak, dan `details` pada `VALIDATION_ERROR`. `health.test.ts` menambah validasi `JWT_SECRET` dan `SESSION_TTL_MS`.
+
+Uji manual UI: jalankan `npm run dev`, buka alamat yang **sama persis** dengan `CLIENT_ORIGIN`, login dengan akun seed (password di [`database/README.md`](../database/README.md#akun-demo-data-sintetis)), refresh halaman (sesi pulih lewat `/auth/me`), lalu logout dan pastikan kembali ke halaman login. Di DevTools, cookie `sbs_session` harus berflag `HttpOnly` dan `SameSite=Lax`, dan tidak terbaca lewat `document.cookie`.
+
+### Pemindaian Secret & Kebersihan Repository (`SBS-13`)
+
+CI menjalankan keduanya di job `Security Scan`. Untuk menjalankan secara lokal dari root repository:
+
+```bash
+# Secret di seluruh riwayat Git (butuh Docker)
+docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+  git /repo --config /repo/.gitleaks.toml --redact --no-banner
+
+# File .env, email non-sintetis, dan identitas host. Denylist disimpan di luar repository.
+python3 .github/scripts/scan_repository_hygiene.py --history --denylist-file <path-denylist-privat>
+```
+
+Jangan menjalankan `gitleaks dir` pada working tree lalu membagikan hasilnya: mode itu ikut membaca `.env` lokal (yang memang berisi secret dan diabaikan Git).
 
 ---
 
@@ -99,6 +122,39 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 ---
 
 ## 5. Log Hasil Pengujian
+
+### Audit `SBS-13`: XSS, CSP, dan rate limit login (5 Desember 2026, lokal)
+
+- **Lint anti-XSS (`client/eslint.config.js`):** file uji sementara berisi `innerHTML`, `insertAdjacentHTML`, `document.write`, URL `javascript:`, dan `dangerouslySetInnerHTML` menghasilkan 5 error lint. Kode `client/src` saat ini lolos tanpa perubahan (tidak ada sink HTML).
+- **Content-Security-Policy:** image `web` di-build dari `client/Dockerfile`, dijalankan di depan API development dan PostgreSQL dev. Chromium headless (Playwright) login sebagai `admin`, `dosen1`, `mhs1` (login `200`) dan membuka semua halaman menu tiap role (17 kunjungan): 0 pelanggaran CSP, 0 error JavaScript, font Inter dan Plus Jakarta Sans termuat. Kontrol negatif: `<script>` inline dan `<img onerror>` yang disuntikkan lewat DOM tidak dieksekusi, browser mencatat 2 pelanggaran CSP. Container, image, dan proses uji dihapus setelahnya.
+- **Rate limit login (`auth.unit.test.ts`):** dengan rantai proxy production dan `TRUST_PROXY=loopback,uniquelocal`, 20 percobaan dari satu klien diteruskan, percobaan ke-21 → `429 TOO_MANY_REQUESTS`, klien lain tetap diteruskan. Mutation check: dengan `trustProxy: 1` (perilaku sebelum `SBS-14`) test gagal karena klien lain ikut terblokir.
+- **Login tiga role (`database/auth.test.ts`):** `ADMIN`, `DOSEN`, `MAHASISWA` → `200`, role benar di response login dan `/auth/me`.
+- **Suite:** `npm test`: `tests 37`, `pass 37`. `npm run test:db`: `tests 62`, `pass 62`. `typecheck` dan `lint` lulus.
+- **Temuan rendah (belum diubah):** `client/src/index.css` memuat Google Fonts dari `fonts.googleapis.com`, sehingga setiap pengunjung mengirim request (termasuk IP) ke Google. CSP mengizinkan kedua domain tersebut. Alternatifnya self-host font, yang membutuhkan dependency atau aset baru dan keputusan Project Owner.
+
+### Audit `SBS-13`: pemindaian secret dan kebersihan repository (5 Desember 2026, lokal)
+
+- **gitleaks `v8.30.1`** (ruleset bawaan + `.gitleaks.toml`) pada riwayat Git `main` `0214b48`: 60 commit dipindai, tidak ada temuan.
+- **Kontrol positif gitleaks** (direktori sementara berisi secret palsu acak): GitHub token dan `JWT_SECRET` terdeteksi oleh ruleset bawaan. Password acak di URL PostgreSQL **tidak** terdeteksi ruleset bawaan, sehingga ditambahkan aturan `postgres-url-password` (ambang entropi 3,5). Setelahnya password hex 32 dan 64 karakter terdeteksi, sedangkan placeholder (`${PG_PASSWORD}`, `<password>`, `CHANGE_ME…`) dan fixture test (`p`, `test_pass`, `SuperSecret99`) tidak.
+- **`scan_repository_hygiene.py --history`** dengan denylist privat (9 pola): bersih pada file terlacak dan seluruh riwayat. Kontrol positif terhadap catatan deploy privat menghasilkan temuan pada 8 pola tanpa mencetak isi pola atau baris yang cocok.
+- **Simulasi job CI** pada clone bersih dengan riwayat penuh: gitleaks dan skrip lulus.
+- **Unit test skrip CI:** `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`: 51 test lulus (40 validator database + 11 skrip kebersihan).
+- **Catatan:** port `18080` di `ci.yml` dan `docs/ci.md` adalah port uji CI sejak `SBS-20` dan tidak mengidentifikasi host, jadi tidak dimasukkan ke denylist. Placeholder `email@kampus.ac.id` di halaman login di-allowlist secara eksplisit.
+
+### Persiapan `SBS-14`: rantai proxy dan IP klien (5 Desember 2026, lokal)
+
+- **Temuan di staging (pemeriksaan read-only):** log akses container `web` menunjukkan `X-Forwarded-For` masuk berbentuk `<IP klien>, 127.0.0.1` dari gateway Docker. Setelah ditambah container `web`, header yang tiba di `api` berbentuk `<IP klien>, 127.0.0.1, <gateway Docker>`. Dengan `trust proxy 1` yang di-hardcode, `req.ip` selalu bernilai gateway Docker, sehingga rate limit login berlaku global.
+- **Perbaikan:** `trust proxy` dibaca dari `TRUST_PROXY` (default `1`). Container `web` meneruskan `X-Forwarded-Proto` dari proxy di depannya.
+- **Aplikasi:** `npm run typecheck` dan `npm run lint` lulus. `npm test`: `tests 36`, `pass 36`, `fail 0`, termasuk simulasi rantai production memakai IP dokumentasi (RFC 5737): `1` → gateway, `loopback,uniquelocal` dan `3` → IP klien, dan prefix `X-Forwarded-For` palsu dari klien diabaikan.
+- **Nginx (`nginxinc/nginx-unprivileged:1.30.6-alpine`, template `client/nginx.conf`):** `nginx -t` lulus. Uji fungsional dengan upstream echo sementara: tanpa header depan → `X-Forwarded-Proto: http`; dengan `X-Forwarded-For: 203.0.113.7, 127.0.0.1` dan `X-Forwarded-Proto: https` → upstream menerima `203.0.113.7, 127.0.0.1, <gateway>` dan `https`. Container dan network sementara dihapus setelah pengujian.
+
+### Verifikasi `SBS-05` (5 Desember 2026, lokal)
+
+- **Aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus. `npm test`: `tests 30`, `pass 30`, `fail 0`.
+- **Database (PostgreSQL 16 dev, `127.0.0.1:5432`):** `db:migrate:deploy` (tidak ada migration tertunda), `db:seed`, lalu `test:db`: `tests 61`, `pass 61`, `fail 0`.
+- **Validator CI:** `test_validate_db_contract.py` 40/40 lulus. `verify-runtime-versions` = `7.10.1`. `check-schema-and-contract` (base `main` `72dbde0`): kontrak terpenuhi. `npm ci` dengan npm 10 (Node 22, sama dengan CI) tidak mengubah `package-lock.json`.
+- **Docker Compose (project sementara, `compose.yaml`, `NODE_ENV=production`):** tanpa `JWT_SECRET`, `docker compose config` gagal dengan pesan `JWT_SECRET is required`. Dengan `JWT_SECRET`, `db`, `api`, dan `web` berstatus `healthy`. Lewat Nginx: `GET /api/v1/health` → `200`; `GET /api/v1/auth/me` dan `/auth/csrf` tanpa sesi → `401 UNAUTHENTICATED`; `POST /auth/login` tanpa Origin → `403 CSRF_INVALID`; body tidak valid → `400 VALIDATION_ERROR` dengan `details` per field. Project sementara dihapus setelah pengujian.
+- **Alur login development (Vite proxy → API → PostgreSQL):** login `admin`, `dosen1`, dan `mhs1` berhasil dengan role yang benar. `Set-Cookie: sbs_session=…; Max-Age=28800; Path=/; HttpOnly; SameSite=Lax` (tanpa `Secure` di development). `/auth/me` dan `/auth/csrf` (64 karakter hex) → `200`. Logout dengan CSRF → `200`, lalu `/auth/me` → `401`. Login dengan Origin `http://127.0.0.1:5173` ditolak `403` saat `CLIENT_ORIGIN=http://localhost:5173` (pencocokan Origin persis). Karena Vite bind ke `127.0.0.1` dan README menunjuk alamat itu, default `CLIENT_ORIGIN` di `.env.example` dan `loadEnv` diselaraskan menjadi `http://127.0.0.1:5173`.
 
 ### Verifikasi `SBS-19` (30 November 2026, lokal)
 
