@@ -51,19 +51,65 @@ describe('Login', () => {
   it('akun INACTIVE -> 401', async () => {
     assert.equal((await loginAs(app, ORIGIN, `auth-nonaktif${SUFFIX}`)).res.status, 401);
   });
-  it('tanpa Origin -> 403', async () => {
+  it('password salah -> kode INVALID_CREDENTIALS sesuai kontrak', async () => {
+    const { res } = await loginAs(app, ORIGIN, EMAIL, 'salah');
+    assert.equal(res.body.error.code, 'INVALID_CREDENTIALS');
+  });
+  it('tanpa Origin -> 403 CSRF_INVALID', async () => {
     const res = await request(app).post(`${BASE}/login`).send({ email: EMAIL, password: PASSWORD });
     assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'CSRF_INVALID');
   });
-  it('input tidak valid -> 400', async () => {
+  it('input tidak valid -> 400 VALIDATION_ERROR dengan details per field', async () => {
     const res = await request(app).post(`${BASE}/login`).set('Origin', ORIGIN).send({ email: 'bukan-email' });
     assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR');
+    const fields = (res.body.error.details as Array<{ field: string; message: string }>).map((d) => d.field);
+    assert.ok(fields.includes('email'));
+    assert.ok(fields.includes('password'));
+    assert.doesNotMatch(JSON.stringify(res.body), /bukan-email/);
   });
 });
 
 describe('Sesi, CSRF, dan logout', () => {
-  it('endpoint privat tanpa sesi -> 401', async () => {
-    assert.equal((await request(app).get(`${BASE}/me`)).status, 401);
+  it('endpoint privat tanpa sesi -> 401 UNAUTHENTICATED', async () => {
+    const res = await request(app).get(`${BASE}/me`);
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'UNAUTHENTICATED');
+  });
+  it('cookie sesi palsu -> 401 UNAUTHENTICATED', async () => {
+    const res = await request(app).get(`${BASE}/me`).set('Cookie', 'sbs_session=bukan.jwt.valid');
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'UNAUTHENTICATED');
+  });
+  it('GET /auth/csrf dengan sesi aktif -> token yang sama dengan login', async () => {
+    const { agent, csrf } = await loginAs(app, ORIGIN, EMAIL);
+    const res = await agent.get(`${BASE}/csrf`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.csrfToken, csrf);
+  });
+  it('GET /auth/csrf tanpa sesi -> 401', async () => {
+    assert.equal((await request(app).get(`${BASE}/csrf`)).status, 401);
+  });
+  it('sesi kedaluwarsa -> 401 UNAUTHENTICATED', async () => {
+    const user = await makeUser(SUFFIX, 'auth-kedaluwarsa', 'MAHASISWA');
+    const { agent } = await loginAs(app, ORIGIN, `auth-kedaluwarsa${SUFFIX}`);
+    assert.equal((await agent.get(`${BASE}/me`)).status, 200);
+    await getPrismaClient().authSession.updateMany({
+      where: { userId: user.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const res = await agent.get(`${BASE}/me`);
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error.code, 'UNAUTHENTICATED');
+  });
+  it('akun dinonaktifkan saat sesi masih aktif -> 401', async () => {
+    const email = `auth-dinonaktifkan${SUFFIX}`;
+    await makeUser(SUFFIX, 'auth-dinonaktifkan', 'DOSEN');
+    const { agent } = await loginAs(app, ORIGIN, email);
+    assert.equal((await agent.get(`${BASE}/me`)).status, 200);
+    await getPrismaClient().user.update({ where: { email }, data: { status: 'INACTIVE' } });
+    assert.equal((await agent.get(`${BASE}/me`)).status, 401);
   });
   it('/me dengan sesi aktif -> 200 dan tanpa passwordHash', async () => {
     const { agent } = await loginAs(app, ORIGIN, EMAIL);
@@ -79,6 +125,7 @@ describe('Sesi, CSRF, dan logout', () => {
     const { agent } = await loginAs(app, ORIGIN, EMAIL);
     const res = await agent.post(`${BASE}/logout`).set('Origin', ORIGIN).set('x-csrf-token', 'salah');
     assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, 'CSRF_INVALID');
   });
   it('logout dengan Origin asing -> 403', async () => {
     const { agent, csrf } = await loginAs(app, ORIGIN, EMAIL);

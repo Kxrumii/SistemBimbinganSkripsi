@@ -75,5 +75,10 @@ export function createAuthRouter(config: AppEnv): Router {
     sendOk(res, { user: req.auth!.user, csrfToken: req.auth!.csrfToken });
   });
 
+  // Token CSRF untuk request tulis (api-contract, UC-01); terikat ke sesi aktif
+  router.get('/csrf', authenticate, (req, res) => {
+    sendOk(res, { csrfToken: req.auth!.csrfToken }, 'Token CSRF diambil');
+  });
+
   return router;
 }
