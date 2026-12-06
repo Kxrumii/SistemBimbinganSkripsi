@@ -26,9 +26,10 @@ interface Submission {
   };
   decisions?: Array<{
     id: string;
-    decision: string;
+    decision: TitleSubmissionStatus;
     note: string | null;
     createdAt: string;
+    actor?: { id: string; name: string; role: string };
   }>;
 }
 
@@ -185,6 +186,22 @@ export function AdminJudulView() {
       setError(getErrorMessage(actionError));
     } finally {
       setProcessing(false);
+    }
+  }
+
+  // Detail dari endpoint tunggal memuat aktor keputusan (khusus ADMIN).
+  async function openDetail(submission: Submission) {
+    setSelectedSubmission(submission);
+
+    try {
+      const response = await apiFetch<Submission>(
+        `/title-submissions/${submission.id}`,
+      );
+      setSelectedSubmission((current) =>
+        current?.id === submission.id ? response.data : current,
+      );
+    } catch (detailError) {
+      setError(getErrorMessage(detailError));
     }
   }
 
@@ -350,7 +367,7 @@ export function AdminJudulView() {
             size="sm"
             variant="outline"
             disabled={processing}
-            onClick={() => setSelectedSubmission(row)}
+            onClick={() => void openDetail(row)}
           >
             <Eye size={14} />
             Detail
@@ -448,7 +465,7 @@ export function AdminJudulView() {
 
       <section>
         <p className="mb-3 text-sm text-slate-500">
-          Ringkasan pada halaman ini
+          Ringkasan seluruh pengajuan
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           {summaryCards.map((card) => (
@@ -603,7 +620,12 @@ export function AdminJudulView() {
                         className="rounded-xl bg-slate-50 p-3"
                       >
                         <p className="text-sm font-semibold text-slate-800">
-                          {decision.decision}
+                          {SUBMISSION_STATUS_LABEL[decision.decision] ?? decision.decision}
+                          {decision.actor && (
+                            <span className="font-normal text-slate-500">
+                              {' '}oleh {decision.actor.name}
+                            </span>
+                          )}
                         </p>
                         <p className="mt-1 text-sm text-slate-600">
                           {decision.note || 'Tidak ada catatan.'}

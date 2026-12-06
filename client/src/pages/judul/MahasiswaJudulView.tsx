@@ -62,6 +62,8 @@ export function MahasiswaJudulView() {
   const [submitting, setSubmitting] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [error, setError] = useState('');
+  // Error pemuatan dipisah agar reload setelah aksi gagal tidak menghapus pesan aksi.
+  const [loadError, setLoadError] = useState('');
   const [success, setSuccess] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ useEffect(() => {
 
   async function loadSubmissions() {
     setLoading(true);
-    setError('');
+    setLoadError('');
 
     try {
       const params = new URLSearchParams({
@@ -91,9 +93,9 @@ useEffect(() => {
       if (!cancelled) {
         setSubmissions(response.data);
       }
-    } catch (loadError) {
+    } catch (fetchError) {
       if (!cancelled) {
-        setError(getErrorMessage(loadError));
+        setLoadError(getErrorMessage(fetchError));
       }
     } finally {
       if (!cancelled) {
@@ -167,9 +169,9 @@ useEffect(() => {
             setAbstractText('');
           }
         }
-    } catch (loadError) {
+    } catch (fetchError) {
       if (!cancelled) {
-        setError(getErrorMessage(loadError));
+        setLoadError(getErrorMessage(fetchError));
       }
     } finally {
       if (!cancelled) {
@@ -397,12 +399,12 @@ useEffect(() => {
         </div>
       </header>
 
-      {error && (
+      {(error || loadError) && (
         <div
           role="alert"
           className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
         >
-          {error}
+          {error || loadError}
         </div>
       )}
 
@@ -458,11 +460,15 @@ useEffect(() => {
               <div className="flex items-center gap-2">
                 <Calendar size={16} className="text-primary" />
                 <span>
-                  Diajukan{' '}
+                  {displayedSubmission && !displayedSubmission.submittedAt
+                    ? 'Dibuat'
+                    : 'Diajukan'}{' '}
                   <strong className="text-slate-800">
                     {displayedSubmission?.submittedAt
                       ? formatDate(displayedSubmission.submittedAt)
-                      : '—'}
+                      : displayedSubmission
+                        ? formatDate(displayedSubmission.createdAt)
+                        : '—'}
                   </strong>
                 </span>
               </div>
@@ -598,6 +604,11 @@ useEffect(() => {
                     <>
                       <strong>Judul telah disetujui.</strong> Silakan lanjutkan ke
                       proses bimbingan skripsi. Anda tidak dapat mengajukan judul baru.
+                    </>
+                  ) : activeSubmission.status === 'DRAFT' ? (
+                    <>
+                      Anda sedang mengubah <strong>draf</strong>. Simpan perubahan
+                      atau kirim usulan agar ditinjau admin.
                     </>
                   ) : (
                     <>
