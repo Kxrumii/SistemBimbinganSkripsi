@@ -29,6 +29,8 @@ Pembaruan terakhir: `SBS-07` (#40, pengajuan dan persetujuan judul, CLR-012) pad
 | Skripsi hanya dihentikan prodi dengan alasan, lalu baca-saja (DCR-001) | `POST /theses/:id/cancel` (ADMIN, `updateMany` bersyarat `ACTIVE`), helper `assertThesisWritable` | ADR-019, UC-05 | SBS-22, SBS-08–SBS-10 | Sebagian: penghentian dan penolakan `complete` teruji di SBS-22 (`monitoring.test.ts`), modul tulis lain memanggil helper di SBS-08–SBS-10 |
 | Skripsi `ACTIVE` tanpa aktivitas 30 hari ditandai, jumlah sesi selesai ditampilkan terhadap minimal 8 (CLR-009) | `INACTIVITY_DAYS`, `MIN_GUIDANCE_SESSIONS`, filter `inactive`, field `lastActivityAt`/`isInactive`/`completedGuidanceSchedules` | Juknis C.6.b dan D.4, UC-05/UC-10/UC-15 | SBS-22 | Teruji (`monitoring.test.ts`, uji mutasi batas 29 dan 31 hari) |
 | Kartu bimbingan dapat dicetak sesuai scope (CLR-010) | `GET /theses/:id/guidance-card`, halaman `/app/progres/:thesisId/kartu` | Juknis C.6.a dan D.4, UC-05/UC-10/UC-15 | SBS-22 | Teruji (`monitoring.test.ts`; tampilan cetak lewat Playwright di `docs/testing.md`) |
+| Role tidak dapat diubah bila akun sudah memiliki data akademik, admin tidak dapat mengubah role sendiri (CLR-007) | `PATCH /users/:id` memeriksa relasi akademik sebelum mengubah `role` | UC-02 | SBS-06 | Rancangan |
+| Akun yang masih terikat bimbingan aktif tidak dapat dinonaktifkan (CLR-013) | `DELETE /users/:id` menolak dosen dengan assignment aktif dan mahasiswa dengan skripsi `ACTIVE`, dalam satu transaksi | UC-02, UC-04, ADR-007, DCR-001 | SBS-06 | Rancangan |
 | Semua fitur terhubung database dan diuji lewat domain online | PostgreSQL + Prisma, smoke test di domain | ADR-002 | SBS-13, SBS-14 | Rancangan |
 
 ## 3. Persyaratan umum tugas besar

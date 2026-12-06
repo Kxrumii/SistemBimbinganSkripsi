@@ -91,7 +91,7 @@ Status: **rancangan final SBS-03**, diperbarui v1.1 (`DCR-001`, CLR-007–CLR-01
 | `PATCH` | `/users/:id` | ADMIN | UC-02 | Field diizinkan: `name`, `email`, `identityNumber`, `role`, `password` |
 | `DELETE` | `/users/:id` | ADMIN | UC-02 | Menonaktifkan (`status = INACTIVE`) dan mencabut sesi, tanpa menghapus baris |
 
-Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Admin tidak dapat menonaktifkan akunnya sendiri. Perubahan `role` ditolak `409 INVALID_STATE_TRANSITION` bila akun sudah memiliki data akademik atau bila admin mengubah role akunnya sendiri (CLR-007).
+Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Admin tidak dapat menonaktifkan akunnya sendiri. Perubahan `role` ditolak `409 INVALID_STATE_TRANSITION` bila akun sudah memiliki data akademik atau bila admin mengubah role akunnya sendiri (CLR-007). Penonaktifan ditolak `409 INVALID_STATE_TRANSITION` bila target masih menjadi pembimbing aktif atau masih memiliki skripsi `ACTIVE` (CLR-013).
 
 ## 3. Pengajuan judul
 

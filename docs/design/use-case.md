@@ -58,6 +58,7 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Alur utama:** admin melihat daftar pengguna (cari nama/email, filter role/status, pagination) → membuat akun (password di-hash) → mengubah data yang diizinkan → menonaktifkan akun.
 - **Aturan:** menonaktifkan akun mengisi `User.status = INACTIVE` dan mencabut semua sesi aktifnya. Akun tidak dihapus fisik agar riwayat akademik tetap utuh.
 - **Aturan role (CLR-007):** role hanya dapat diubah bila akun belum memiliki data akademik. Admin tidak dapat mengubah role akunnya sendiri.
+- **Aturan penonaktifan (CLR-013):** dosen yang masih menjadi pembimbing aktif dan mahasiswa yang masih memiliki skripsi `ACTIVE` tidak dapat dinonaktifkan. Admin mengganti pembimbing atau menghentikan skripsi lebih dulu.
 - **Data:** `User`, `AuthSession`.
 
 ### UC-03 — Tinjau & Putus Pengajuan Judul
