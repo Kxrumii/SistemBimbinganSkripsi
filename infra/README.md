@@ -17,4 +17,8 @@ Direktori ini disiapkan untuk konfigurasi infrastruktur dan operasional deployme
   - Pada `compose.yaml` utama, hanya berada pada jaringan `internal` dengan named volume `sbs_pgdata` dan tanpa port host.
   - Akses host `127.0.0.1:5432` hanya tersedia melalui override development lokal `compose.dev.yaml`.
 
-Konfigurasi reverse proxy server produksi, domain `https://sbs.kxrumii.my.id`, HTTPS/Cloudflare Tunnel, serta backup/restore dijadwalkan pada `SBS-14` dan `SBS-15`. Identitas host internal tidak dicantumkan di repository sesuai ADR-012.
+## Smoke Test Deployment (`SBS-14`)
+
+`smoke_test.py` memeriksa domain setelah deploy: TLS, redirect HTTPS, header keamanan, health, SPA, dan alur login/logout per role. Cara pakai dan daftar pemeriksaan ada di [`docs/deployment.md` §6](../docs/deployment.md#6-smoke-test-domain-sbs-14). Self-test (`test_smoke_test.py`, server palsu di dalam proses) dijalankan CI di job `Quality Gate`.
+
+Domain `https://sbs.kxrumii.my.id` sudah berjalan sebagai staging lewat Cloudflare Tunnel, Nginx host, dan HTTPS (`SBS-14`, masih dikunci Basic Auth). Finalisasi deployment tetap di `SBS-14`, sedangkan backup/restore di `SBS-15`. Identitas host internal tidak dicantumkan di repository sesuai ADR-012.

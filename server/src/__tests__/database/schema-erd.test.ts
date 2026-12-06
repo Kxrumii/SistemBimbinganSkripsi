@@ -4,7 +4,7 @@ import { newPrismaClient } from './helpers.js';
 
 /**
  * Membuktikan struktur database hasil migration sama persis dengan ERD baseline v1.0
- * (docs/design/baseline-v1.0/erd.drawio dan database/erd.md).
+ * (docs/design/baseline-v1.0/erd.drawio) ditambah DCR-001 (v1.1, database/erd.md).
  */
 
 const ERD_V1_0_COLUMNS: Record<string, string[]> = {
@@ -60,7 +60,7 @@ const ERD_V1_0_ENUMS: Record<string, string[]> = {
   TitleSubmissionStatus: ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN'],
   SubmissionDecisionType: ['APPROVED', 'REJECTED', 'WITHDRAWN'],
   ThesisStage: ['TITLE_APPROVED', 'SUPERVISOR_ASSIGNED', 'GUIDANCE_IN_PROGRESS', 'REVISION_IN_PROGRESS', 'COMPLETED'],
-  ThesisStatus: ['ACTIVE', 'COMPLETED'],
+  ThesisStatus: ['ACTIVE', 'COMPLETED', 'CANCELLED'], // CANCELLED: DCR-001
   GuidanceScheduleStatus: ['PENDING', 'RESCHEDULE_PROPOSED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED'],
 };
 
@@ -70,7 +70,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-describe('struktur database sesuai ERD baseline v1.0', () => {
+describe('struktur database sesuai ERD v1.1 (baseline v1.0 + DCR-001)', () => {
   it('memiliki tepat 11 tabel aplikasi sesuai ERD', async () => {
     const rows = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
@@ -106,18 +106,22 @@ describe('struktur database sesuai ERD baseline v1.0', () => {
       assert.deepEqual(
         rows.map((row) => row.value),
         expectedValues,
-        `Nilai enum ${enumName} berbeda dari ERD v1.0`,
+        `Nilai enum ${enumName} berbeda dari ERD v1.1`,
       );
     }
   });
 
-  it('memiliki partial unique index untuk aturan satu pengajuan aktif dan satu pembimbing aktif', async () => {
+  it('memiliki partial unique index untuk satu pengajuan aktif, satu pembimbing aktif, dan satu skripsi aktif', async () => {
     const rows = await prisma.$queryRaw<{ indexname: string; indexdef: string }[]>`
       SELECT indexname, indexdef FROM pg_indexes
       WHERE schemaname = current_schema()
-        AND indexname IN ('TitleSubmission_one_active_per_student', 'SupervisorAssignment_one_active_per_thesis')
+        AND indexname IN (
+          'TitleSubmission_one_active_per_student',
+          'SupervisorAssignment_one_active_per_thesis',
+          'Thesis_one_open_per_student'
+        )
       ORDER BY indexname`;
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 3);
     for (const row of rows) {
       assert.match(row.indexdef, /^CREATE UNIQUE INDEX .* WHERE /);
     }

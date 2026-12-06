@@ -1,24 +1,57 @@
-import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { Ban } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { FilterSelect } from '../../components/ui/FilterSelect';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { Pagination } from '../../components/ui/Pagination';
+import { Textarea } from '../../components/ui/FormField';
+import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
-import { PROGRESS_STEPS } from '../../lib/labels';
-import { DEMO_THESES, type DemoThesis } from '../../mocks/demoData';
-import type { ProgressStep } from '../../types';
+import { useApiData } from '../../hooks/useApiData';
+import { formatDate } from '../../lib/format';
+import {
+  guidanceSessionLabel,
+  INACTIVITY_DAYS,
+  MIN_GUIDANCE_SESSIONS,
+  PROGRESS_STEPS,
+  THESIS_STAGE_FILTER_OPTIONS,
+  THESIS_STATUS_LABEL,
+} from '../../lib/labels';
+import {
+  cancelThesis,
+  fetchDashboardSummary,
+  fetchTheses,
+  type ThesisStatus,
+  type ThesisView,
+} from '../../lib/monitoringApi';
+import type { ThesisStage } from '../../types';
 
-function stageLabel(stage: ProgressStep): string {
+function stageLabel(stage: ThesisStage): string {
   return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
 }
 
-function stageTone(stage: ProgressStep): StatusTone {
+function stageTone(stage: ThesisStage): StatusTone {
   if (stage === 'COMPLETED') return 'success';
   if (stage === 'TITLE_APPROVED') return 'warning';
   return 'info';
 }
 
-const COLUMNS: DataTableColumn<DemoThesis>[] = [
+function statusTone(status: ThesisStatus): StatusTone {
+  if (status === 'COMPLETED') return 'success';
+  if (status === 'CANCELLED') return 'danger';
+  return 'info';
+}
+
+const PAGE_SIZE = 10;
+const REASON_MIN = 10;
+const REASON_MAX = 500;
+
+const BASE_COLUMNS: DataTableColumn<ThesisView>[] = [
   {
     key: 'studentName',
     header: 'Mahasiswa',
@@ -37,7 +70,31 @@ const COLUMNS: DataTableColumn<DemoThesis>[] = [
   {
     key: 'currentStage',
     header: 'Tahap',
-    render: (row) => <StatusBadge label={stageLabel(row.currentStage)} tone={stageTone(row.currentStage)} />,
+    render: (row) => (
+      <div className="flex flex-col items-start gap-1.5">
+        <StatusBadge label={stageLabel(row.currentStage)} tone={stageTone(row.currentStage)} />
+        {row.isInactive && (
+          <span className="text-[11px] font-medium text-amber-700" title={`Aktivitas terakhir ${formatDate(row.lastActivityAt)}`}>
+            Tanpa aktivitas sejak {formatDate(row.lastActivityAt)}
+          </span>
+        )}
+      </div>
+    ),
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (row) => <StatusBadge label={THESIS_STATUS_LABEL[row.status]} tone={statusTone(row.status)} />,
+  },
+  {
+    key: 'completedGuidanceSchedules',
+    header: 'Sesi',
+    render: (row) => (
+      <StatusBadge
+        label={guidanceSessionLabel(row.completedGuidanceSchedules)}
+        tone={row.completedGuidanceSchedules >= MIN_GUIDANCE_SESSIONS ? 'success' : 'neutral'}
+      />
+    ),
   },
   {
     key: 'supervisorName',
@@ -51,22 +108,132 @@ const COLUMNS: DataTableColumn<DemoThesis>[] = [
   },
 ];
 
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'Semua Status' },
+  ...(Object.keys(THESIS_STATUS_LABEL) as ThesisStatus[]).map((key) => ({ value: key, label: THESIS_STATUS_LABEL[key] })),
+];
+
+type ActivityFilter = 'all' | 'inactive';
+
+const ACTIVITY_OPTIONS = [
+  { value: 'all', label: 'Semua Aktivitas' },
+  { value: 'inactive', label: `Tanpa aktivitas > ${INACTIVITY_DAYS} hari` },
+];
+
+const STAGE_OPTIONS = [
+  { value: 'all', label: 'Semua Tahap' },
+  ...THESIS_STAGE_FILTER_OPTIONS.map((option) => ({ value: option.key, label: option.label })),
+];
+
 export function AdminProgresView() {
   const [query, setQuery] = useState('');
-  const [stageFilter, setStageFilter] = useState<'all' | ProgressStep>('all');
+  const [stageFilter, setStageFilter] = useState<'all' | ThesisStage>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | ThesisStatus>('all');
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
+  const [cancelTarget, setCancelTarget] = useState<ThesisView | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [page, setPage] = useState(1);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
 
-  const total = DEMO_THESES.length;
-  const inProgress = DEMO_THESES.filter((thesis) => thesis.status === 'ACTIVE').length;
-  const completed = DEMO_THESES.filter((thesis) => thesis.status === 'COMPLETED').length;
+  // Pencarian ke server diberi jeda agar tidak mengirim permintaan tiap ketikan
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
-  const keyword = query.trim().toLowerCase();
-  const rows = DEMO_THESES.filter((thesis) => {
-    if (stageFilter !== 'all' && thesis.currentStage !== stageFilter) return false;
-    if (!keyword) return true;
-    return (
-      thesis.studentName.toLowerCase().includes(keyword) || thesis.title.toLowerCase().includes(keyword)
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedQuery, stageFilter, statusFilter, activityFilter]);
+
+  const listHook = useApiData(
+    () =>
+      fetchTheses({
+        q: debouncedQuery || undefined,
+        stage: stageFilter === 'all' ? undefined : stageFilter,
+        status: statusFilter === 'all' ? undefined : statusFilter,
+        inactive: activityFilter === 'inactive' || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+      }),
+    [debouncedQuery, stageFilter, statusFilter, activityFilter, page],
+  );
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+
+  const reload = () => {
+    listHook.reload();
+    summaryHook.reload();
+  };
+
+  if (listHook.loading || summaryHook.loading) {
+    return <LoadingState label="Memuat daftar skripsi..." />;
+  }
+  const firstError = listHook.error ?? summaryHook.error;
+  if (firstError) return <ErrorState message={firstError} onRetry={reload} />;
+
+  const list = listHook.data;
+  const summary = summaryHook.data;
+  if (!list || !summary || summary.role !== 'ADMIN') return null;
+
+  const total = Object.values(summary.thesisStatuses).reduce((acc, count) => acc + count, 0);
+  const inProgress = summary.thesisStatuses.ACTIVE;
+  const completed = summary.thesisStatuses.COMPLETED;
+  const cancelledCount = summary.thesisStatuses.CANCELLED ?? 0;
+
+  const openCancel = (row: ThesisView) => {
+    setCancelTarget(row);
+    setCancelReason('');
+    setCancelError(null);
+  };
+
+  const closeCancel = () => {
+    if (cancelling) return;
+    setCancelTarget(null);
+    setCancelError(null);
+  };
+
+  const trimmedReason = cancelReason.trim();
+  const reasonValid = trimmedReason.length >= REASON_MIN && trimmedReason.length <= REASON_MAX;
+
+  const handleCancel = async () => {
+    if (!cancelTarget || !reasonValid || cancelling) return;
+    const confirmed = window.confirm(
+      `Hentikan skripsi ${cancelTarget.studentName}? Skripsi akan menjadi baca-saja dan jadwal yang masih terbuka ikut dibatalkan.`,
     );
-  });
+    if (!confirmed) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await cancelThesis(cancelTarget.id, trimmedReason);
+      setCancelTarget(null);
+      reload();
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'Gagal menghentikan skripsi');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const columns: DataTableColumn<ThesisView>[] = [
+    ...BASE_COLUMNS,
+    {
+      key: 'actions',
+      header: 'Aksi',
+      render: (row) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <GuidanceCardLink thesisId={row.id} label="Kartu" />
+          {row.status === 'ACTIVE' ? (
+            <Button variant="outline" size="sm" onClick={() => openCancel(row)}>
+              <Ban size={14} /> Hentikan
+            </Button>
+          ) : (
+            <span className="text-xs text-slate-400">Baca-saja</span>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto">
@@ -76,33 +243,31 @@ export function AdminProgresView() {
         description="Daftar seluruh skripsi beserta tahapan terakhir dan pembimbing aktif."
         actions={
           <>
-            <div className="relative w-full md:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-              <input
-                type="text"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Cari nama atau judul..."
-                className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-              />
-            </div>
-            <select
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Cari nama atau judul..."
+            />
+            <FilterSelect
               value={stageFilter}
-              onChange={(event) => setStageFilter(event.target.value as 'all' | ProgressStep)}
-              className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-8 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="all">Semua Tahap</option>
-              {PROGRESS_STEPS.map((step) => (
-                <option key={step.key} value={step.key}>
-                  {step.label}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setStageFilter(value as 'all' | ThesisStage)}
+              options={STAGE_OPTIONS}
+            />
+            <FilterSelect
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value as 'all' | ThesisStatus)}
+              options={STATUS_OPTIONS}
+            />
+            <FilterSelect
+              value={activityFilter}
+              onChange={(value) => setActivityFilter(value as ActivityFilter)}
+              options={ACTIVITY_OPTIONS}
+            />
           </>
         }
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card>
           <p className="text-sm font-semibold text-slate-500">Total Skripsi</p>
           <h2 className="text-3xl font-bold text-slate-900 mt-2">{total}</h2>
@@ -110,19 +275,67 @@ export function AdminProgresView() {
         <Card>
           <p className="text-sm font-semibold text-slate-500">Sedang Berjalan</p>
           <h2 className="text-3xl font-bold text-primary mt-2">{inProgress}</h2>
+          <p className={`text-xs mt-1 ${summary.inactiveTheses > 0 ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>
+            {summary.inactiveTheses} tanpa aktivitas &gt; {INACTIVITY_DAYS} hari
+          </p>
         </Card>
         <Card>
           <p className="text-sm font-semibold text-slate-500">Selesai</p>
           <h2 className="text-3xl font-bold text-emerald-600 mt-2">{completed}</h2>
         </Card>
+        <Card>
+          <p className="text-sm font-semibold text-slate-500">Dihentikan</p>
+          <h2 className="text-3xl font-bold text-rose-600 mt-2">{cancelledCount}</h2>
+        </Card>
       </section>
+
+      {cancelTarget && (
+        <Card
+          title="Hentikan Skripsi"
+          description={`${cancelTarget.studentName} · ${cancelTarget.title}`}
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-slate-600">
+              Penghentian dilakukan atas keputusan program studi, misalnya ganti judul atau mahasiswa mengundurkan
+              diri. Skripsi menjadi baca-saja, jadwal yang masih terbuka ikut dibatalkan, dan mahasiswa dapat
+              mengajukan judul baru.
+            </p>
+            <Textarea
+              id="cancel-reason"
+              label="Alasan penghentian"
+              required
+              value={cancelReason}
+              maxLength={REASON_MAX}
+              onChange={(event) => setCancelReason(event.target.value)}
+              hint={`${trimmedReason.length}/${REASON_MAX} karakter, minimal ${REASON_MIN}.`}
+            />
+            {cancelError && (
+              <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-3">{cancelError}</p>
+            )}
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button variant="outline" onClick={closeCancel} disabled={cancelling}>
+                Batal
+              </Button>
+              <Button variant="danger" onClick={handleCancel} disabled={!reasonValid || cancelling}>
+                <Ban size={16} /> {cancelling ? 'Menghentikan...' : 'Hentikan Skripsi'}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Card title="Daftar Skripsi" className="overflow-hidden">
         <DataTable
-          columns={COLUMNS}
-          rows={rows}
+          columns={columns}
+          rows={list.items}
           getRowKey={(row) => row.id}
           emptyMessage="Tidak ada skripsi yang cocok dengan filter."
+        />
+        <Pagination
+          page={list.meta.page}
+          totalPages={list.meta.totalPages}
+          totalItems={list.meta.totalItems}
+          onChange={setPage}
         />
       </Card>
     </div>

@@ -5,6 +5,8 @@ import type { AppEnv } from './config/env.js';
 import { createErrorHandler } from './middlewares/errorHandler.js';
 import { notFoundHandler } from './middlewares/notFound.js';
 import { apiRouter } from './routes/index.js';
+import cookieParser from 'cookie-parser';
+import { createFeatureRouter } from './routes/features.js';
 
 /**
  * Creates the configured Express application without binding a network port.
@@ -13,7 +15,8 @@ export function createApp(config: AppEnv): express.Express {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Rantai proxy production berbeda dengan development; lihat TRUST_PROXY di docs/deployment.md.
+  app.set('trust proxy', config.trustProxy);
 
   app.use(helmet());
   app.use(
@@ -23,7 +26,9 @@ export function createApp(config: AppEnv): express.Express {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
 
+  app.use('/api/v1', createFeatureRouter(config));
   app.use('/api/v1', apiRouter);
 
   app.use(notFoundHandler);

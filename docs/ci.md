@@ -20,7 +20,7 @@ Workflow `CI` berjalan otomatis tanpa filter `paths` maupun `paths-ignore` pada 
 - **`push` (`main`):** Memverifikasi integritas integrasi setelah merge ke `main`.
 - **`workflow_dispatch`:** Trigger manual melalui tab **Actions** bila pemeriksaan ulang diperlukan.
 
-Pengaturan `concurrency` membatalkan workflow run lama pada branch PR yang sama ketika commit baru di-push, sementara run pada branch `main` tetap dijalankan sampai selesai. Pengaktifan kembali Ruleset `Main Rule` serta pendaftaran required status checks (**`Quality Gate`**, **`Database Integration`**, dan **`Docker Compose Integration`**) dilakukan manual oleh Project Owner setelah PR CI di-merge.
+Pengaturan `concurrency` membatalkan workflow run lama pada branch PR yang sama ketika commit baru di-push, sementara run pada branch `main` tetap dijalankan sampai selesai. Pengaktifan kembali Ruleset `Main Rule` serta pendaftaran required status checks (**`Quality Gate`**, **`Database Integration`**, **`Docker Compose Integration`**, dan **`Security Scan`** sejak `SBS-13`) dilakukan manual oleh Project Owner setelah PR CI di-merge.
 
 ---
 
@@ -45,7 +45,7 @@ Berjalan setelah `Quality Gate` lulus (paralel dengan `Docker Compose Integratio
 1. **Checkout penuh (`fetch-depth: 0`):** Menyertakan history commit agar base commit untuk pemeriksaan immutability tersedia (*fail-closed*: `github.event.pull_request.base.sha` untuk `pull_request`, `github.event.before` untuk `push`, dan fallback `HEAD^` untuk `workflow_dispatch`; kegagalan resolusi base commit langsung menggagalkan job).
 2. **Setup Node.js `22.x` dan `npm ci`:** Memasang dependency workspace `client/` dan `server/` secara bersih sebelum menjalankan self-test dan script database.
 3. **Self-test validator kontrak CI:** Menjalankan `python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v` untuk memverifikasi helper `.github/scripts/validate_db_contract.py` (skenario positif maupun negatif untuk target versi Prisma `7.10.1`, canonical config `server/prisma7.config.ts`, penolakan seluruh config alias, penolakan `npx`/`npm exec`, resolusi base commit *fail-closed*, isi migration SQL, `migration_lock.toml`, immutability, exact executable + environment allowlist, shell chaining, artefak parsial, direktori database test, TAP summary, dan Step Summary) bahkan sebelum `SBS-19` tersedia. *(Self-test ini memeriksa validator CI dan bukan pengganti test database aplikasi.)*
-4. **Environment sementara:** Membuat `$RUNNER_TEMP/sbs-db-ci.env` (`chmod 600`) dengan password acak `openssl rand -hex 32` yang di-mask, serta mengekspor `DATABASE_URL` (`postgresql://sbs_ci_user:<password>@127.0.0.1:5432/sbs_ci?schema=public`) ke `GITHUB_ENV` dalam kondisi ter-mask (`::add-mask::`).
+4. **Environment sementara:** Membuat `$RUNNER_TEMP/sbs-db-ci.env` (`chmod 600`) dengan password acak `openssl rand -hex 32` yang di-mask, serta mengekspor `DATABASE_URL` (`postgresql://sbs_ci_user:<password>@127.0.0.1:5432/sbs_ci?schema=public`) ke `GITHUB_ENV` dalam kondisi ter-mask (`::add-mask::`). Mulai `SBS-05`, langkah ini juga mengekspor `JWT_SECRET` acak (ter-mask), `UPLOAD_DIR`, dan `CLIENT_ORIGIN`, karena test database auth memanggil `loadEnv()` dengan konfigurasi runtime lengkap. `JWT_SECRET` juga ditulis ke env file agar interpolasi `compose.yaml` lulus.
 5. **Startup PostgreSQL terisolasi (Mode A):** Memvalidasi `compose.yaml` + `compose.dev.yaml`, menjalankan **hanya** service `db` dengan project terisolasi `sbs-db-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`, lalu menunggu hingga `db` berstatus `running` (`healthy`).
 6. **Verifikasi port binding dan konektivitas host runner:** Memastikan `db` hanya mempublikasikan `127.0.0.1:5432`, menerima koneksi TCP dari host runner, serta lulus `pg_isready` dan query `SELECT 1` pada `127.0.0.1:5432`.
 7. **Deteksi schema, validasi kontrak kanonis Prisma `7.10.1`, dan gate kondisional Prisma:**
@@ -61,7 +61,7 @@ Berjalan setelah `Quality Gate` lulus (paralel dengan `Docker Compose Integratio
 
 ### Job 3: `Docker Compose Integration` (`docker-compose-integration`)
 Berjalan setelah `Quality Gate` lulus (paralel dengan `Database Integration`):
-1. **Environment sementara:** Membuat `$RUNNER_TEMP/sbs-ci.env` (`chmod 600`) dengan password acak `openssl rand -hex 32` yang di-mask memakai `::add-mask::`.
+1. **Environment sementara:** Membuat `$RUNNER_TEMP/sbs-ci.env` (`chmod 600`) dengan password acak dan `JWT_SECRET` acak (`openssl rand -hex 32`) yang di-mask memakai `::add-mask::`. Service `api` wajib menerima `JWT_SECRET` (`SBS-05`).
 2. **Validasi konfigurasi:** Memeriksa `compose.yaml` dan gabungan `compose.yaml` + `compose.dev.yaml` melalui `docker compose ... config --quiet`.
 3. **Build dan startup full stack:** Menjalankan `compose.yaml` (`build` dan `up -d`) dengan project terisolasi `sbs-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`, lalu melakukan polling status hingga `db`, `api`, dan `web` berstatus `running` (`healthy`).
 4. **Smoke test endpoint dan PostgreSQL:**
@@ -71,6 +71,17 @@ Berjalan setelah `Quality Gate` lulus (paralel dengan `Database Integration`):
    - `pg_isready` dan `psql -Atc "SELECT 1;"` pada container `db` memastikan PostgreSQL 16 menerima koneksi dan mengeksekusi query SQL.
 5. **Verifikasi isolasi port, jaringan, dan volume:** Memastikan `db` dan `api` tidak memiliki port host publik, `web` hanya di-bind ke `127.0.0.1`, network `internal` memiliki `Internal=true`, `sbs_pgdata` terpasang pada `db`, serta `sbs_uploads` hanya terpasang pada `api` (tidak pada `web`).
 6. **Cleanup aman:** Langkah `if: always()` menghentikan stack dengan `docker compose ... down --remove-orphans` (tanpa `-v` dan tanpa `docker volume prune`) serta menghapus file environment sementara.
+
+### Job 4: `Security Scan` (`security-scan`)
+Berjalan paralel dengan `Quality Gate` (`SBS-13`):
+1. **Checkout riwayat penuh** (`fetch-depth: 0`), supaya secret yang pernah di-commit lalu dihapus tetap terdeteksi.
+2. **gitleaks** (`ghcr.io/gitleaks/gitleaks:v8.30.1`, di-pin dengan digest) memindai seluruh riwayat Git dengan [`.gitleaks.toml`](../.gitleaks.toml): ruleset bawaan ditambah aturan password di URL PostgreSQL. Output memakai `--redact`, sehingga nilai secret tidak tercetak di log.
+3. **[`scan_repository_hygiene.py`](../.github/scripts/scan_repository_hygiene.py) `--history`** memeriksa file terlacak dan seluruh riwayat untuk:
+   - file `.env` selain `.env.example`;
+   - email di luar domain sintetis (`example.test` dan sejenisnya), sebagai indikasi data pribadi nyata;
+   - identitas host privat (ADR-012) berdasarkan denylist regex dari GitHub Secret `HOST_DENYLIST`. Denylist tidak disimpan di repository, dan output hanya menyebut lokasi serta nomor pola.
+
+   Bila `HOST_DENYLIST` kosong, job gagal dengan exit code `2` agar pemeriksaan tidak terlewat diam-diam. Unit test skrip ini (`test_scan_repository_hygiene.py`) ikut berjalan di `Quality Gate`.
 
 ---
 

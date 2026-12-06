@@ -1,0 +1,28 @@
+# Konfigurasi gitleaks untuk SBS-13 (pemindaian secret di seluruh riwayat Git).
+# Memakai ruleset bawaan gitleaks, ditambah aturan untuk password di URL PostgreSQL
+# yang tidak tercakup ruleset bawaan.
+
+title = "SBS gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "postgres-url-password"
+description = "Password di URL koneksi PostgreSQL"
+regex = '''postgres(?:ql)?://[^:/\s"'`@]+:([^@\s"'`]+)@'''
+secretGroup = 1
+# Password production dibuat dengan `openssl rand -hex 32` (entropi ~4). Fixture test
+# seperti `p`, `test_pass`, atau `SuperSecret99` berada di bawah ambang ini.
+entropy = 3.5
+keywords = ["postgres://", "postgresql://"]
+
+[[rules.allowlists]]
+description = "Placeholder dan interpolasi variabel, bukan nilai asli"
+regexTarget = "secret"
+regexes = [
+  '''^\$\{?[A-Z_][A-Z0-9_]*''',
+  '''^<[^>]+>$''',
+  '''^CHANGE_ME''',
+  '''^\[REDACTED\]$''',
+]
