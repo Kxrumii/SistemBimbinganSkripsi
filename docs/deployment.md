@@ -164,7 +164,7 @@ python3 infra/smoke_test.py --prompt-secrets
 |---|---|
 | `tls` | Sertifikat valid untuk domain dan masih berlaku minimal 7 hari |
 | `redirect-https` | `http://` dialihkan ke `https://` |
-| `akses-staging` | Melaporkan apakah situs masih dikunci Basic Auth |
+| `akses-staging` | Melaporkan apakah situs masih dikunci Basic Auth. `FAIL` bila kredensial `SMOKE_BASIC_AUTH` ditolak, dan pemeriksaan sesudahnya `SKIP` |
 | `healthz`, `spa`, `spa-deep-link` | Nginx sehat, SPA dan route seperti `/app/dashboard` membalas HTML |
 | `header-keamanan` | `Content-Security-Policy` (`script-src 'self'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada |
 | `api-health` | `/api/v1/health` membalas `success: true` tanpa detail internal |
@@ -175,7 +175,43 @@ Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanp
 
 ---
 
-## 7. Troubleshooting Singkat
+## 7. Rilis Manual Sementara (sebelum `SBS-21`)
+
+> Prosedur ini dipakai sampai service `migrate` dari `SBS-21` tersedia, lalu digantikan olehnya. Image `api` hanya berisi hasil build dan tidak memuat CLI Prisma, sehingga migration dan seed dijalankan dari tahap `builder` di `server/Dockerfile`. Tahap ini memuat dependency lengkap, CLI Prisma, dan source `server/`.
+
+Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server, dan network internalnya bernama `<project>_internal`.
+
+1. **Backup dan titik rollback:**
+   ```bash
+   docker compose -p <project> exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' </dev/null > backup-<tanggal>.dump
+   docker tag <project>-api:latest <project>-api:rollback-<sha-lama>
+   docker tag <project>-web:latest <project>-web:rollback-<sha-lama>
+   ```
+   Simpan dump di luar repository dengan permission `600`.
+2. **Update kode dan build:**
+   ```bash
+   git fetch origin && git merge --ff-only origin/main
+   docker compose -p <project> build
+   docker build -f server/Dockerfile --target builder -t <project>-migrate:<sha> .
+   ```
+3. **Migration dan seed.** `DATABASE_URL` dibentuk dari `.env` dengan host `db`, sama seperti `compose.yaml`. `-e NAMA` tanpa nilai meneruskan variabel dari shell, sehingga secret tidak muncul di command line:
+   ```bash
+   set -a; . ./.env; set +a
+   export DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public"
+   docker run --rm --network <project>_internal -e DATABASE_URL <project>-migrate:<sha> npm run db:migrate:deploy --workspace=server
+   docker run --rm --network <project>_internal -e DATABASE_URL -e NODE_ENV=production -e SEED_DEMO_PASSWORD <project>-migrate:<sha> npm run db:seed --workspace=server
+   ```
+   Seed bersifat idempoten dan hanya membuat akun `@seed.example.test`. Dengan `NODE_ENV=production`, seed menolak berjalan bila `SEED_DEMO_PASSWORD` kosong.
+4. **Jalankan versi baru:** `docker compose -p <project> up -d --no-build`, lalu tunggu `docker compose -p <project> ps` menunjukkan ketiga service `healthy`.
+5. **Verifikasi:** `npx prisma migrate status` (dari image `migrate`) melaporkan *up to date*, lalu jalankan smoke test §6. Setelah itu hapus image `migrate` dengan `docker image rm`. Jangan memakai `prune` pada server bersama.
+
+**Rollback:** tag ulang image `rollback-<sha-lama>` menjadi `latest`, lalu `docker compose -p <project> up -d --no-build`. Bila migration sudah mengubah data, pulihkan database dari dump langkah 1 dengan `pg_restore --clean`.
+
+> Gunakan `</dev/null` pada `docker compose exec`/`run` di dalam skrip heredoc yang dikirim lewat SSH. Tanpa itu, perintah Docker ikut membaca stdin dan sisa skrip tidak pernah dijalankan.
+
+---
+
+## 8. Troubleshooting Singkat
 
 - **Backend lokal gagal terhubung ke database:** Pastikan `npm run dev:db:up` sudah dijalankan dan `DATABASE_URL` pada `.env` menggunakan host `127.0.0.1:5432` dengan password hex URL-safe yang identik dengan `POSTGRES_PASSWORD`.
 - **Error validasi environment saat startup `api`:** Periksa `docker compose logs api`. Pastikan `DATABASE_URL` menggunakan skema `postgres://`/`postgresql://`, `API_HOST` berupa IP/hostname valid tanpa skema URL, dan `CLIENT_ORIGIN` berupa URL `http(s)` tanpa wildcard `*`.

@@ -106,6 +106,7 @@ class SmokeTest:
     config: Config
     results: list[Result] = field(default_factory=list)
     locked: bool = False
+    locked_reason: str = "staging terkunci Basic Auth; set SMOKE_BASIC_AUTH"
 
     def __post_init__(self) -> None:
         parts = urlsplit(self.config.base_url)
@@ -156,7 +157,7 @@ class SmokeTest:
 
     def check(self, name: str, fn) -> None:
         if self.locked:
-            self.record("SKIP", name, "staging terkunci Basic Auth; set SMOKE_BASIC_AUTH")
+            self.record("SKIP", name, self.locked_reason)
             return
         try:
             ok, detail = fn()
@@ -195,7 +196,22 @@ class SmokeTest:
         challenge = res.header("WWW-Authenticate") or ""
         if res.status == 401 and challenge.lower().startswith("basic"):
             if self.config.basic_auth:
-                self.record("PASS", "akses-staging", "terkunci Basic Auth (tanpa kredensial -> 401); kredensial dipakai")
+                try:
+                    with_auth = self.request("GET", "/")
+                except (OSError, ssl.SSLError) as exc:
+                    self.record("FAIL", "akses-staging", f"koneksi gagal ({type(exc).__name__})")
+                    self.locked = True
+                    return
+                if with_auth.status == 401:
+                    self.record(
+                        "FAIL",
+                        "akses-staging",
+                        "kredensial Basic Auth ditolak (401); periksa format user:password tanpa spasi",
+                    )
+                    self.locked = True
+                    self.locked_reason = "kredensial Basic Auth ditolak"
+                    return
+                self.record("PASS", "akses-staging", "terkunci Basic Auth (tanpa kredensial -> 401); kredensial diterima")
             else:
                 self.record("PASS", "akses-staging", "terkunci Basic Auth (tanpa kredensial -> 401)")
                 self.locked = True

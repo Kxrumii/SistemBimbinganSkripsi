@@ -172,6 +172,18 @@ class SmokeTestCase(unittest.TestCase):
         self.assertEqual(status_of(out, "login-mahasiswa"), "PASS")
         self.assertNotIn(BASIC.split(":")[1], out)
 
+    def test_locked_staging_with_wrong_credentials_fails_clearly(self) -> None:
+        app = self.make_app(basic_auth=BASIC)
+        wrong = BASIC.split(":")[0] + ":salah"
+        code, out = run(app, {"SMOKE_PASSWORD": PASSWORD, "SMOKE_BASIC_AUTH": wrong})
+        self.assertEqual(code, 1, out)
+        self.assertEqual(status_of(out, "akses-staging"), "FAIL")
+        self.assertIn("kredensial Basic Auth ditolak", out)
+        for name in ("healthz", "api-health", "login-admin"):
+            self.assertEqual(status_of(out, name), "SKIP", name)
+        self.assertIn("1 FAIL", out)
+        self.assertNotIn(wrong, out)
+
     def test_missing_csp_fails(self) -> None:
         code, out = run(self.make_app(csp=False), {})
         self.assertEqual(code, 1)
