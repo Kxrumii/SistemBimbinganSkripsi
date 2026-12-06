@@ -158,7 +158,25 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   | `GET /title-submissions?foo=1` | `400 VALIDATION_ERROR`, `details: [{field:"foo"}]` |
   | `GET /title-submissions` (`dosen1`) | `403 FORBIDDEN` |
 
-- **UI:** pemeriksaan manual halaman pengajuan (mahasiswa) dan peninjauan (admin) beserta screenshot dilampirkan di PR #40.
+- **UI (Playwright + Brave headless, 43 pemeriksaan, lulus 3 kali berturut-turut):** dev server + PostgreSQL lokal, akun uji sementara (1 admin, 1 dosen, 3 mahasiswa) yang dihapus setelahnya. Screenshot dilampirkan di PR #40, tidak disimpan di repository.
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Mahasiswa: draf → ubah → kirim | Tombol nonaktif bila judul < 10 karakter, draf tersimpan, judul hasil ubah ikut terkirim, form terkunci selama pengajuan aktif |
+  | Admin: tinjau → tolak/setujui | Kartu ringkasan sama dengan `/dashboard/summary`, Setujui/Tolak hanya muncul pada `UNDER_REVIEW`, tolak tanpa catatan (atau hanya spasi) dicegah, setujui tanpa catatan berhasil, detail memuat label keputusan dan aktor |
+  | Admin: pencarian dan filter | Cari nama mahasiswa, filter status `Ditolak`, rentang tanggal satu hari (inklusif) |
+  | Mahasiswa setelah keputusan | Disetujui: form disembunyikan, monitoring progres menandai "Judul Disetujui". Ditolak: dapat mengajukan ulang, riwayat memuat keduanya |
+  | Keamanan dan peran | Judul `<img onerror>` tampil sebagai teks tanpa dieksekusi, dosen diarahkan ke dashboard dan tidak melihat menu Pengajuan Judul |
+  | Kondisi basi | Pengajuan aktif dibuat dari tab lain, lalu Kirim Usulan: pesan `409` tetap tampil setelah halaman dimuat ulang |
+  | Seluler 390 px | Tanpa scroll horizontal |
+
+  Tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login dan `409` yang memang diuji.
+- **Temuan UI yang diperbaiki** dari pengujian ini:
+  - Pesan error aksi mahasiswa (mis. `409 ACTIVE_SUBMISSION_EXISTS`) langsung terhapus oleh pemuatan ulang riwayat. Error pemuatan kini dipisah dari error aksi.
+  - Kartu draf menulis "Diajukan —". Kini "Dibuat" diikuti tanggal pembuatan selama belum dikirim, dan peringatan draf tidak lagi menyatakan mahasiswa tidak dapat mengajukan.
+  - Detail admin menampilkan enum mentah (`APPROVED`) tanpa aktor. Kini memuat `GET /title-submissions/:id` dan menampilkan label keputusan beserta nama admin, mis. "Disetujui oleh Admin Prodi".
+  - Label kartu ringkasan admin menjadi "Ringkasan seluruh pengajuan" karena angkanya dari `/dashboard/summary`.
+- **Di luar scope `SBS-07` (dicatat, tidak diubah):** kartu "Pembimbing" mahasiswa masih statis "Belum ditetapkan" (`SBS-06`), dan pada lebar 390 px sidebar shell memakan ruang sehingga input cari riwayat terpotong (layout bersama).
 
 ### Deploy manual `SBS-14`: `main` `9e99d11` ke server (6 Desember 2026)
 
