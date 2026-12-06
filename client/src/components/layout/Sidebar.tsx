@@ -115,7 +115,7 @@ export function Sidebar() {
           "flex items-center rounded-2xl bg-white/5 border border-white/10 transition-all duration-300 mt-2",
           isExpanded ? "p-3 gap-3 w-full" : "w-10 h-10 justify-center p-0 mx-auto"
         )}>
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-200 to-emerald-200 text-forest-950 font-bold text-xs flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-200 to-emerald-200 text-tertiary font-bold text-xs flex items-center justify-center shrink-0">
             {user.name.substring(0, 2).toUpperCase()}
           </div>
           <motion.div 

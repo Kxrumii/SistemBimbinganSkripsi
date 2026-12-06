@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
 import { LogOut, Menu, X } from 'lucide-react';
@@ -14,22 +14,71 @@ import { ROLE_LABEL } from '../../lib/labels';
  *
  * Sengaja TANPA layoutId — layoutId "green-sidebar"/"active-pill" milik sidebar
  * desktop tidak boleh diperebutkan dua elemen.
+ *
+ * Aksesibilitas: selama drawer terbuka, fokus keyboard dikunci di tombol
+ * hamburger (berfungsi sebagai tombol tutup) dan isi drawer, scroll halaman di
+ * belakangnya dikunci, dan fokus kembali ke tombol hamburger saat ditutup.
  */
+const FOCUSABLE = 'a[href], button:not([disabled])';
+
 export function MobileNav() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const wasOpen = useRef(false);
 
   // Tutup drawer setiap pindah halaman.
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
 
-  // Tutup via Esc, dan tutup saat layar melebar ke breakpoint desktop.
+  // Fokus masuk ke drawer saat dibuka dan kembali ke tombol hamburger saat ditutup.
+  useEffect(() => {
+    if (open) {
+      drawerRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    } else if (wasOpen.current) {
+      toggleRef.current?.focus();
+    }
+    wasOpen.current = open;
+  }, [open]);
+
+  // Kunci scroll halaman di belakang drawer.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
+  // Esc menutup, Tab berputar di dalam drawer, dan layar yang melebar ke
+  // breakpoint desktop menutup drawer.
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !toggleRef.current || !drawerRef.current) return;
+      const focusables = [
+        toggleRef.current,
+        ...drawerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+      ];
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const inside = focusables.some((element) => element === active);
+      if (event.shiftKey && (active === first || !inside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !inside)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     const onResize = () => {
       if (window.innerWidth >= 1024) setOpen(false);
@@ -50,6 +99,7 @@ export function MobileNav() {
     <>
       {/* Tombol hamburger mengambang (44px) — hanya di bawah lg */}
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-label={open ? 'Tutup menu' : 'Buka menu'}
@@ -79,6 +129,7 @@ export function MobileNav() {
       <AnimatePresence>
         {open && (
           <motion.aside
+            ref={drawerRef}
             key="mobile-nav-drawer"
             id="mobile-nav-drawer"
             role="dialog"
@@ -139,7 +190,7 @@ export function MobileNav() {
             {/* Bottom Section: User Profile & Logout */}
             <div className="flex flex-col gap-3 px-4 pb-6">
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-200 to-emerald-200 text-forest-950 font-bold text-xs flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-200 to-emerald-200 text-tertiary font-bold text-xs flex items-center justify-center shrink-0">
                   {user.name.substring(0, 2).toUpperCase()}
                 </div>
                 <div className="overflow-hidden leading-tight flex-1">
@@ -149,6 +200,7 @@ export function MobileNav() {
               </div>
 
               <button
+                type="button"
                 onClick={() => {
                   setOpen(false);
                   void logout();
