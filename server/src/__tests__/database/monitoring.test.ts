@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../app.js';
-import { DETAIL_LIST_LIMIT } from '../../modules/monitoring/service.js';
+import { DETAIL_LIST_LIMIT, MIN_GUIDANCE_SESSIONS } from '../../modules/monitoring/service.js';
 import { loadEnv } from '../../config/env.js';
 import { getPrismaClient } from '../../database/prisma.js';
 import type { ThesisStage } from '../../generated/prisma/enums.js';
@@ -726,5 +726,177 @@ describe('POST /api/v1/theses/:id/cancel (DCR-001 / ADR-019)', () => {
       makeThesisWithStage(mhs8.id, 'Eta Ketiga Xxxuniq', 'TITLE_APPROVED', new Date('2026-08-03T08:00:00.000Z')),
       (err: { code?: string }) => err.code === 'P2002',
     );
+  });
+});
+
+describe('CLR-009 tanpa aktivitas + penghitung sesi, CLR-010 kartu bimbingan', () => {
+  const DAY = 86_400_000;
+  // CLR-009 menetapkan 30 hari; angka tetap di sini agar perubahan konstanta server terdeteksi.
+  // Fixture batas berjarak setengah hari dari cutoff (29,5 dan 30,5 hari).
+  const INACTIVITY_DAYS = 30;
+  const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
+  let old: { id: string; createdAt: Date }, recentEvent: { id: string }, boundary: { id: string }, oldHistory: { id: string };
+  let oldCancelled: { id: string }, recentHistory: { id: string }, thesisK: { id: string };
+  let recentEventAt: Date;
+  let agentMhsOld: Agent, agentMhsK: Agent;
+  const kSessions: Array<{ id: string; scheduledAt: Date }> = [];
+
+  async function thesisCreatedAt(tag: string, title: string, createdAt: Date, supervisorId: string | null, status: 'ACTIVE' | 'CANCELLED' = 'ACTIVE') {
+    const student = await makeUser(SUFFIX, tag, 'MAHASISWA');
+    const thesis = await makeThesisWithStage(student.id, title, 'SUPERVISOR_ASSIGNED', createdAt);
+    const updated = await prisma.thesis.update({ where: { id: thesis.id }, data: { createdAt, status } });
+    if (supervisorId) {
+      await prisma.supervisorAssignment.create({ data: { thesisId: thesis.id, supervisorId, assignedById: admin.id, assignedAt: createdAt } });
+    }
+    return updated;
+  }
+
+  before(async () => {
+    old = await thesisCreatedAt('mon-iold', 'Old Iiiuniq', daysAgo(60), dosen1.id);
+    // Catatan dosen bukan aktivitas mahasiswa (CLR-009): skripsi tetap tanpa aktivitas.
+    await prisma.lecturerNote.create({ data: { thesisId: old.id, authorId: dosen1.id, content: 'Catatan terbaru' } });
+
+    recentEvent = await thesisCreatedAt('mon-ievt', 'Event Iiiuniq', daysAgo(60), dosen1.id);
+    const sched = await prisma.guidanceSchedule.create({
+      data: { thesisId: recentEvent.id, createdById: admin.id, scheduledAt: daysAgo(3), topic: 'Sesi lama', status: 'COMPLETED' },
+    });
+    recentEventAt = new Date(Date.now() - 2 * DAY);
+    await prisma.guidanceScheduleEvent.create({
+      data: { scheduleId: sched.id, actorId: dosen1.id, eventType: 'COMPLETED', previousStatus: 'CONFIRMED', newStatus: 'COMPLETED', createdAt: recentEventAt },
+    });
+
+    boundary = await thesisCreatedAt('mon-ibnd', 'Boundary Iiiuniq', daysAgo(INACTIVITY_DAYS - 0.5), dosen1.id);
+    oldHistory = await thesisCreatedAt('mon-ihis', 'History Iiiuniq', daysAgo(60), dosen1.id);
+    await prisma.thesisStageHistory.create({
+      data: { thesisId: oldHistory.id, actorId: admin.id, stage: 'SUPERVISOR_ASSIGNED', sourceEvent: 'SUPERVISOR_ASSIGNED', changedAt: daysAgo(INACTIVITY_DAYS + 0.5) },
+    });
+    oldCancelled = await thesisCreatedAt('mon-icnl', 'Cancelled Iiiuniq', daysAgo(60), dosen2.id, 'CANCELLED');
+    recentHistory = await thesisCreatedAt('mon-irhs', 'Recent History Iiiuniq', daysAgo(60), dosen2.id);
+    await prisma.thesisStageHistory.create({
+      data: { thesisId: recentHistory.id, actorId: admin.id, stage: 'SUPERVISOR_ASSIGNED', sourceEvent: 'SUPERVISOR_ASSIGNED', changedAt: daysAgo(1) },
+    });
+
+    // thesisK: 8 sesi COMPLETED (dibuat acak urutannya) + 1 CONFIRMED yang tidak boleh masuk kartu
+    thesisK = await thesisCreatedAt('mon-ikrt', 'Kartu Iiiuniq', daysAgo(90), dosen1.id);
+    const offsets = [40, 80, 10, 70, 20, 60, 30, 50];
+    for (const offset of offsets) {
+      const schedule = await prisma.guidanceSchedule.create({
+        data: { thesisId: thesisK.id, createdById: admin.id, scheduledAt: daysAgo(offset), topic: `Sesi -${offset}`, locationOrLink: 'Ruang Dosen', status: 'COMPLETED' },
+      });
+      await prisma.guidanceScheduleEvent.create({
+        data: { scheduleId: schedule.id, actorId: dosen1.id, eventType: 'COMPLETED', previousStatus: 'CONFIRMED', newStatus: 'COMPLETED', createdAt: new Date(schedule.scheduledAt.getTime() + 3600_000) },
+      });
+      kSessions.push(schedule);
+    }
+    kSessions.sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, scheduleId: kSessions[2]!.id, content: 'Catatan sesi ketiga' } });
+    await prisma.guidanceSchedule.create({
+      data: { thesisId: thesisK.id, createdById: admin.id, scheduledAt: new Date(Date.now() + 5 * DAY), topic: 'Belum terjadi', status: 'CONFIRMED' },
+    });
+
+    agentMhsOld = (await loginAs(app, ORIGIN, `mon-iold${SUFFIX}`)).agent;
+    agentMhsK = (await loginAs(app, ORIGIN, `mon-ikrt${SUFFIX}`)).agent;
+  });
+
+  const byId = (body: { data: Array<{ id: string }> }) => new Map(body.data.map((t) => [t.id, t as Record<string, unknown>]));
+
+  it('inactive=true hanya skripsi ACTIVE tanpa aktivitas 30 hari (catatan dosen tidak dihitung)', async () => {
+    const res = await agentAdmin.get(`${BASE}/theses?inactive=true&q=Iiiuniq`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(idsOf(res.body), [old.id, oldHistory.id].sort());
+    for (const item of res.body.data) assert.equal(item.isInactive, true);
+  });
+
+  it('item daftar membawa lastActivityAt, isInactive, dan completedGuidanceSchedules', async () => {
+    const res = await agentAdmin.get(`${BASE}/theses?q=Iiiuniq&pageSize=100`);
+    assert.equal(res.status, 200);
+    const items = byId(res.body);
+    assert.equal(items.get(old.id)!.lastActivityAt, old.createdAt.toISOString());
+    assert.equal(items.get(recentEvent.id)!.lastActivityAt, recentEventAt.toISOString());
+    for (const id of [recentEvent.id, boundary.id, oldCancelled.id, recentHistory.id, thesisK.id]) {
+      assert.equal(items.get(id)!.isInactive, false, `isInactive salah untuk ${id}`);
+    }
+    assert.equal(items.get(recentEvent.id)!.completedGuidanceSchedules, 1);
+    assert.equal(items.get(thesisK.id)!.completedGuidanceSchedules, MIN_GUIDANCE_SESSIONS);
+    assert.equal(items.get(old.id)!.completedGuidanceSchedules, 0);
+  });
+
+  it('inactive mengikuti scope dosen dan sama dengan inactiveStudents dashboard', async () => {
+    const d1 = await agentDosen1.get(`${BASE}/theses?inactive=true`);
+    assert.equal(d1.status, 200);
+    assert.deepEqual(idsOf(d1.body), [old.id, oldHistory.id].sort());
+    const summary = await agentDosen1.get(`${BASE}/dashboard/summary`);
+    assert.equal(summary.body.data.inactiveStudents, 2);
+
+    const d2 = await agentDosen2.get(`${BASE}/theses?inactive=true`);
+    assert.equal(d2.status, 200);
+    assert.ok(!idsOf(d2.body).includes(old.id));
+  });
+
+  it('dashboard admin: inactiveTheses sama dengan total GET /theses?inactive=true', async () => {
+    const [summary, list] = await Promise.all([
+      agentAdmin.get(`${BASE}/dashboard/summary`),
+      agentAdmin.get(`${BASE}/theses?inactive=true`),
+    ]);
+    assert.equal(summary.status, 200);
+    assert.ok(summary.body.data.inactiveTheses >= 2);
+    assert.equal(summary.body.data.inactiveTheses, list.body.meta.totalItems);
+  });
+
+  it('dashboard mahasiswa memuat indikator skripsinya sendiri', async () => {
+    const res = await agentMhsOld.get(`${BASE}/dashboard/summary`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.thesis.id, old.id);
+    assert.equal(res.body.data.thesis.isInactive, true);
+    assert.equal(res.body.data.thesis.completedGuidanceSchedules, 0);
+  });
+
+  it('inactive selain "true" -> 400 VALIDATION_ERROR dengan details', async () => {
+    for (const value of ['false', 'TRUE', '1']) {
+      const res = await agentAdmin.get(`${BASE}/theses?inactive=${value}`);
+      assert.equal(res.status, 400, value);
+      assert.equal(res.body.error.details[0].field, 'inactive');
+    }
+  });
+
+  it('kartu: sesi COMPLETED urut waktu, aktor penanda selesai, catatan tertaut, ringkasan terpenuhi', async () => {
+    const res = await agentMhsK.get(`${BASE}/theses/${thesisK.id}/guidance-card`);
+    assert.equal(res.status, 200);
+    const card = res.body.data;
+    assert.equal(card.thesis.id, thesisK.id);
+    assert.equal(card.student.name, 'mon-ikrt');
+    assert.equal(card.supervisor.id, dosen1.id);
+    assert.equal(card.supervisor.isActive, true);
+    assert.deepEqual(card.sessions.map((s: { id: string }) => s.id), kSessions.map((s) => s.id));
+    assert.deepEqual(card.sessions.map((s: { number: number }) => s.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal(card.sessions[0].completedBy.id, dosen1.id);
+    assert.equal(card.sessions[2].notes.length, 1);
+    assert.equal(card.sessions[2].notes[0].content, 'Catatan sesi ketiga');
+    assert.equal(card.sessions[0].notes.length, 0);
+    assert.deepEqual(card.summary, { completed: 8, minimum: MIN_GUIDANCE_SESSIONS, fulfilled: true });
+    assert.equal(card.truncated, false);
+  });
+
+  it('kartu: kurang dari 8 sesi -> fulfilled false', async () => {
+    const res = await agentAdmin.get(`${BASE}/theses/${recentEvent.id}/guidance-card`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.data.summary, { completed: 1, minimum: MIN_GUIDANCE_SESSIONS, fulfilled: false });
+  });
+
+  it('kartu mengikuti scope: admin dan pembimbing 200, lainnya 404', async () => {
+    const path = `${BASE}/theses/${thesisK.id}/guidance-card`;
+    assert.equal((await agentAdmin.get(path)).status, 200);
+    assert.equal((await agentDosen1.get(path)).status, 200);
+    const dosenLain = await agentDosen2.get(path);
+    assert.equal(dosenLain.status, 404);
+    assert.equal(dosenLain.body.error.code, 'NOT_FOUND');
+    assert.equal((await agentMhs1.get(path)).status, 404);
+    assert.equal((await agentAdmin.get(`${BASE}/theses/${randomUUID()}/guidance-card`)).status, 404);
+  });
+
+  it('kartu: tanpa sesi 401, id bukan UUID atau query asing 400', async () => {
+    assert.equal((await request(app).get(`${BASE}/theses/${thesisK.id}/guidance-card`)).status, 401);
+    assert.equal((await agentAdmin.get(`${BASE}/theses/bukan-uuid/guidance-card`)).status, 400);
+    assert.equal((await agentAdmin.get(`${BASE}/theses/${thesisK.id}/guidance-card?print=1`)).status, 400);
   });
 });

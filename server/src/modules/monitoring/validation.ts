@@ -12,6 +12,8 @@ export const thesisListSpec: ListQuerySpec = {
   enums: {
     stage: Object.values(ThesisStage),
     status: Object.values(ThesisStatus),
+    // CLR-009: hanya `true`; tanpa parameter berarti tanpa filter aktivitas.
+    inactive: ['true'],
   },
   dates: [],
   uuids: ['supervisorId'],
@@ -20,7 +22,7 @@ export const thesisListSpec: ListQuerySpec = {
 
 /**
  * Query `GET /theses` — allowlist ketat (SBS-11 / ADR-009).
- * Hanya `page`, `pageSize`, `q`, `stage`, `status`, `supervisorId`;
+ * Hanya `page`, `pageSize`, `q`, `stage`, `status`, `supervisorId`, `inactive`;
  * `sort` selalu ditolak karena endpoint ini tidak menyatakan sorts.
  */
 export function parseThesisListQuery(raw: unknown): ListQuery {

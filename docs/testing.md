@@ -125,6 +125,46 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-22` PR 2: indikator tanpa aktivitas, penghitung sesi, dan kartu bimbingan (6 Desember 2026, lokal)
+
+- **Perubahan:**
+  - CLR-009: filter `GET /theses?inactive=true`, field `lastActivityAt`/`isInactive`/`completedGuidanceSchedules` di daftar, detail, dan dashboard mahasiswa, serta `inactiveTheses` (ADMIN) dan `inactiveStudents` (DOSEN).
+  - CLR-010: `GET /theses/:id/guidance-card` dan halaman cetak `/app/progres/:thesisId/kartu` (sidebar dan tombol disembunyikan saat print).
+  - Seed: `mhs1` 8 sesi selesai, `mhs5` tanpa aktivitas sejak 20 September 2026, `mhs6` skripsi dihentikan dengan judul pengganti `DRAFT`. `createdAt` skripsi seed kini memakai tanggal persetujuan judul.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `68/68` (3 test parser `inactive` baru).
+  - `npm run test:db --workspace=server` lulus `132/132`, termasuk `monitoring.test.ts` `69/69` dan skenario seed baru di `integrity.test.ts`.
+  - Tidak ada perubahan schema atau migration.
+- **Uji mutasi** (masing-masing dipulihkan setelahnya):
+
+  | Mutasi | Test gagal |
+  |---|---|
+  | `INACTIVITY_DAYS` 30 → 29 | 3 |
+  | `INACTIVITY_DAYS` 30 → 31 | 2 |
+  | Syarat `status: 'ACTIVE'` dihapus dari filter tanpa aktivitas | 1 |
+  | Event jadwal tidak dihitung sebagai aktivitas | 2 |
+  | Kartu tanpa filter `COMPLETED` | 1 |
+
+  Mutasi pertama awalnya lolos, karena fixture batas memakai konstanta yang sama dengan server. Fixture kemudian diganti ke angka tetap 29,5 dan 30,5 hari.
+- **Probe endpoint aktual (dev server + seed):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `GET /theses?inactive=true` (admin) | `200`, hanya Eko Saputra (`mhs5`) |
+  | `GET /theses?inactive=false` | `400 VALIDATION_ERROR`, `details: [{field:"inactive"}]` |
+  | `GET /dashboard/summary` admin / dosen3 | `inactiveTheses: 1` / `inactiveStudents: 1` |
+  | `GET /theses/<mhs1>/guidance-card` (mhs1) | `200`, 8 sesi urut waktu, pembimbing aktif, catatan tertaut |
+  | Kartu `mhs1` dibuka `mhs4` | `404 NOT_FOUND` |
+  | Kartu dengan query `?x=1` | `400 VALIDATION_ERROR` |
+
+- **UI (Chromium headless, 20 pemeriksaan lulus):**
+  - **Admin:** kartu "Tanpa Aktivitas" di dashboard; kolom "Sesi" (`8/8 sesi`), penanda tanpa aktivitas, tautan kartu, dan filter aktivitas di monitoring.
+  - **Dosen:** penghitung sesi dan tautan kartu di panel aksi, banner tanpa aktivitas (dosen3 untuk `mhs5`).
+  - **Mahasiswa:** `8/8` dan tautan kartu (`mhs1`), banner tanpa aktivitas (`mhs5`), skripsi dihentikan beserta alasan (`mhs6`). Kartu milik mahasiswa lain menampilkan "Skripsi tidak ditemukan".
+  - **Cetak:** dengan `emulateMedia({ media: 'print' })` sidebar dan tombol tersembunyi, dan kolom "Paraf" tersedia. Kartu juga diekspor ke PDF A4 untuk diperiksa.
+- **Catatan lingkungan:** sempat ada dua `tsx watch` berjalan bersamaan (sisa sesi sebelumnya). Server di port 3000 masih menjalankan versi mutan dari uji mutasi, sehingga satu pemeriksaan UI sempat gagal. Setelah semua proses dev dihentikan dan dijalankan ulang, probe dan UI sesuai kode. Isolasi query Prisma terhadap database dev juga mengonfirmasi hasilnya.
+
 ### Verifikasi `SBS-22` PR 1: `DCR-001` penghentian skripsi (6 Desember 2026, lokal)
 
 - **Perubahan:**

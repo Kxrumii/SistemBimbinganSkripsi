@@ -11,6 +11,8 @@ import {
 import { useMemo, useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
+import { InactivityNotice } from '../../components/ui/InactivityNotice';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -18,7 +20,7 @@ import { StageTimeline } from '../../components/ui/StageTimeline';
 import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDateTime, formatDate, formatFileSize } from '../../lib/format';
-import { PROGRESS_STEPS, SCHEDULE_STATUS_LABEL } from '../../lib/labels';
+import { MIN_GUIDANCE_SESSIONS, PROGRESS_STEPS, SCHEDULE_STATUS_LABEL } from '../../lib/labels';
 import {
   fetchDashboardSummary,
   fetchStageHistory,
@@ -226,13 +228,13 @@ export function MahasiswaProgresView() {
       iconClassName: 'text-primary',
     },
     {
-      label: 'Sesi Bimbingan',
-      value: String(detail.counts.guidanceSchedules),
-      unit: 'Pertemuan',
+      label: 'Sesi Bimbingan Selesai',
+      value: `${detail.counts.completedGuidanceSchedules}/${MIN_GUIDANCE_SESSIONS}`,
+      unit: 'Sesi',
       hint:
         upcomingSchedules.length > 0
-          ? `${upcomingSchedules.length} terjadwal berikutnya`
-          : 'Belum ada jadwal berikutnya',
+          ? `Minimal ${MIN_GUIDANCE_SESSIONS} sesi • ${upcomingSchedules.length} terjadwal berikutnya`
+          : `Minimal ${MIN_GUIDANCE_SESSIONS} sesi • belum ada jadwal berikutnya`,
       icon: Calendar,
       iconClassName: 'text-primary',
     },
@@ -268,7 +270,10 @@ export function MahasiswaProgresView() {
         eyebrow="Pelacakan Tahapan & Audit"
         title="Monitoring Progres"
         description="Visualisasi milestone akademik dan log peristiwa otomatis yang tercatat secara atomik dari aktivitas pengajuan, jadwal, revisi, dan anotasi dosen."
+        actions={<GuidanceCardLink thesisId={thesis.id} size="md" />}
       />
+
+      {thesis.isInactive && <InactivityNotice lastActivityAt={thesis.lastActivityAt} hint={'Juknis C.6.b: laporkan perkembangan kepada pembimbing minimal sebulan sekali, misalnya dengan mengajukan jadwal bimbingan atau mengunggah revisi.'} />}
 
       {thesis.status === 'CANCELLED' && (
         <ThesisCancelledNotice

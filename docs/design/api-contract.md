@@ -112,14 +112,14 @@ Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machi
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja), `inactive` (`true`: skripsi `ACTIVE` tanpa aktivitas 30 hari, CLR-009). Item memuat `lastActivityAt` dan `completedGuidanceSchedules` |
-| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif. `sourceSubmission.decisions` hanya untuk ADMIN & mahasiswa pemilik (UC-12); DOSEN menerima objek tanpa `decisions`. `revisions`, `guidanceSchedules`, dan `lecturerNotes` berisi maks. 20 item terbaru, jumlah lengkapnya di `counts`; daftar lengkap lewat endpoint SBS-08–SBS-10 |
+| `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja), `inactive` (hanya nilai `true`: skripsi `ACTIVE` tanpa aktivitas 30 hari, CLR-009). Item memuat `lastActivityAt`, `isInactive`, dan `completedGuidanceSchedules` |
+| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif dan field indikator yang sama dengan item daftar. `sourceSubmission.decisions` hanya untuk ADMIN & mahasiswa pemilik (UC-12); DOSEN menerima objek tanpa `decisions`. `revisions`, `guidanceSchedules`, dan `lecturerNotes` berisi maks. 20 item terbaru, jumlah lengkapnya di `counts`; daftar lengkap lewat endpoint SBS-08–SBS-10 |
 | `PATCH` | `/theses/:id/supervisor-assignment` | ADMIN | UC-04 | Body `{ supervisorId, endReason? }`. `endReason` wajib saat mengganti pembimbing |
 | `GET` | `/theses/:id/supervisor-assignments` | Semua (S) | UC-04, UC-12 | ADMIN melihat seluruh riwayat, DOSEN/MAHASISWA hanya assignment aktif |
 | `GET` | `/theses/:id/stage-history` | Semua (S) | UC-05, UC-10, UC-15 | Timeline tahap + `TITLE_SUBMITTED` dari `submittedAt` pengajuan asal |
 | `POST` | `/theses/:id/complete` | DOSEN (S) | UC-10 | CLR-001. Hanya dari `REVISION_IN_PROGRESS`, body `{ note? }` |
 | `POST` | `/theses/:id/cancel` | ADMIN | UC-05 | `DCR-001`. Body `{ reason }` (wajib, 10–500 karakter). Hanya dari `status = ACTIVE`; jadwal terbuka ikut dibatalkan |
-| `GET` | `/theses/:id/guidance-card` | Semua (S) | UC-05, UC-10, UC-15 | CLR-010. Kartu bimbingan: identitas, sesi `COMPLETED` beserta catatan tertaut, dan ringkasan `{ completed, minimum: 8, fulfilled }` |
+| `GET` | `/theses/:id/guidance-card` | Semua (S) | UC-05, UC-10, UC-15 | CLR-010. Tanpa query parameter. Isi: `thesis`, `student` (nama, NIM), `supervisor` (aktif, atau terakhir dengan `isActive: false`), `sessions` (sesi `COMPLETED` urut waktu, maks. 100, masing-masing dengan `completedAt`, `completedBy`, dan `notes` tertaut), `summary { completed, minimum: 8, fulfilled }`, `truncated`, dan `generatedAt` |
 | `GET` | `/dashboard/summary` | Semua (S) | UC-05, UC-10, UC-15 | Ringkasan sesuai role (jumlah per status/tahap, jadwal mendatang). ADMIN: `inactiveTheses`; DOSEN: `inactiveStudents` (CLR-009) |
 
 Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).

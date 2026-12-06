@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
+import { InactivityNotice } from '../../components/ui/InactivityNotice';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -11,7 +13,7 @@ import { StageTimeline } from '../../components/ui/StageTimeline';
 import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDate } from '../../lib/format';
-import { PROGRESS_STEPS, THESIS_STATUS_LABEL } from '../../lib/labels';
+import { guidanceSessionLabel, MIN_GUIDANCE_SESSIONS, PROGRESS_STEPS, THESIS_STATUS_LABEL } from '../../lib/labels';
 import {
   completeThesis,
   fetchStageHistory,
@@ -107,6 +109,7 @@ export function DosenProgresView() {
                 <option key={item.id} value={item.id}>
                   {item.studentName}
                   {item.status !== 'ACTIVE' ? ` (${THESIS_STATUS_LABEL[item.status]})` : ''}
+                  {item.isInactive ? ' (tanpa aktivitas)' : ''}
                 </option>
               ))}
             </select>
@@ -115,6 +118,13 @@ export function DosenProgresView() {
           )
         }
       />
+
+      {thesis.isInactive && (
+        <InactivityNotice
+          lastActivityAt={thesis.lastActivityAt}
+          hint={`Juknis C.6.b: ingatkan ${thesis.studentName} dan informasikan ke program studi bila perlu.`}
+        />
+      )}
 
       {thesis.status === 'CANCELLED' && (
         <ThesisCancelledNotice
@@ -165,6 +175,19 @@ export function DosenProgresView() {
 
         <Card title="Aksi Dosen">
           <div className="flex flex-col gap-4 h-full">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
+              <div>
+                <p className="text-xs text-slate-500">Sesi bimbingan selesai</p>
+                <p className="text-lg font-bold text-slate-900">{guidanceSessionLabel(thesis.completedGuidanceSchedules)}</p>
+                <p className="text-[11px] text-slate-400">Aktivitas terakhir {formatDate(thesis.lastActivityAt)}</p>
+              </div>
+              <StatusBadge
+                label={thesis.completedGuidanceSchedules >= MIN_GUIDANCE_SESSIONS ? 'Terpenuhi' : 'Belum terpenuhi'}
+                tone={thesis.completedGuidanceSchedules >= MIN_GUIDANCE_SESSIONS ? 'success' : 'warning'}
+              />
+            </div>
+            <GuidanceCardLink thesisId={thesis.id} size="md" label="Lihat & Cetak Kartu Bimbingan" />
+
             <div className="flex items-start gap-3 text-sm text-slate-600">
               <FileText size={18} className="text-primary shrink-0 mt-0.5" />
               {thesis.status === 'ACTIVE' ? (

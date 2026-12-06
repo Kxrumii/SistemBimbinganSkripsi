@@ -1,5 +1,5 @@
 import { getPrismaClient } from '../../database/prisma.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import {
   GuidanceScheduleStatus,
   ThesisStage,
@@ -28,6 +28,73 @@ type AuthUser = { id: string; role: UserRole };
  * Jumlah totalnya dikirim di `counts`.
  */
 export const DETAIL_LIST_LIMIT = 20;
+
+/** CLR-009 (juknis C.6.b): skripsi ACTIVE tanpa aktivitas mahasiswa selama 30 hari ditandai. */
+export const INACTIVITY_DAYS = 30;
+/** CLR-009 / CLR-010 (juknis D.4): bimbingan minimal 8 kali. Indikator, bukan aturan pemblokiran. */
+export const MIN_GUIDANCE_SESSIONS = 8;
+/** CLR-010: batas pengaman jumlah sesi yang dimuat ke satu kartu bimbingan. */
+export const GUIDANCE_CARD_LIMIT = 100;
+
+const DAY_MS = 86_400_000;
+
+export function inactivityCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - INACTIVITY_DAYS * DAY_MS);
+}
+
+/**
+ * Skripsi ACTIVE tanpa satu pun aktivitas sejak `cutoff` (CLR-009). Aktivitas =
+ * pembuatan skripsi, riwayat tahap, event jadwal, dan upload revisi; catatan
+ * dosen tidak dihitung. Setara dengan `lastActivityAt < cutoff` di `loadActivity`.
+ */
+function inactiveWhere(cutoff: Date): Prisma.ThesisWhereInput {
+  return {
+    status: 'ACTIVE',
+    createdAt: { lt: cutoff },
+    stageHistories: { none: { changedAt: { gte: cutoff } } },
+    guidanceSchedules: { none: { events: { some: { createdAt: { gte: cutoff } } } } },
+    revisions: { none: { uploadedAt: { gte: cutoff } } },
+  };
+}
+
+interface ActivityInfo {
+  lastActivityAt: Date;
+  completedGuidanceSchedules: number;
+}
+
+/**
+ * Aktivitas terakhir dan jumlah sesi selesai untuk sekumpulan skripsi (satu
+ * halaman daftar). Satu query agregat ter-parameterisasi + satu groupBy.
+ */
+async function loadActivity(ids: string[]): Promise<Map<string, ActivityInfo>> {
+  const result = new Map<string, ActivityInfo>();
+  if (ids.length === 0) return result;
+  const prisma = getPrismaClient();
+  const idList = Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`));
+  const [activityRows, completedRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ id: string; lastActivityAt: Date }>>`
+      SELECT t."id"::text AS "id",
+        GREATEST(
+          t."createdAt",
+          (SELECT MAX(h."changedAt") FROM "ThesisStageHistory" h WHERE h."thesisId" = t."id"),
+          (SELECT MAX(e."createdAt") FROM "GuidanceScheduleEvent" e
+             JOIN "GuidanceSchedule" s ON s."id" = e."scheduleId" WHERE s."thesisId" = t."id"),
+          (SELECT MAX(r."uploadedAt") FROM "Revision" r WHERE r."thesisId" = t."id")
+        ) AS "lastActivityAt"
+      FROM "Thesis" t
+      WHERE t."id" IN (${idList})`,
+    prisma.guidanceSchedule.groupBy({
+      by: ['thesisId'],
+      where: { thesisId: { in: ids }, status: 'COMPLETED' },
+      _count: { _all: true },
+    }),
+  ]);
+  const completed = new Map(completedRows.map((row) => [row.thesisId, row._count._all]));
+  for (const row of activityRows) {
+    result.set(row.id, { lastActivityAt: row.lastActivityAt, completedGuidanceSchedules: completed.get(row.id) ?? 0 });
+  }
+  return result;
+}
 
 const thesisListInclude = {
   student: { select: { id: true, name: true, email: true } },
@@ -155,9 +222,15 @@ export interface ThesisListItem {
   student: { id: string; name: string; email: string };
   sourceSubmission: { id: string; status: TitleSubmissionStatus; submittedAt: Date | null };
   supervisor: ReturnType<typeof activeSupervisorOf>;
+  /** CLR-009: aktivitas mahasiswa terakhir; `isInactive` hanya untuk skripsi ACTIVE. */
+  lastActivityAt: Date;
+  isInactive: boolean;
+  /** CLR-009: jumlah jadwal COMPLETED, ditampilkan terhadap MIN_GUIDANCE_SESSIONS. */
+  completedGuidanceSchedules: number;
 }
 
-function toListItem(row: ThesisListRow): ThesisListItem {
+function toListItem(row: ThesisListRow, info: ActivityInfo | undefined, cutoff: Date): ThesisListItem {
+  const lastActivityAt = info?.lastActivityAt ?? row.createdAt;
   return {
     id: row.id,
     title: row.title,
@@ -168,14 +241,23 @@ function toListItem(row: ThesisListRow): ThesisListItem {
     student: row.student,
     sourceSubmission: row.sourceSubmission,
     supervisor: activeSupervisorOf(row),
+    lastActivityAt,
+    isInactive: row.status === 'ACTIVE' && lastActivityAt < cutoff,
+    completedGuidanceSchedules: info?.completedGuidanceSchedules ?? 0,
   };
 }
 
-function toDetail(row: ThesisDetailRow, user: AuthUser, completedSchedules: number) {
+async function toListItems(rows: ThesisListRow[], cutoff: Date): Promise<ThesisListItem[]> {
+  const info = await loadActivity(rows.map((row) => row.id));
+  return rows.map((row) => toListItem(row, info.get(row.id), cutoff));
+}
+
+function toDetail(row: ThesisDetailRow, user: AuthUser, info: ActivityInfo | undefined, cutoff: Date) {
   const assignment = row.supervisorAssignments[0];
   const { decisions: _decisions, ...sourceSubmission } = row.sourceSubmission;
+  const listItem = toListItem(row, info, cutoff);
   return {
-    ...toListItem(row),
+    ...listItem,
     supervisor: assignment
       ? {
           id: assignment.supervisor.id,
@@ -197,14 +279,14 @@ function toDetail(row: ThesisDetailRow, user: AuthUser, completedSchedules: numb
     counts: {
       revisions: row._count.revisions,
       guidanceSchedules: row._count.guidanceSchedules,
-      completedGuidanceSchedules: completedSchedules,
+      completedGuidanceSchedules: listItem.completedGuidanceSchedules,
       lecturerNotes: row._count.lecturerNotes,
     },
   };
 }
 
 /** Scope + filter; scope selalu menjadi bagian WHERE (diterapkan sebelum filter). */
-function buildThesisWhere(user: AuthUser, query: ListQuery): Prisma.ThesisWhereInput {
+function buildThesisWhere(user: AuthUser, query: ListQuery, cutoff: Date): Prisma.ThesisWhereInput {
   const clauses: Prisma.ThesisWhereInput[] = [thesisScope(user)];
 
   if (query.q !== undefined) {
@@ -232,12 +314,16 @@ function buildThesisWhere(user: AuthUser, query: ListQuery): Prisma.ThesisWhereI
     clauses.push({ supervisorAssignments: { some: { supervisorId, endedAt: null } } });
   }
 
+  // CLR-009: allowlist parser hanya menerima `true`.
+  if (query.filters.inactive === 'true') clauses.push(inactiveWhere(cutoff));
+
   return { AND: clauses };
 }
 
 export async function listTheses(user: AuthUser, query: ListQuery) {
   const prisma = getPrismaClient();
-  const where = buildThesisWhere(user, query);
+  const cutoff = inactivityCutoff();
+  const where = buildThesisWhere(user, query, cutoff);
   const [rows, totalItems] = await Promise.all([
     prisma.thesis.findMany({
       where,
@@ -248,7 +334,7 @@ export async function listTheses(user: AuthUser, query: ListQuery) {
     }),
     prisma.thesis.count({ where }),
   ]);
-  return { items: rows.map(toListItem), meta: listMeta(query, totalItems) };
+  return { items: await toListItems(rows, cutoff), meta: listMeta(query, totalItems) };
 }
 
 async function findThesisInScope(user: AuthUser, id: string) {
@@ -261,10 +347,8 @@ async function findThesisInScope(user: AuthUser, id: string) {
 export async function getThesisById(user: AuthUser, id: string) {
   const row = await findThesisInScope(user, id);
   if (!row) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
-  const completedSchedules = await getPrismaClient().guidanceSchedule.count({
-    where: { thesisId: row.id, status: 'COMPLETED' },
-  });
-  return toDetail(row, user, completedSchedules);
+  const info = await loadActivity([row.id]);
+  return toDetail(row, user, info.get(row.id), inactivityCutoff());
 }
 
 export interface StageHistoryItem {
@@ -476,12 +560,14 @@ async function findUpcomingSchedules(where: Prisma.GuidanceScheduleWhereInput) {
 export async function getDashboardSummary(user: AuthUser) {
   const prisma = getPrismaClient();
   const scope = thesisScope(user);
+  const cutoff = inactivityCutoff();
 
   if (user.role === 'ADMIN') {
-    const [submissionRows, stageRows, statusRows, schedules] = await Promise.all([
+    const [submissionRows, stageRows, statusRows, inactiveTheses, schedules] = await Promise.all([
       prisma.titleSubmission.groupBy({ by: ['status'], _count: { _all: true } }),
       prisma.thesis.groupBy({ by: ['currentStage'], _count: { _all: true } }),
       prisma.thesis.groupBy({ by: ['status'], _count: { _all: true } }),
+      prisma.thesis.count({ where: inactiveWhere(cutoff) }),
       findUpcomingSchedules({}),
     ]);
     return {
@@ -489,20 +575,23 @@ export async function getDashboardSummary(user: AuthUser) {
       titleSubmissions: fillSubmissionCounts(submissionRows),
       theses: fillStageCounts(stageRows),
       thesisStatuses: fillStatusCounts(statusRows),
+      inactiveTheses,
       upcomingSchedules: schedules,
     };
   }
 
   if (user.role === 'DOSEN') {
-    const [activeStudents, stageRows, schedules] = await Promise.all([
+    const [activeStudents, inactiveStudents, stageRows, schedules] = await Promise.all([
       // Skripsi COMPLETED tetap terlihat di `theses`, tapi tidak dihitung sebagai bimbingan aktif.
       prisma.thesis.count({ where: { AND: [scope, { status: 'ACTIVE' }] } }),
+      prisma.thesis.count({ where: { AND: [scope, inactiveWhere(cutoff)] } }),
       prisma.thesis.groupBy({ by: ['currentStage'], where: scope, _count: { _all: true } }),
       findUpcomingSchedules({ thesis: scope }),
     ]);
     return {
       role: 'DOSEN' as const,
       activeStudents,
+      inactiveStudents,
       theses: fillStageCounts(stageRows),
       upcomingSchedules: schedules,
     };
@@ -518,7 +607,93 @@ export async function getDashboardSummary(user: AuthUser) {
   ]);
   return {
     role: 'MAHASISWA' as const,
-    thesis: thesisRow ? toListItem(thesisRow) : null,
+    thesis: thesisRow ? (await toListItems([thesisRow], cutoff))[0] : null,
     upcomingSchedules: schedules,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Kartu bimbingan (CLR-010, juknis C.6.a dan D.4)
+// ---------------------------------------------------------------------------
+
+/**
+ * Rekap sesi bimbingan COMPLETED untuk dicetak. Scope sama dengan detail
+ * skripsi (di luar scope → 404). Pembimbing yang ditampilkan adalah yang
+ * aktif, atau yang terakhir bila skripsi tidak lagi punya pembimbing aktif.
+ */
+export async function getGuidanceCard(user: AuthUser, id: string) {
+  const prisma = getPrismaClient();
+  const row = await prisma.thesis.findFirst({
+    where: { id, ...thesisScope(user) },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      currentStage: true,
+      student: { select: { id: true, name: true, identityNumber: true } },
+      supervisorAssignments: {
+        orderBy: [{ endedAt: { sort: 'desc', nulls: 'first' } }, { assignedAt: 'desc' }],
+        take: 1,
+        select: {
+          assignedAt: true,
+          endedAt: true,
+          supervisor: { select: { id: true, name: true, identityNumber: true } },
+        },
+      },
+      guidanceSchedules: {
+        where: { status: 'COMPLETED' },
+        orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+        take: GUIDANCE_CARD_LIMIT,
+        select: {
+          id: true,
+          scheduledAt: true,
+          topic: true,
+          locationOrLink: true,
+          events: {
+            where: { eventType: 'COMPLETED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true, actor: { select: { id: true, name: true } } },
+          },
+          lecturerNotes: {
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, content: true, createdAt: true, author: { select: { id: true, name: true } } },
+          },
+        },
+      },
+      _count: { select: { guidanceSchedules: { where: { status: 'COMPLETED' } } } },
+    },
+  });
+  if (!row) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
+
+  const assignment = row.supervisorAssignments[0];
+  const completed = row._count.guidanceSchedules;
+  return {
+    thesis: { id: row.id, title: row.title, status: row.status, currentStage: row.currentStage },
+    student: row.student,
+    supervisor: assignment
+      ? {
+          ...assignment.supervisor,
+          assignedAt: assignment.assignedAt,
+          endedAt: assignment.endedAt,
+          isActive: assignment.endedAt === null,
+        }
+      : null,
+    sessions: row.guidanceSchedules.map((schedule, index) => {
+      const completion = schedule.events[0];
+      return {
+        number: index + 1,
+        id: schedule.id,
+        scheduledAt: schedule.scheduledAt,
+        topic: schedule.topic,
+        locationOrLink: schedule.locationOrLink,
+        completedAt: completion?.createdAt ?? null,
+        completedBy: completion?.actor ?? null,
+        notes: schedule.lecturerNotes,
+      };
+    }),
+    summary: { completed, minimum: MIN_GUIDANCE_SESSIONS, fulfilled: completed >= MIN_GUIDANCE_SESSIONS },
+    truncated: completed > row.guidanceSchedules.length,
+    generatedAt: new Date(),
   };
 }

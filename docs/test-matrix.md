@@ -89,6 +89,14 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F8-04 | Penghentian skripsi (DCR-001) | Dua penghentian bersamaan | A | N | Satu `200`, satu `409 THESIS_CANCELLED`, tepat satu baris riwayat | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F8-05 | Satu skripsi per mahasiswa (DCR-001) | Skripsi `ACTIVE` kedua untuk mahasiswa yang sama | — | N | Ditolak index `Thesis_one_open_per_student` (`P2002`); diterima setelah skripsi lama `CANCELLED` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F8-06 | Satu skripsi per mahasiswa (DCR-001) | Pengajuan judul oleh mahasiswa yang sudah punya skripsi `ACTIVE`/`COMPLETED` | M, A | N | `409 THESIS_ALREADY_EXISTS` | SBS-07 | Belum diuji |
+| F9-01 | Tanpa aktivitas (CLR-009) | `GET /theses?inactive=true` | A, D | P | Hanya skripsi `ACTIVE` tanpa aktivitas 30 hari; catatan dosen tidak dihitung; skripsi `CANCELLED` tidak ikut; batas 29,5 dan 30,5 hari | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F9-02 | Tanpa aktivitas (CLR-009) | Field `lastActivityAt`, `isInactive`, `completedGuidanceSchedules` di daftar, detail, dan dashboard mahasiswa | A, D, M | P | Nilai sesuai aktivitas terakhir (event jadwal, riwayat tahap, pembuatan) dan jumlah sesi `COMPLETED` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F9-03 | Tanpa aktivitas (CLR-009) | Dashboard `inactiveTheses` / `inactiveStudents` | A, D | P | Sama dengan total `GET /theses?inactive=true` dalam scope role | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F9-04 | Tanpa aktivitas (CLR-009) | `inactive` bernilai selain `true` | A | N | `400 VALIDATION_ERROR` + `details` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-01 | Kartu bimbingan (CLR-010) | Kartu skripsi dengan 8 sesi selesai | M | P | Sesi `COMPLETED` urut waktu dengan aktor penanda selesai dan catatan tertaut; jadwal lain tidak ikut; `fulfilled: true` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-02 | Kartu bimbingan (CLR-010) | Kurang dari 8 sesi | A | P | `fulfilled: false` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-03 | Kartu bimbingan (CLR-010) | Akses di luar scope, tanpa sesi, ID/query tidak valid | A, D, M | N | Dosen lain dan mahasiswa lain → `404`; tanpa sesi → `401`; ID bukan UUID atau query asing → `400` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-04 | Kartu bimbingan (CLR-010) | Tampilan cetak | A, D, M | P | Sidebar dan tombol tersembunyi saat print, kolom "Paraf" tersedia | SBS-22, `docs/testing.md` (Playwright) | Lulus (manual) |
 
 ## 5. Keamanan lintas fitur
 

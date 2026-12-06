@@ -1,4 +1,4 @@
-import { BookOpen, Calendar, CheckCircle2, Clock, Users } from 'lucide-react';
+import { BookOpen, Calendar, CheckCircle2, Clock, Hourglass, Users } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -8,7 +8,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../contexts/useAuth';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDateTime } from '../../lib/format';
-import { SCHEDULE_STATUS_LABEL } from '../../lib/labels';
+import { INACTIVITY_DAYS, SCHEDULE_STATUS_LABEL } from '../../lib/labels';
 import { fetchDashboardSummary } from '../../lib/monitoringApi';
 
 export function DosenDashboard() {
@@ -28,6 +28,12 @@ export function DosenDashboard() {
       value: String(summary.activeStudents),
       hint: 'Assignment aktif',
       icon: Users,
+    },
+    {
+      label: 'Tanpa Aktivitas',
+      value: String(summary.inactiveStudents),
+      hint: `Lebih dari ${INACTIVITY_DAYS} hari, perlu diingatkan`,
+      icon: Hourglass,
     },
     {
       label: 'Menunggu Konfirmasi',
@@ -57,7 +63,7 @@ export function DosenDashboard() {
         description="Pantau mahasiswa bimbingan, permintaan jadwal, dan tahapan skripsi dari satu tempat."
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (

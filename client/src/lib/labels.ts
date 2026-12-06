@@ -54,3 +54,13 @@ export const THESIS_STATUS_LABEL: Record<'ACTIVE' | 'COMPLETED' | 'CANCELLED', s
   COMPLETED: 'Selesai',
   CANCELLED: 'Dihentikan',
 };
+
+/** CLR-009 (juknis D.4): bimbingan minimal 8 kali. Sama dengan `MIN_GUIDANCE_SESSIONS` di server. */
+export const MIN_GUIDANCE_SESSIONS = 8;
+/** CLR-009 (juknis C.6.b): batas hari tanpa aktivitas. Penanda dihitung server (`isInactive`). */
+export const INACTIVITY_DAYS = 30;
+
+/** Label penghitung sesi, mis. "3/8 sesi". */
+export function guidanceSessionLabel(completed: number): string {
+  return `${completed}/${MIN_GUIDANCE_SESSIONS} sesi`;
+}

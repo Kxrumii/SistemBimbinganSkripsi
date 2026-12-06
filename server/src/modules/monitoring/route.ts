@@ -8,6 +8,7 @@ import {
   cancelThesis,
   completeThesis,
   getDashboardSummary,
+  getGuidanceCard,
   getStageHistory,
   getThesisById,
   listTheses,
@@ -44,6 +45,13 @@ export function createMonitoringRouter(config: AppEnv): Router {
   router.get('/theses/:id/stage-history', authenticate, asyncHandler(async (req, res) => {
     const { id } = parseInput(idParamSchema, req.params);
     sendOk(res, await getStageHistory(req.auth!.user, id), 'Riwayat tahap diambil');
+  }));
+
+  // CLR-010: kartu bimbingan (sesi COMPLETED + catatan tertaut), scope sama dengan detail
+  router.get('/theses/:id/guidance-card', authenticate, asyncHandler(async (req, res) => {
+    const { id } = parseInput(idParamSchema, req.params);
+    rejectQueryParams(req.query);
+    sendOk(res, await getGuidanceCard(req.auth!.user, id), 'Kartu bimbingan diambil');
   }));
 
   // CLR-001 / UC-10: pembimbing aktif menandai selesai dari REVISION_IN_PROGRESS

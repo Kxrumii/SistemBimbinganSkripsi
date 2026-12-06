@@ -174,7 +174,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
   - Catatan dosen tidak dihitung, karena bukan laporan perkembangan dari mahasiswa.
 - **Tanpa aktivitas:** skripsi `ACTIVE` tanpa aktivitas selama **30 hari** (konstanta backend `INACTIVITY_DAYS = 30`, bukan kolom database).
   - `GET /theses?inactive=true` hanya mengembalikan skripsi tersebut, setelah scope role diterapkan.
-  - Setiap item daftar membawa `lastActivityAt`.
+  - Setiap item daftar (dan detail) membawa `lastActivityAt` serta `isInactive`, sehingga ambang 30 hari hanya dihitung di backend.
   - Dashboard menampilkan `inactiveTheses` (ADMIN) dan `inactiveStudents` (DOSEN, dalam scope).
 - **Penghitung sesi:** item daftar membawa `completedGuidanceSchedules`, yaitu jumlah jadwal `COMPLETED`. UI menampilkannya terhadap konstanta `MIN_GUIDANCE_SESSIONS = 8`.
 - **Sifat:** keduanya indikator, bukan aturan pemblokiran. Sistem tidak menegur atau melarang apa pun secara otomatis.
