@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   FileArchive,
@@ -10,25 +10,191 @@ import {
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/FormField';
-import { formatDate, formatFileSize } from '../../lib/format';
+import { API_BASE_PATH, apiFetch } from '../../lib/apiClient';
+import { formatFileSize } from '../../lib/format';
 import { cn } from '../../lib/utils';
-import { DEMO_REVISIONS } from '../../mocks/demoData';
 
-const SORTED_REVISIONS = [...DEMO_REVISIONS].sort(
-  (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-);
-const LATEST_VERSION = SORTED_REVISIONS[0]?.versionNumber ?? 0;
+interface ThesisSummary {
+  id: string;
+  title: string;
+  status: string;
+}
+
+interface RevisionItem {
+  id: string;
+  thesisId: string;
+  uploadedById: string;
+  versionNumber: number;
+  originalFileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  summaryOfChanges: string | null;
+  uploadedAt: string;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Terjadi kesalahan yang tidak diketahui.';
+}
 
 export function MahasiswaRevisiView() {
+  const [thesis, setThesis] = useState<ThesisSummary | null>(null);
+  const [revisions, setRevisions] = useState<RevisionItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [summary, setSummary] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [fileInputKey, setFileInputKey] = useState(0);
 
-  const filteredFiles = SORTED_REVISIONS.filter((file) => {
-    const keyword = searchTerm.toLowerCase();
-    return (
-      file.originalFileName.toLowerCase().includes(keyword) ||
-      (file.summaryOfChanges ?? '').toLowerCase().includes(keyword)
+  async function loadRevisions(thesisId: string) {
+    const response = await apiFetch<RevisionItem[]>(
+      `/theses/${encodeURIComponent(thesisId)}/revisions`,
     );
-  });
+    setRevisions(response.data);
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    async function initialize() {
+      setLoading(true);
+      setErrorMessage('');
+
+      try {
+        const response = await apiFetch<ThesisSummary[]>('/theses/mine');
+        if (!active) return;
+
+        const studentThesis = response.data[0] ?? null;
+        setThesis(studentThesis);
+
+        if (studentThesis) {
+          const revisionResponse = await apiFetch<RevisionItem[]>(
+            `/theses/${encodeURIComponent(studentThesis.id)}/revisions`,
+          );
+          if (!active) return;
+          setRevisions(revisionResponse.data);
+        } else {
+          setRevisions([]);
+        }
+      } catch (error) {
+        if (active) setErrorMessage(getErrorMessage(error));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void initialize();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isThesisReadOnly =
+    thesis?.status === 'COMPLETED' || thesis?.status === 'CANCELLED';
+
+  const latestVersion = useMemo(
+    () => revisions.reduce((latest, item) => Math.max(latest, item.versionNumber), 0),
+    [revisions],
+  );
+
+  const filteredFiles = useMemo(() => {
+    const keyword = searchTerm.trim().toLowerCase();
+
+    return [...revisions]
+      .sort(
+        (a, b) =>
+          new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
+      )
+      .filter(
+        (file) =>
+          file.originalFileName.toLowerCase().includes(keyword) ||
+          (file.summaryOfChanges ?? '').toLowerCase().includes(keyword),
+      );
+  }, [revisions, searchTerm]);
+
+  async function handleUpload() {
+    if (!thesis || !selectedFile || uploading) return;
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('summaryOfChanges', summary);
+
+      await apiFetch<RevisionItem>(
+        `/theses/${encodeURIComponent(thesis.id)}/revisions`,
+        {
+          method: 'POST',
+          body: formData,
+        },
+      );
+
+      await loadRevisions(thesis.id);
+      setSelectedFile(null);
+      setSummary('');
+      setFileInputKey((key) => key + 1);
+      setSuccessMessage('Berkas revisi berhasil diunggah.');
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDownload(revision: RevisionItem) {
+    if (downloadingId) return;
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setDownloadingId(revision.id);
+
+    try {
+      const response = await fetch(
+        `${API_BASE_PATH}/revisions/${encodeURIComponent(revision.id)}/download`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          headers: { Accept: '*/*' },
+        },
+      );
+
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(
+          payload?.error?.message ??
+            `Unduhan gagal dengan status ${response.status}.`,
+        );
+      }
+
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const disposition = response.headers.get('Content-Disposition') ?? '';
+      const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+      const regularName = /filename="([^"]+)"/i.exec(disposition);
+      const fileName = encodedName
+        ? decodeURIComponent(encodedName[1])
+        : regularName?.[1] ?? revision.originalFileName;
+
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-8 max-w-7xl mx-auto">
@@ -36,13 +202,22 @@ export function MahasiswaRevisiView() {
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="w-2 h-2 rounded-full bg-primary"></span>
-            <span className="text-xs font-bold tracking-wider uppercase text-primary">Penyimpanan Privat Berversi</span>
+            <span className="text-xs font-bold tracking-wider uppercase text-primary">
+              Penyimpanan Privat Berversi
+            </span>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Berkas Revisi Skripsi</h1>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+            Berkas Revisi Skripsi
+          </h1>
           <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-            Setiap unggahan menciptakan versi baru secara permanen. Berkas lama tetap tersimpan aman untuk jejak audit
-            bimbingan.
+            Setiap unggahan menciptakan versi baru secara permanen. Berkas lama
+            tetap tersimpan aman untuk jejak audit bimbingan.
           </p>
+          {thesis && (
+            <p className="text-sm font-medium text-slate-700 mt-3">
+              Skripsi: {thesis.title}
+            </p>
+          )}
         </div>
 
         <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2.5 rounded-full shadow-sm shrink-0">
@@ -51,27 +226,66 @@ export function MahasiswaRevisiView() {
         </div>
       </header>
 
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+        >
+          {successMessage}
+        </div>
+      )}
+
       <Card>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7">
-            <div className="group relative border-2 border-dashed border-slate-300 hover:border-primary hover:bg-primary/5 transition-all duration-300 rounded-2xl p-8 flex flex-col sm:flex-row items-center sm:items-start gap-5 cursor-pointer">
+            <div
+              className={cn(
+                'group relative border-2 border-dashed border-slate-300 hover:border-primary hover:bg-primary/5 transition-all duration-300 rounded-2xl p-8 flex flex-col sm:flex-row items-center sm:items-start gap-5',
+                thesis ? 'cursor-pointer' : 'opacity-60',
+              )}
+            >
               <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                 <UploadCloud size={24} />
               </div>
               <div className="text-center sm:text-left">
                 <h3 className="text-base font-bold text-slate-900">
                   Unggah Versi Revisi Terbaru
-                  <span className="text-primary ml-1">(Versi {LATEST_VERSION + 1})</span>
+                  <span className="text-primary ml-1">
+                    (Versi {latestVersion + 1})
+                  </span>
                 </h3>
                 <p className="text-sm text-slate-500 mt-1">
-                  Seret berkas PDF atau DOCX ke sini, atau klik untuk memilih file dari perangkat.
+                  Pilih berkas PDF atau DOCX dari perangkat. Ukuran maksimal 10
+                  MB.
                 </p>
+                {selectedFile && (
+                  <p className="text-sm font-semibold text-primary mt-3">
+                    File dipilih: {selectedFile.name}
+                  </p>
+                )}
               </div>
               <input
+                key={fileInputKey}
                 type="file"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                accept=".pdf,.docx"
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 aria-label="Pilih berkas revisi"
+                disabled={!thesis || isThesisReadOnly || loading || uploading}
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null;
+                  setSelectedFile(file);
+                  setErrorMessage('');
+                  setSuccessMessage('');
+                }}
               />
             </div>
           </div>
@@ -81,10 +295,26 @@ export function MahasiswaRevisiView() {
               label="Ringkasan Perubahan"
               hint="Opsional"
               placeholder="Contoh: Perbaikan rumusan masalah..."
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              disabled={!thesis || isThesisReadOnly || loading || uploading}
             />
-            <Button className="w-full">
-              <UploadCloud size={18} /> Unggah Berkas
+            <Button
+              className="w-full"
+              onClick={handleUpload}
+              disabled={!thesis || isThesisReadOnly || !selectedFile || loading || uploading}
+            >
+              <UploadCloud size={18} />
+              {uploading ? 'Mengunggah...' : 'Unggah Berkas'}
             </Button>
+            {isThesisReadOnly && (
+              <p className="text-xs text-amber-700">Skripsi sudah selesai atau dihentikan. Unggah revisi tidak tersedia.</p>
+            )}
+            {!thesis && !loading && (
+              <p className="text-xs text-amber-700">
+                Belum ada data skripsi yang terhubung dengan akun mahasiswa ini.
+              </p>
+            )}
           </div>
         </div>
       </Card>
@@ -94,7 +324,10 @@ export function MahasiswaRevisiView() {
         description="Daftar file yang tersimpan secara append-only."
         actions={
           <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              size={16}
+            />
             <input
               type="text"
               placeholder="Cari nama berkas..."
@@ -111,64 +344,95 @@ export function MahasiswaRevisiView() {
             <thead>
               <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
                 <th className="py-4 px-6 font-semibold whitespace-nowrap">Versi</th>
-                <th className="py-4 px-6 font-semibold min-w-[250px]">Nama Berkas & Ukuran</th>
-                <th className="py-4 px-6 font-semibold min-w-[200px]">Ringkasan</th>
+                <th className="py-4 px-6 font-semibold min-w-[250px]">
+                  Nama Berkas & Ukuran
+                </th>
+                <th className="py-4 px-6 font-semibold min-w-[200px]">
+                  Ringkasan
+                </th>
                 <th className="py-4 px-6 font-semibold">Waktu</th>
                 <th className="py-4 px-6 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredFiles.map((file) => {
-                const isLatest = file.versionNumber === LATEST_VERSION;
-                const isPdf = file.mimeType === 'application/pdf';
-                return (
-                  <tr key={file.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-4 px-6 align-top whitespace-nowrap">
-                      <span
-                        className={cn(
-                          'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold',
-                          isLatest ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 text-slate-600',
-                        )}
-                      >
-                        Versi {file.versionNumber} {isLatest && '(Terbaru)'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 align-top">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={cn(
-                            'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
-                            isPdf ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600',
-                          )}
-                        >
-                          {isPdf ? <FileText size={16} /> : <FileArchive size={16} />}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-slate-800">{file.originalFileName}</p>
-                          <p className="text-xs text-slate-500 mt-0.5">{formatFileSize(file.fileSizeBytes)}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 align-top text-slate-600">
-                      {file.summaryOfChanges ?? 'Tidak ada ringkasan.'}
-                    </td>
-                    <td className="py-4 px-6 align-top whitespace-nowrap text-slate-500">
-                      {formatDate(file.uploadedAt)}
-                    </td>
-                    <td className="py-4 px-6 align-top text-right">
-                      <Button variant="outline" size="sm">
-                        <Download size={14} /> Unduh
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {filteredFiles.length === 0 && (
+              {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500 text-sm">
-                    Tidak ada berkas yang cocok dengan pencarian Anda.
+                  <td colSpan={5} className="py-8 text-center text-slate-500">
+                    Memuat riwayat revisi...
                   </td>
                 </tr>
+              ) : (
+                <>
+                  {filteredFiles.map((file) => {
+                    const isLatest = file.versionNumber === latestVersion;
+                    const isPdf = file.mimeType === 'application/pdf';
+
+                    return (
+                      <tr key={file.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-4 px-6 align-top whitespace-nowrap">
+                          <span
+                            className={cn(
+                              'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold',
+                              isLatest
+                                ? 'bg-primary text-white shadow-sm'
+                                : 'bg-slate-100 text-slate-600',
+                            )}
+                          >
+                            Versi {file.versionNumber} {isLatest && '(Terbaru)'}
+                          </span>
+                        </td>
+                        <td className="py-4 px-6 align-top">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className={cn(
+                                'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
+                                isPdf
+                                  ? 'bg-red-50 text-red-600'
+                                  : 'bg-blue-50 text-blue-600',
+                              )}
+                            >
+                              {isPdf ? <FileText size={16} /> : <FileArchive size={16} />}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-slate-800">
+                                {file.originalFileName}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {formatFileSize(file.fileSizeBytes)}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-4 px-6 align-top text-slate-600">
+                          {file.summaryOfChanges ?? 'Tidak ada ringkasan.'}
+                        </td>
+                        <td className="py-4 px-6 align-top whitespace-nowrap text-slate-500">
+                          {new Date(file.uploadedAt).toLocaleString('id-ID')}
+                        </td>
+                        <td className="py-4 px-6 align-top text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={downloadingId !== null}
+                            onClick={() => void handleDownload(file)}
+                          >
+                            <Download size={14} />
+                            {downloadingId === file.id ? 'Mengunduh...' : 'Unduh'}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredFiles.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-slate-500 text-sm">
+                        {revisions.length === 0
+                          ? 'Belum ada berkas revisi yang diunggah.'
+                          : 'Tidak ada berkas yang cocok dengan pencarian Anda.'}
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
@@ -177,7 +441,8 @@ export function MahasiswaRevisiView() {
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-center sm:justify-start gap-2 text-slate-500">
           <Lock size={14} className="shrink-0" />
           <p className="text-xs">
-            Semua file disimpan di volume privat terisolasi dan hanya dapat diunduh melalui endpoint terotorisasi.
+            Semua file disimpan di volume privat terisolasi dan hanya dapat diunduh
+            melalui endpoint terotorisasi.
           </p>
         </div>
       </Card>

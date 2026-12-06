@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { AppEnv } from '../config/env.js';
+import type { PrismaClient } from '../generated/prisma/client.js';
 import { getPrismaClient } from '../database/prisma.js';
 import type { UserRole } from '../generated/prisma/enums.js';
 import { AppError } from '../utils/appError.js';
@@ -27,7 +28,7 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
   };
 }
 
-export function createAuthMiddlewares(config: AppEnv) {
+export function createAuthMiddlewares(config: AppEnv, prisma: PrismaClient = getPrismaClient()) {
   // Validasi JWT lalu cek sesi aktif di database
   const authenticate = asyncHandler(async (req, _res, next) => {
     const token: unknown = req.cookies?.[COOKIE_NAME];
@@ -42,7 +43,7 @@ export function createAuthMiddlewares(config: AppEnv) {
       throw new AppError(401, 'UNAUTHENTICATED', 'Sesi tidak valid');
     }
 
-    const session = await getPrismaClient().authSession.findUnique({
+    const session = await prisma.authSession.findUnique({
       where: { tokenId: payload.jti },
       include: { user: true },
     });
