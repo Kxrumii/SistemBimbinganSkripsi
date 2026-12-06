@@ -47,6 +47,7 @@ npm run test:db --workspace=server
 | `auth.test.ts` (`SBS-05`) | Login sukses/gagal (password salah, email tak terdaftar, akun `INACTIVE`), flag cookie development vs production, `/auth/me`, `/auth/csrf`, logout dengan/tanpa CSRF dan Origin sah, replay token setelah logout, sesi kedaluwarsa, akun dinonaktifkan saat sesi aktif, serta kode error sesuai kontrak (`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `CSRF_INVALID`, `VALIDATION_ERROR` + `details`) |
 | `rbac-scope.test.ts` (`SBS-05`) | Role check (`401`/`403`/`200`), ownership mahasiswa, akses dosen hanya untuk assignment aktif (mantan pembimbing ditolak), dan simulasi IDOR lintas mahasiswa/dosen yang dibalas `404` |
 | `monitoring.test.ts` (`SBS-11`) | Scope daftar `GET /theses` per role, allowlist filter/pagination/sort, `GET /theses/:id` + `/stage-history`, `POST /complete` (CLR-001), penolakan query param di `/dashboard/summary`, kode `CSRF_INVALID`, penyembunyian `sourceSubmission.decisions` untuk DOSEN (UC-12), filter `supervisorId` hanya pembimbing aktif, batas daftar turunan + `counts` di detail, `activeStudents` tanpa skripsi selesai, serta `POST /complete` bersamaan (tepat satu sukses) |
+| `title-submission.api.test.ts` (`SBS-07`) | Alur `/title-submissions` lewat HTTP: buat, ubah, kirim, tarik, ajukan ulang, mulai tinjau, tolak, dan setujui. Dua pembuatan bersamaan (satu `409 ACTIVE_SUBMISSION_EXISTS`), dua persetujuan bersamaan (satu Thesis), rollback saat pembuatan Thesis gagal, keputusan dari `SUBMITTED` ditolak (CLR-012), DCR-001 (`ACTIVE`/`COMPLETED` ditolak, `CANCELLED` boleh), RBAC-05/06, IDOR → `404`, CSRF, ID bukan UUID → `400`, serta kontrak daftar (`meta`, allowlist query, `from`/`to`) |
 
 ### Autentikasi & RBAC (`SBS-05`)
 
@@ -124,6 +125,58 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 ---
 
 ## 5. Log Hasil Pengujian
+
+### Verifikasi `SBS-07`: pengajuan dan persetujuan judul (6 Desember 2026, lokal)
+
+- **Perubahan:**
+  - Modul `server/src/modules/submission/` mengikuti pola modul monitoring: zod + `parseInput`, `parseListQuery`, `sendList`, `requireRole`, dan `createSubmissionRouter(config)`.
+  - CLR-012: keputusan judul hanya dari `UNDER_REVIEW`. Dokumen rancangan terdampak ikut diselaraskan (change register, `database/erd.md`, `api-contract.md`, UC-03).
+  - Halaman judul membaca `data` dan `meta` di tingkat atas, kartu ringkasan admin memakai `GET /dashboard/summary`, dan pesan `details` validasi ditampilkan.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build --workspace=client` lulus.
+  - `npm test --workspace=server` lulus `72/72` (4 test state machine).
+  - `npm run test:db --workspace=server` lulus `161/161`, termasuk `title-submission.api.test.ts` `29/29`. Test service dan test route bertiruan (mock) dari commit awal PR diganti test HTTP ini.
+  - Tidak ada perubahan schema atau migration.
+- **Uji mutasi** pada `title-submission.api.test.ts` (masing-masing dipulihkan setelahnya):
+
+  | Mutasi | Test gagal |
+  |---|---|
+  | Scope mahasiswa (`studentId`) dihapus | 4 |
+  | Pemetaan `ACTIVE_SUBMISSION_EXISTS` dihapus | 6 |
+  | CLR-012 dilonggarkan: transisi dan guard `updateMany` menerima `SUBMITTED` | 1 |
+  | Guard `updateMany` approve dihapus dan unique `sourceSubmissionId` tidak dipetakan | 1 |
+  | Cek skripsi `ACTIVE`/`COMPLETED` (DCR-001) dihapus | 2 |
+
+  Mutasi satu lapis saja (hanya tabel transisi, hanya guard `updateMany`, atau hanya kunci baris `User`) tidak menggagalkan test, karena lapis lain tetap menegakkan aturan yang sama: guard status, unique `sourceSubmissionId`, dan index `TitleSubmission_one_active_per_student`.
+- **Probe endpoint aktual (dev server + seed):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `GET /title-submissions?pageSize=2` (admin) | `200`, `data` array, `meta: {page:1, pageSize:2, totalItems:8, totalPages:4}` |
+  | `GET /title-submissions` (`mhs2`) | `200`, hanya pengajuan milik `mhs2` (`UNDER_REVIEW`) |
+  | `GET /title-submissions/abc` | `400 VALIDATION_ERROR`, `details: [{field:"id"}]` |
+  | `GET /title-submissions?foo=1` | `400 VALIDATION_ERROR`, `details: [{field:"foo"}]` |
+  | `GET /title-submissions` (`dosen1`) | `403 FORBIDDEN` |
+
+- **UI (Playwright + Brave headless, 43 pemeriksaan, lulus 3 kali berturut-turut):** dev server + PostgreSQL lokal, akun uji sementara (1 admin, 1 dosen, 3 mahasiswa) yang dihapus setelahnya. Screenshot dilampirkan di PR #40, tidak disimpan di repository.
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Mahasiswa: draf → ubah → kirim | Tombol nonaktif bila judul < 10 karakter, draf tersimpan, judul hasil ubah ikut terkirim, form terkunci selama pengajuan aktif |
+  | Admin: tinjau → tolak/setujui | Kartu ringkasan sama dengan `/dashboard/summary`, Setujui/Tolak hanya muncul pada `UNDER_REVIEW`, tolak tanpa catatan (atau hanya spasi) dicegah, setujui tanpa catatan berhasil, detail memuat label keputusan dan aktor |
+  | Admin: pencarian dan filter | Cari nama mahasiswa, filter status `Ditolak`, rentang tanggal satu hari (inklusif) |
+  | Mahasiswa setelah keputusan | Disetujui: form disembunyikan, monitoring progres menandai "Judul Disetujui". Ditolak: dapat mengajukan ulang, riwayat memuat keduanya |
+  | Keamanan dan peran | Judul `<img onerror>` tampil sebagai teks tanpa dieksekusi, dosen diarahkan ke dashboard dan tidak melihat menu Pengajuan Judul |
+  | Kondisi basi | Pengajuan aktif dibuat dari tab lain, lalu Kirim Usulan: pesan `409` tetap tampil setelah halaman dimuat ulang |
+  | Seluler 390 px | Tanpa scroll horizontal |
+
+  Tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login dan `409` yang memang diuji.
+- **Temuan UI yang diperbaiki** dari pengujian ini:
+  - Pesan error aksi mahasiswa (mis. `409 ACTIVE_SUBMISSION_EXISTS`) langsung terhapus oleh pemuatan ulang riwayat. Error pemuatan kini dipisah dari error aksi.
+  - Kartu draf menulis "Diajukan —". Kini "Dibuat" diikuti tanggal pembuatan selama belum dikirim, dan peringatan draf tidak lagi menyatakan mahasiswa tidak dapat mengajukan.
+  - Detail admin menampilkan enum mentah (`APPROVED`) tanpa aktor. Kini memuat `GET /title-submissions/:id` dan menampilkan label keputusan beserta nama admin, mis. "Disetujui oleh Admin Prodi".
+  - Label kartu ringkasan admin menjadi "Ringkasan seluruh pengajuan" karena angkanya dari `/dashboard/summary`.
+- **Di luar scope `SBS-07` (dicatat, tidak diubah):** kartu "Pembimbing" mahasiswa masih statis "Belum ditetapkan" (`SBS-06`), dan pada lebar 390 px sidebar shell memakan ruang sehingga input cari riwayat terpotong (layout bersama).
 
 ### Deploy manual `SBS-14`: `main` `9e99d11` ke server (6 Desember 2026)
 
