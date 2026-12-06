@@ -87,7 +87,7 @@ function ClampedNote({
     <div>
       <p
         ref={textRef}
-        className={`whitespace-pre-line break-words ${className} ${expanded ? '' : CLAMP_CLASS[lines]}`}
+        className={`whitespace-pre-line wrap-anywhere ${className} ${expanded ? '' : CLAMP_CLASS[lines]}`}
       >
         {note}
       </p>
@@ -515,10 +515,10 @@ useEffect(() => {
             </div>
 
             <div className="mt-6">
-              <h2 className="text-2xl font-bold text-slate-900 leading-snug">
+              <h2 className="text-2xl font-bold text-slate-900 leading-snug wrap-anywhere">
                 {displayedSubmission?.title ?? 'Belum ada pengajuan judul'}
               </h2>
-              <p className="text-sm text-slate-600 mt-4 leading-relaxed">
+              <p className="text-sm text-slate-600 mt-4 leading-relaxed wrap-anywhere">
                 {displayedSubmission?.abstract || 'Abstrak belum diisi.'}
               </p>
             </div>
@@ -606,7 +606,7 @@ useEffect(() => {
                         )}
                       </td>
                       <td className="py-5 px-4 sm:px-6 align-top">
-                        <div className="font-semibold text-slate-800 leading-relaxed">
+                        <div className="font-semibold text-slate-800 leading-relaxed wrap-anywhere">
                           {submission.title}
                         </div>
                       </td>

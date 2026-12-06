@@ -307,7 +307,7 @@ export function AdminJudulView() {
     {
       key: 'title',
       header: 'Judul',
-      className: 'max-w-md',
+      className: 'max-w-md wrap-anywhere',
     },
     {
       key: 'submittedAt',
@@ -586,7 +586,7 @@ export function AdminJudulView() {
                 <p className="text-xs font-semibold uppercase text-slate-400">
                   Judul
                 </p>
-                <p className="font-semibold text-slate-900">
+                <p className="font-semibold text-slate-900 wrap-anywhere">
                   {selectedSubmission.title}
                 </p>
               </div>
@@ -595,7 +595,7 @@ export function AdminJudulView() {
                 <p className="text-xs font-semibold uppercase text-slate-400">
                   Abstrak
                 </p>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600 wrap-anywhere">
                   {selectedSubmission.abstract || 'Abstrak belum diisi.'}
                 </p>
               </div>
@@ -630,7 +630,7 @@ export function AdminJudulView() {
                             </span>
                           )}
                         </p>
-                        <p className="mt-1 text-sm text-slate-600">
+                        <p className="mt-1 text-sm text-slate-600 whitespace-pre-line wrap-anywhere">
                           {decision.note || 'Tidak ada catatan.'}
                         </p>
                         <p className="mt-2 text-xs text-slate-400">
@@ -668,7 +668,7 @@ export function AdminJudulView() {
                     ? 'Setujui Pengajuan'
                     : 'Tolak Pengajuan'}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-sm text-slate-500 wrap-anywhere">
                   {reviewTarget.title}
                 </p>
               </div>
