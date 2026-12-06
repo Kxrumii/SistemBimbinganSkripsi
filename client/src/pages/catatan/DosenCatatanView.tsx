@@ -1,4 +1,5 @@
 import { MessageSquare, Send, ShieldAlert } from 'lucide-react';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Select, Textarea } from '../../components/ui/FormField';
@@ -72,6 +73,8 @@ export function DosenCatatanView() {
         }
       />
 
+      <DemoDataNotice issue="SBS-10" />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
         <div className="lg:col-span-7">
           <div className="flex items-center justify-between pb-6">
@@ -132,7 +135,7 @@ export function DosenCatatanView() {
 
               <div className="pt-2 flex justify-end gap-3">
                 <Button variant="outline">Batal</Button>
-                <Button type="submit">
+                <Button type="submit" disabled>
                   <Send size={16} /> Simpan
                 </Button>
               </div>

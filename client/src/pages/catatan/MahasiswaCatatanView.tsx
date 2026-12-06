@@ -1,4 +1,5 @@
 import { MessageSquare } from 'lucide-react';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { DEMO_NOTES, DEMO_REVISIONS, DEMO_THESIS } from '../../mocks/demoData';
 import { CatatanTimeline } from './CatatanTimeline';
@@ -28,6 +29,8 @@ export function MahasiswaCatatanView() {
           </select>
         }
       />
+
+      <DemoDataNotice issue="SBS-10" />
 
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">

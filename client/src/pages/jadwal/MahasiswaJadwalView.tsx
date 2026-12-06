@@ -1,5 +1,6 @@
 import { Calendar, ExternalLink, MapPin, Plus, Search, Send, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input, Textarea } from '../../components/ui/FormField';
@@ -59,11 +60,13 @@ export function MahasiswaJadwalView() {
             />
           </div>
 
-          <Button className="rounded-full whitespace-nowrap">
+          <Button className="rounded-full whitespace-nowrap" disabled>
             <Plus size={16} /> Ajukan Jadwal
           </Button>
         </div>
       </header>
+
+      <DemoDataNotice issue="SBS-08" />
 
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
         {FILTERS.map((filter, index) => (
@@ -182,7 +185,7 @@ export function MahasiswaJadwalView() {
                 <p>Slot yang diajukan akan diperiksa terhadap jadwal pembimbing sebelum disimpan.</p>
               </div>
 
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled>
                 <Send size={16} /> Kirim Pengajuan
               </Button>
             </form>

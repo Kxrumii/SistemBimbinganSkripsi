@@ -7,6 +7,7 @@ import {
   Search,
   UploadCloud,
 } from 'lucide-react';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/FormField';
@@ -51,6 +52,8 @@ export function MahasiswaRevisiView() {
         </div>
       </header>
 
+      <DemoDataNotice issue="SBS-09" />
+
       <Card>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center">
           <div className="lg:col-span-7">
@@ -82,7 +85,7 @@ export function MahasiswaRevisiView() {
               hint="Opsional"
               placeholder="Contoh: Perbaikan rumusan masalah..."
             />
-            <Button className="w-full">
+            <Button className="w-full" disabled>
               <UploadCloud size={18} /> Unggah Berkas
             </Button>
           </div>
