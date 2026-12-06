@@ -1,6 +1,7 @@
 import type {
   GuidanceScheduleStatus,
   ProgressStep,
+  ThesisStage,
   TitleSubmissionStatus,
   UserRole,
 } from '../types';
@@ -21,6 +22,14 @@ export const PROGRESS_STEPS: { key: ProgressStep; label: string }[] = [
   { key: 'COMPLETED', label: 'Selesai' },
 ];
 
+/**
+ * Opsi filter tahap untuk GET /theses. Hanya nilai enum ThesisStage —
+ * `TITLE_SUBMITTED` bukan nilai `currentStage` sehingga tidak ikut difilter.
+ */
+export const THESIS_STAGE_FILTER_OPTIONS: { key: ThesisStage; label: string }[] = PROGRESS_STEPS.filter(
+  (step): step is { key: ThesisStage; label: string } => step.key !== 'TITLE_SUBMITTED',
+);
+
 export const SUBMISSION_STATUS_LABEL: Record<TitleSubmissionStatus, string> = {
   DRAFT: 'Draf',
   SUBMITTED: 'Diajukan',
@@ -38,3 +47,20 @@ export const SCHEDULE_STATUS_LABEL: Record<GuidanceScheduleStatus, string> = {
   CANCELLED: 'Dibatalkan',
   COMPLETED: 'Selesai',
 };
+
+/** Status skripsi (`Thesis.status`). `CANCELLED` = dihentikan prodi (DCR-001). */
+export const THESIS_STATUS_LABEL: Record<'ACTIVE' | 'COMPLETED' | 'CANCELLED', string> = {
+  ACTIVE: 'Aktif',
+  COMPLETED: 'Selesai',
+  CANCELLED: 'Dihentikan',
+};
+
+/** CLR-009 (juknis D.4): bimbingan minimal 8 kali. Sama dengan `MIN_GUIDANCE_SESSIONS` di server. */
+export const MIN_GUIDANCE_SESSIONS = 8;
+/** CLR-009 (juknis C.6.b): batas hari tanpa aktivitas. Penanda dihitung server (`isInactive`). */
+export const INACTIVITY_DAYS = 30;
+
+/** Label penghitung sesi, mis. "3/8 sesi". */
+export function guidanceSessionLabel(completed: number): string {
+  return `${completed}/${MIN_GUIDANCE_SESSIONS} sesi`;
+}

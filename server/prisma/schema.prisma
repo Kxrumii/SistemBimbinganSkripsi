@@ -1,5 +1,5 @@
 // Schema database Sistem Bimbingan Skripsi (Kelompok A4).
-// Sumber: ERD baseline v1.0 (docs/design/baseline-v1.0/erd.drawio) dan kamus data database/erd.md.
+// Sumber: ERD baseline v1.0 (docs/design/baseline-v1.0/erd.drawio) dan kamus data database/erd.md (v1.1, DCR-001).
 // Perubahan struktur wajib dicatat sebagai DCR di docs/design/change-register.md sebelum schema diubah.
 
 generator client {
@@ -57,6 +57,8 @@ enum ThesisStage {
 enum ThesisStatus {
   ACTIVE
   COMPLETED
+  // DCR-001 / ADR-019: dihentikan prodi, baca-saja.
+  CANCELLED
 }
 
 enum GuidanceScheduleStatus {
@@ -170,6 +172,8 @@ model Thesis {
   lecturerNotes         LecturerNote[]
   stageHistories        ThesisStageHistory[]
 
+  // Satu skripsi ACTIVE/COMPLETED per mahasiswa (DCR-001 / ADR-019).
+  @@unique([studentId], map: "Thesis_one_open_per_student", where: raw("(status = ANY (ARRAY['ACTIVE'::\"ThesisStatus\", 'COMPLETED'::\"ThesisStatus\"]))"))
   @@index([studentId])
   @@index([currentStage])
   @@index([status])
