@@ -126,6 +126,35 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Perbaikan `SBS-07`: teks panjang tanpa spasi di halaman judul (6 Desember 2026, lokal)
+
+- **Temuan:** uji manual Project Owner di staging memakai catatan penolakan 493 karakter tanpa spasi. Browser tidak dapat memotong teks seperti itu, sehingga kolom "Catatan Admin" melebar ke kanan dan tombol "Selengkapnya" tidak muncul di tabel (teks tetap satu baris), sementara di kartu tombolnya muncul. Reproduksi lokal dengan judul 255, abstrak 600, dan catatan 500 karakter tanpa spasi menunjukkan masalah yang sama di tempat lain:
+
+  | Tempat | Sebelum perbaikan |
+  |---|---|
+  | Tabel riwayat mahasiswa | Tabel melebar 6.494 px di kontainer 789 px, catatan tidak terpotong |
+  | Kartu status mahasiswa (desktop dan 390 px) | Judul dan abstrak keluar dari kartu |
+  | Tabel admin | Tabel melebar 2.240 px di kontainer 1.224 px |
+  | Detail admin | Judul, abstrak, dan catatan keputusan keluar dari dialog |
+
+  Pengujian sebelumnya hanya memakai kalimat berspasi.
+- **Perubahan (frontend saja):** utility Tailwind `wrap-anywhere` (`overflow-wrap: anywhere`) pada teks yang ditulis pengguna, yaitu judul, abstrak, dan catatan keputusan di halaman mahasiswa dan admin, termasuk dialog keputusan admin. Utility ini tidak dipasang global supaya kolom tanggal dan badge status tidak ikut terpotong di tengah kata. Catatan keputusan di detail admin juga mempertahankan baris baru (`whitespace-pre-line`).
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** 79 pemeriksaan lulus 2 kali berturut-turut tanpa error JS. Skenario teks tanpa spasi (8 pemeriksaan) gagal 6 pada kode sebelum perbaikan dan lulus seluruhnya setelahnya. Pemeriksaan mencakup tidak ada elemen teks yang lebih lebar dari kotaknya, tabel desktop tidak melebar, halaman tanpa scroll horizontal, dan sel catatan tanpa spasi tetap terpotong dua baris dengan tombol "Selengkapnya".
+- **Di luar perubahan ini:** nama dan email pengguna dikelola admin (`SBS-06`) dan tidak diuji dengan teks tanpa spasi.
+
+### Perbaikan `SBS-07`: catatan panjang di halaman judul mahasiswa (6 Desember 2026, lokal)
+
+- **Temuan:** catatan keputusan dibatasi 500 karakter (validasi zod dan `maxLength` textarea admin). Kolom "Catatan Admin" di tabel riwayat sempit, sehingga catatan 500 karakter membuat satu baris riwayat sangat tinggi. Di seluler, kartu status juga memanjang sekitar 25 baris.
+- **Perubahan (frontend saja):** komponen `ClampedNote` memotong catatan, dua baris di tabel riwayat dan empat baris di kartu status, dengan tombol "Selengkapnya"/"Sembunyikan" (`aria-expanded`). Tombol hanya muncul bila teks benar-benar terpotong, diukur dengan `ResizeObserver`. Kolom catatan diberi lebar minimum 14rem.
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** 71 pemeriksaan lulus 2 kali berturut-turut tanpa error JS. Pemeriksaan baru di desktop 1440 px dan seluler 390 px:
+  - catatan tepat 500 karakter diterima API, 501 karakter ditolak `400 VALIDATION_ERROR`;
+  - kartu status setinggi empat baris (80 px pada line-height 20 px) dan sel tabel setinggi dua baris (40 px), masing-masing dengan tombol "Selengkapnya";
+  - "Selengkapnya" membuka teks penuh dan "Sembunyikan" memotong kembali, di kartu maupun di tabel;
+  - halaman tanpa scroll horizontal;
+  - catatan pendek ("Ruang lingkup terlalu luas.") tampil tanpa tombol, di kartu maupun di tabel.
+
 ### Perbaikan `SBS-07`: catatan keputusan admin di halaman mahasiswa (6 Desember 2026, lokal)
 
 - **Temuan:** saat uji manual di staging, catatan penolakan admin tidak terlihat oleh mahasiswa. API sudah mengirim `decisions` beserta `note`, tetapi halaman judul mahasiswa tidak menampilkannya. UC-12 mewajibkan mahasiswa melihat keputusan dan catatan admin. Pemeriksaan UI sebelumnya hanya memeriksa catatan di detail admin.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Calendar, Plus, Search, Send, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -45,6 +45,63 @@ function latestReviewNote(submission: Submission | undefined | null) {
     (decision) =>
       (decision.decision === 'APPROVED' || decision.decision === 'REJECTED') &&
       decision.note,
+  );
+}
+
+// Kelas ditulis lengkap agar terdeteksi Tailwind saat build.
+const CLAMP_CLASS = { 2: 'line-clamp-2', 4: 'line-clamp-4' } as const;
+
+/**
+ * Catatan admin (maks. 500 karakter) dipotong beberapa baris dan dapat dibuka penuh.
+ * Tombol hanya muncul bila teks memang terpotong pada lebar saat ini.
+ */
+function ClampedNote({
+  note,
+  lines,
+  className = '',
+}: {
+  note: string | null | undefined;
+  lines: keyof typeof CLAMP_CLASS;
+  className?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const textRef = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    const element = textRef.current;
+    if (!element || expanded) return;
+
+    const measure = () =>
+      setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    measure();
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [note, expanded]);
+
+  if (!note) return <span>—</span>;
+
+  return (
+    <div>
+      <p
+        ref={textRef}
+        className={`whitespace-pre-line wrap-anywhere ${className} ${expanded ? '' : CLAMP_CLASS[lines]}`}
+      >
+        {note}
+      </p>
+      {(overflowing || expanded) && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="mt-1 text-xs font-semibold text-primary hover:underline"
+        >
+          {expanded ? 'Sembunyikan' : 'Selengkapnya'}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -458,10 +515,10 @@ useEffect(() => {
             </div>
 
             <div className="mt-6">
-              <h2 className="text-2xl font-bold text-slate-900 leading-snug">
+              <h2 className="text-2xl font-bold text-slate-900 leading-snug wrap-anywhere">
                 {displayedSubmission?.title ?? 'Belum ada pengajuan judul'}
               </h2>
-              <p className="text-sm text-slate-600 mt-4 leading-relaxed">
+              <p className="text-sm text-slate-600 mt-4 leading-relaxed wrap-anywhere">
                 {displayedSubmission?.abstract || 'Abstrak belum diisi.'}
               </p>
             </div>
@@ -477,9 +534,11 @@ useEffect(() => {
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Catatan dari admin ({formatDate(displayedReviewNote.createdAt)})
                 </p>
-                <p className="mt-1 text-sm text-slate-800 whitespace-pre-line">
-                  {displayedReviewNote.note}
-                </p>
+                <ClampedNote
+                  note={displayedReviewNote.note}
+                  lines={4}
+                  className="mt-1 text-sm text-slate-800"
+                />
               </div>
             )}
 
@@ -532,7 +591,7 @@ useEffect(() => {
                     <th className="py-4 px-6 font-semibold">Tanggal</th>
                     <th className="py-4 px-6 font-semibold w-1/2">Judul</th>
                     <th className="py-4 px-6 font-semibold">Status</th>
-                    <th className="py-4 px-6 font-semibold">Catatan Admin</th>
+                    <th className="py-4 px-6 font-semibold min-w-56">Catatan Admin</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
@@ -547,7 +606,7 @@ useEffect(() => {
                         )}
                       </td>
                       <td className="py-5 px-6 align-top">
-                        <div className="font-semibold text-slate-800 leading-relaxed">
+                        <div className="font-semibold text-slate-800 leading-relaxed wrap-anywhere">
                           {submission.title}
                         </div>
                       </td>
@@ -557,8 +616,8 @@ useEffect(() => {
                           tone={STATUS_TONE[submission.status]}
                         />
                       </td>
-                      <td className="py-5 px-6 align-top text-slate-600 whitespace-pre-line">
-                        {latestReviewNote(submission)?.note ?? '—'}
+                      <td className="py-5 px-6 align-top text-slate-600 min-w-56">
+                        <ClampedNote note={latestReviewNote(submission)?.note} lines={2} />
                       </td>
                     </tr>
                   ))}
