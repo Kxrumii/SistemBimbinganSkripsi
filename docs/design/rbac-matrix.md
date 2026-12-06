@@ -69,7 +69,7 @@ Keterangan: **✓** diizinkan, **S** diizinkan hanya dalam scope sendiri, **—*
 4. **Endpoint nested dicek berantai.** Contoh: `GET /revisions/:id/download` memverifikasi Revision → Thesis → scope user sebelum stream file.
 5. **Mantan pembimbing tidak punya akses operasional.** Setelah `endedAt` terisi, dosen lama tidak dapat membaca atau menulis data Thesis tersebut.
 6. **Akun `INACTIVE` ditolak** pada login dan pada setiap request (sesi dicabut saat dinonaktifkan).
-7. **Thesis `COMPLETED` baca-saja** (CLR-001): aksi tulis dibalas `409 THESIS_COMPLETED`.
+7. **Thesis `COMPLETED` dan `CANCELLED` baca-saja** (CLR-001, `DCR-001`): aksi tulis dibalas `409 THESIS_COMPLETED` atau `409 THESIS_CANCELLED` sesuai statusnya.
 8. **Tidak membocorkan data sensitif:** `passwordHash`, `tokenId`, `storedFileName`, path file, dan detail error internal tidak pernah dikirim ke client.
 9. **Pesan bentrok jadwal tidak memuat identitas mahasiswa lain** (CLR-004).
 
