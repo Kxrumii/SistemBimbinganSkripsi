@@ -235,16 +235,37 @@ describe('Express API foundation', () => {
     assert.equal(body.error.code, 'NOT_FOUND');
   });
 
-  it('returns 400 JSON on malformed JSON request body', async () => {
-    const res = await fetch(`${baseUrl}/api/v1/health`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"broken": ',
-    });
-    assert.equal(res.status, 400);
-    const body = (await res.json()) as { success: boolean; error: { code: string } };
-    assert.equal(body.success, false);
-    assert.equal(body.error.code, 'INVALID_JSON');
+  it('maps client body errors to 400 VALIDATION_ERROR without logging them as server errors', async () => {
+    const cases: Array<[string, Record<string, string>, string, string]> = [
+      ['malformed JSON', {}, '{"broken": ', 'Format JSON pada body request tidak valid'],
+      ['body over 1 MB', {}, JSON.stringify({ a: 'x'.repeat(1_100_000) }), 'Ukuran body request melebihi batas'],
+      ['unsupported Content-Encoding', { 'Content-Encoding': 'x-unknown' }, '{}', 'Content-Encoding body request tidak didukung'],
+    ];
+    const logs: unknown[][] = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      logs.push(args);
+    };
+    try {
+      for (const [label, headers, payload, message] of cases) {
+        const res = await fetch(`${baseUrl}/api/v1/health`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: payload,
+        });
+        assert.equal(res.status, 400, label);
+        const body = (await res.json()) as {
+          success: boolean;
+          error: { code: string; message: string; details?: Array<{ field: string; message: string }> };
+        };
+        assert.equal(body.success, false, label);
+        assert.equal(body.error.code, 'VALIDATION_ERROR', label);
+        assert.deepEqual(body.error.details, [{ field: 'body', message }], label);
+      }
+    } finally {
+      console.error = origError;
+    }
+    assert.equal(logs.length, 0, 'kesalahan klien tidak dicatat sebagai error server');
   });
 });
 
@@ -291,7 +312,7 @@ describe('Error logging safeguards', () => {
       assert.deepEqual(capturedBody, {
         success: false,
         error: {
-          code: 'INTERNAL_SERVER_ERROR',
+          code: 'INTERNAL_ERROR',
           message: 'Terjadi kesalahan internal pada server',
         },
       });

@@ -57,6 +57,8 @@ Keterangan: **✓** diizinkan, **S** diizinkan hanya dalam scope sendiri, **—*
 | UC-15/UC-09 Baca catatan | ✓ | S | S |
 | UC-05/UC-10/UC-15 Lihat progres & timeline | ✓ | S | S |
 | UC-10 Tandai skripsi selesai (CLR-001) | — | S | — |
+| UC-05 Hentikan skripsi (`DCR-001`) | ✓ | — | — |
+| UC-05/UC-10/UC-15 Lihat & cetak kartu bimbingan (CLR-010) | ✓ | S | S |
 | Dashboard ringkasan | ✓ | S | S |
 
 ## Aturan anti-IDOR

@@ -25,7 +25,7 @@ export function Sidebar() {
       transition={{ type: "spring", stiffness: 300, damping: 30 }}
       onMouseEnter={() => setIsExpanded(true)}
       onMouseLeave={() => setIsExpanded(false)}
-      className="fixed top-3 left-3 sm:top-4 sm:left-4 h-[calc(100vh-24px)] sm:h-[calc(100vh-32px)] flex flex-col justify-between py-6 bg-gradient-to-b from-[#113d2f] via-[#144536] to-[#1b5e48] text-white z-50 shadow-2xl rounded-[2.5rem] overflow-hidden"
+      className="fixed top-3 left-3 sm:top-4 sm:left-4 h-[calc(100vh-24px)] sm:h-[calc(100vh-32px)] flex flex-col justify-between py-6 bg-gradient-to-b from-[#113d2f] via-[#144536] to-[#1b5e48] text-white z-50 shadow-2xl rounded-[2.5rem] overflow-hidden print:hidden"
     >
       <div className="flex flex-col gap-6 w-full">
         {/* Brand Header */}

@@ -1,6 +1,6 @@
-# Spesifikasi Use Case — Versi v1.0
+# Spesifikasi Use Case — Versi v1.1
 
-Diagram: [`baseline-v1.0/use-case-diagram.png`](baseline-v1.0/use-case-diagram.png) (sumber [`use-case-diagram.drawio`](baseline-v1.0/use-case-diagram.drawio)). Aktor, use case, dan relasi di bawah **sama persis** dengan baseline: 3 aktor, 15 use case inti, dan 5 use case pendukung (include/extend).
+Diagram: [`baseline-v1.0/use-case-diagram.png`](baseline-v1.0/use-case-diagram.png) (sumber [`use-case-diagram.drawio`](baseline-v1.0/use-case-diagram.drawio)). Aktor, use case, dan relasi di bawah **sama persis** dengan baseline: 3 aktor, 15 use case inti, dan 5 use case pendukung (include/extend). Versi v1.1 (`DCR-001`, CLR-007–CLR-011) hanya merinci alur di dalam use case yang ada, sehingga gambar diagram tidak berubah.
 
 Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data melewati pemeriksaan role dan scope di backend ([`rbac-matrix.md`](rbac-matrix.md)). Endpoint dirinci di [`api-contract.md`](api-contract.md). Tabel dirinci di [`../../database/erd.md`](../../database/erd.md).
 
@@ -8,8 +8,8 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 
 | Aktor | Role sistem | Deskripsi |
 |---|---|---|
-| Administrator | `ADMIN` | Pengelola program studi/sistem |
-| Dosen Pembimbing | `DOSEN` | Dosen yang menjadi pembimbing utama aktif suatu skripsi |
+| Administrator | `ADMIN` | Pengelola program studi/sistem; mewakili Program Studi (Kaprodi/operator prodi) yang mengesahkan proposal dan menetapkan pembimbing (CLR-011) |
+| Dosen Pembimbing | `DOSEN` | Dosen yang menjadi pembimbing utama aktif (Pembimbing I) suatu skripsi (CLR-011) |
 | Mahasiswa | `MAHASISWA` | Mahasiswa penyusun skripsi |
 
 ## Daftar use case
@@ -57,6 +57,7 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Aktor:** ADMIN.
 - **Alur utama:** admin melihat daftar pengguna (cari nama/email, filter role/status, pagination) → membuat akun (password di-hash) → mengubah data yang diizinkan → menonaktifkan akun.
 - **Aturan:** menonaktifkan akun mengisi `User.status = INACTIVE` dan mencabut semua sesi aktifnya. Akun tidak dihapus fisik agar riwayat akademik tetap utuh.
+- **Aturan role (CLR-007):** role hanya dapat diubah bila akun belum memiliki data akademik. Admin tidak dapat mengubah role akunnya sendiri.
 - **Data:** `User`, `AuthSession`.
 
 ### UC-03 — Tinjau & Putus Pengajuan Judul
@@ -77,9 +78,12 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 ### UC-05 — Monitor Seluruh Proses & Progres
 
 - **Aktor:** ADMIN.
-- **Alur utama:** admin melihat ringkasan dashboard (jumlah pengajuan per status, Thesis per tahap, jadwal mendatang) → membuka daftar Thesis (filter tahap/status/dosen, cari judul/mahasiswa) → melihat timeline tahap dan riwayat assignment.
+- **Alur utama:** admin melihat ringkasan dashboard (jumlah pengajuan per status, Thesis per tahap, jadwal mendatang, skripsi tanpa aktivitas) → membuka daftar Thesis (filter tahap/status/dosen/tanpa aktivitas, cari judul/mahasiswa) → melihat timeline tahap, riwayat assignment, dan kartu bimbingan.
+- **Indikator (CLR-009):** skripsi `ACTIVE` tanpa aktivitas mahasiswa selama 30 hari ditandai, dan jumlah sesi bimbingan selesai ditampilkan terhadap minimal 8 sesi.
+- **Kartu bimbingan (CLR-010):** admin dapat membuka dan mencetak kartu bimbingan setiap skripsi.
+- **Aksi tambahan (`DCR-001`):** admin dapat **menghentikan skripsi** `ACTIVE` dengan alasan wajib → `status = CANCELLED`, dicatat di `ThesisStageHistory` (`THESIS_CANCELLED`), dan jadwal yang masih terbuka ikut dibatalkan. Skripsi yang dihentikan bersifat baca-saja.
 - **Aturan:** progres berbasis tahapan, tanpa persentase.
-- **Data:** semua tabel (baca). **ADR:** ADR-009.
+- **Data:** semua tabel (baca); `Thesis`, `ThesisStageHistory`, `GuidanceSchedule`, `GuidanceScheduleEvent` (tulis, saat penghentian). **ADR:** ADR-009, ADR-019.
 
 ### UC-06 — Lihat Mahasiswa Bimbingan Aktif
 
@@ -93,7 +97,7 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Aktor:** DOSEN.
 - **Alur utama:** dosen melihat permintaan jadwal → mengonfirmasi (`CONFIRMED`) atau menolak (`REJECTED`) → setelah sesi berlangsung, menandai `COMPLETED`.
 - **Extend (reschedule & batal):** dosen dapat mengusulkan waktu baru, merespons usulan mahasiswa, atau membatalkan jadwal `CONFIRMED` dengan alasan.
-- **Aturan:** cek bentrok slot 60 menit (CLR-004). Jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002).
+- **Aturan:** cek bentrok slot 60 menit (CLR-004). Jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002). Permintaan yang waktunya sudah lewat tidak dapat dikonfirmasi; jadwal `CONFIRMED` yang lewat tetap dapat ditandai selesai (CLR-008).
 - **Data:** `GuidanceSchedule`, `GuidanceScheduleEvent`, `ThesisStageHistory`. **ADR:** ADR-008.
 
 ### UC-08 — Unduh & Tinjau Berkas Revisi
@@ -116,7 +120,8 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Aktor:** DOSEN.
 - **Alur utama:** dosen melihat tahap saat ini dan timeline milestone setiap mahasiswa bimbingan aktif.
 - **Aksi tambahan (CLR-001):** jika tahap `REVISION_IN_PROGRESS`, dosen dapat **menandai skripsi selesai** → `currentStage = COMPLETED`, `status = COMPLETED`, dicatat di `ThesisStageHistory`.
-- **Data:** `Thesis`, `ThesisStageHistory`, `SupervisorAssignment`. **ADR:** ADR-009.
+- **Indikator dan kartu (CLR-009, CLR-010):** dosen melihat jumlah sesi selesai terhadap minimal 8 sesi, penanda mahasiswa tanpa aktivitas 30 hari, dan kartu bimbingan yang dapat dicetak.
+- **Data:** `Thesis`, `ThesisStageHistory`, `SupervisorAssignment`, `GuidanceSchedule`, `LecturerNote`. **ADR:** ADR-009.
 
 ### UC-11 — Ajukan & Tarik Pengajuan Judul
 
@@ -124,7 +129,8 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Alur utama:** mahasiswa membuat pengajuan (`DRAFT`), mengisi judul dan abstrak, lalu mengirim (`SUBMITTED`).
 - **Tarik:** pengajuan `DRAFT`/`SUBMITTED`/`UNDER_REVIEW` dapat ditarik (`WITHDRAWN`) dan dicatat di `SubmissionDecision`.
 - **Aturan:** maksimal satu pengajuan aktif, ditegakkan oleh partial unique index. Pengajuan ulang membuat record baru. `studentId` diambil dari sesi.
-- **Data:** `TitleSubmission`, `SubmissionDecision`. **ADR:** ADR-006, CLR-005.
+- **Aturan skripsi (`DCR-001`):** mahasiswa yang sudah memiliki skripsi `ACTIVE`/`COMPLETED` tidak dapat mengajukan judul baru (`409 THESIS_ALREADY_EXISTS`). Ganti judul dilakukan setelah prodi menghentikan skripsi lama.
+- **Data:** `TitleSubmission`, `SubmissionDecision`, `Thesis` (baca). **ADR:** ADR-006, ADR-019, CLR-005.
 
 ### UC-12 — Lihat Status Judul & Pembimbing
 
@@ -137,7 +143,7 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Aktor:** MAHASISWA.
 - **Alur utama:** mahasiswa mengajukan jadwal (waktu, topik, lokasi/tautan) untuk Thesis miliknya → status `PENDING` → memantau respons dosen.
 - **Extend (reschedule & batal):** mahasiswa dapat mengusulkan waktu baru, merespons usulan dosen, atau membatalkan dengan alasan.
-- **Aturan:** Thesis harus memiliki pembimbing aktif. Cek bentrok slot 60 menit (CLR-004). Pesan bentrok tidak menampilkan data mahasiswa lain.
+- **Aturan:** Thesis harus memiliki pembimbing aktif. Cek bentrok slot 60 menit (CLR-004). Pesan bentrok tidak menampilkan data mahasiswa lain. Jadwal yang waktunya lewat ditandai "Terlewat" (CLR-008).
 - **Data:** `GuidanceSchedule`, `GuidanceScheduleEvent`. **ADR:** ADR-008.
 
 ### UC-14 — Upload & Unduh Riwayat Revisi
@@ -152,4 +158,5 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 
 - **Aktor:** MAHASISWA.
 - **Alur utama:** mahasiswa membaca catatan dosen pada Thesis miliknya (termasuk rantai koreksi) dan melihat tahap saat ini beserta timeline milestone.
-- **Data:** `LecturerNote`, `Thesis`, `ThesisStageHistory`, `TitleSubmission`. **ADR:** ADR-009, ADR-010.
+- **Indikator dan kartu (CLR-009, CLR-010):** mahasiswa melihat jumlah sesi selesai terhadap minimal 8 sesi dan dapat mencetak kartu bimbingan miliknya. Bila skripsi dihentikan (`DCR-001`), status dan alasannya ditampilkan.
+- **Data:** `LecturerNote`, `Thesis`, `ThesisStageHistory`, `TitleSubmission`, `GuidanceSchedule`. **ADR:** ADR-009, ADR-010.

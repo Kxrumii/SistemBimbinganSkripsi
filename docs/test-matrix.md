@@ -33,7 +33,7 @@ Kolom **Role**: `A` = `ADMIN`, `D` = `DOSEN`, `M` = `MAHASISWA`, `—` = tidak b
 |---|---|---|---|---|---|
 | CSRF-01 | Request tulis tanpa token CSRF / token salah | N | `403 CSRF_INVALID` | `auth.unit.test.ts`, `database/auth.test.ts` (logout) | Lulus (otomatis) |
 | CSRF-02 | Request tulis dengan `Origin` asing atau tanpa `Origin`/`Referer` | N | `403 CSRF_INVALID` | `auth.unit.test.ts`, `database/auth.test.ts` | Lulus (otomatis) |
-| CSRF-03 | Setiap endpoint tulis fitur (`POST`/`PATCH`/`DELETE`) memakai `csrfProtect` | N | `403` tanpa token | Per PR fitur | Belum diuji |
+| CSRF-03 | Setiap endpoint tulis fitur (`POST`/`PATCH`/`DELETE`) memakai `csrfProtect` | N | `403` tanpa token | Per PR fitur. `SBS-11`: `database/monitoring.test.ts` (`POST /theses/:id/complete`). `SBS-22`: `database/monitoring.test.ts` (`POST /theses/:id/cancel`) | Belum diuji (bagian `SBS-11` lulus) |
 
 ## 3. RBAC dan anti-IDOR
 
@@ -47,8 +47,8 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | RBAC-04 | Mantan pembimbing setelah assignment ditutup | N | `404` | `database/rbac-scope.test.ts` (mekanisme) | Lulus (otomatis) |
 | RBAC-05 | Dosen membuka `TitleSubmission` | N | `403` | `SBS-07` | Belum diuji |
 | RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body | N | Diabaikan, data milik user sesi | `SBS-07`–`SBS-10` | Belum diuji |
-| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-08`–`SBS-11` | Belum diuji |
-| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` | N | `409 THESIS_COMPLETED` | `SBS-08`–`SBS-11` | Belum diuji |
+| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-11`: `database/monitoring.test.ts` (`/theses/:id`, `stage-history`, `complete`). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
+| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` atau `CANCELLED` (DCR-001) | N | `409 THESIS_COMPLETED` / `409 THESIS_CANCELLED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-22`: `complete`/`cancel` pada Thesis `CANCELLED`, `cancel` pada Thesis `COMPLETED`. `SBS-08`–`SBS-10` menyusul lewat `assertThesisWritable` | Belum diuji (bagian `SBS-11` lulus) |
 | RBAC-09 | Response tidak memuat `passwordHash`, `tokenId`, `storedFileName`, atau path file | N | Field tidak ada | `database/auth.test.ts` (auth); fitur per PR | Belum diuji |
 
 ## 4. Fitur wajib A4
@@ -78,17 +78,34 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F6-01 | Catatan dosen | Tulis catatan dan koreksi | D | P | Koreksi merujuk catatan lama, catatan lama tidak berubah | SBS-10 | Belum diuji |
 | F6-02 | Catatan dosen | Ubah/hapus catatan | D | N | Tidak ada endpoint (append-only) | SBS-10 | Belum diuji |
 | F6-03 | Catatan dosen | Mahasiswa menulis catatan | M | N | `403` | SBS-10 | Belum diuji |
-| F7-01 | Monitoring progres | Timeline tahap sesuai CLR-002 | A, D, M | P | Urutan tahap benar, tanpa persentase | SBS-11 | Belum diuji |
-| F7-02 | Monitoring progres | Tandai selesai oleh pembimbing aktif | D | P | Hanya dari `REVISION_IN_PROGRESS`, Thesis jadi baca-saja | SBS-11 | Belum diuji |
-| F7-03 | Monitoring progres | Tandai selesai oleh `M`/`A` | A, M | N | `403` | SBS-11 | Belum diuji |
-| F7-04 | Dashboard | Ringkasan per role | A, D, M | P | Data hanya dalam scope role | SBS-11 | Belum diuji |
+| F7-01 | Monitoring progres | Timeline tahap sesuai CLR-002 | A, D, M | P | Urutan tahap benar, tanpa persentase | SBS-11, `database/monitoring.test.ts` (sisi baca; event pemicu tahap di `SBS-06`–`SBS-10`) | Lulus (otomatis) |
+| F7-02 | Monitoring progres | Tandai selesai oleh pembimbing aktif | D | P | Hanya dari `REVISION_IN_PROGRESS`, Thesis jadi baca-saja; dua request bersamaan → satu `200`, satu `409` | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F7-03 | Monitoring progres | Tandai selesai oleh `M`/`A` | A, M | N | `403` | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F7-04 | Dashboard | Ringkasan per role | A, D, M | P | Data hanya dalam scope role | SBS-11, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F7-05 | Pencarian dan filter | `q`, `stage`, `status`, `supervisorId`, pagination di `/theses` | A, D, M | P/N | Scope diterapkan sebelum filter; parameter asing/tidak valid → `400 VALIDATION_ERROR` + `details`; `supervisorId` hanya ADMIN dan hanya pembimbing aktif | SBS-11, `database/monitoring.test.ts`, `query.unit.test.ts` | Lulus (otomatis) |
+| F8-01 | Penghentian skripsi (DCR-001) | Admin menghentikan skripsi `ACTIVE` dengan alasan | A | P | `status = CANCELLED`, `currentStage` tetap, satu riwayat `THESIS_CANCELLED` berisi alasan dan aktor, jadwal terbuka ikut `CANCELLED` beserta event, jadwal `COMPLETED` tidak berubah | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-02 | Penghentian skripsi (DCR-001) | Penghentian oleh `D`/`M` | D, M | N | `403 FORBIDDEN` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-03 | Penghentian skripsi (DCR-001) | Alasan kosong atau kurang dari 10 karakter, ID tidak ada | A | N | `400 VALIDATION_ERROR` + `details`; ID acak → `404` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-04 | Penghentian skripsi (DCR-001) | Dua penghentian bersamaan | A | N | Satu `200`, satu `409 THESIS_CANCELLED`, tepat satu baris riwayat | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-05 | Satu skripsi per mahasiswa (DCR-001) | Skripsi `ACTIVE` kedua untuk mahasiswa yang sama | — | N | Ditolak index `Thesis_one_open_per_student` (`P2002`); diterima setelah skripsi lama `CANCELLED` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F8-06 | Satu skripsi per mahasiswa (DCR-001) | Pengajuan judul oleh mahasiswa yang sudah punya skripsi `ACTIVE`/`COMPLETED` | M, A | N | `409 THESIS_ALREADY_EXISTS` | SBS-07 | Belum diuji |
+| F9-01 | Tanpa aktivitas (CLR-009) | `GET /theses?inactive=true` | A, D | P | Hanya skripsi `ACTIVE` tanpa aktivitas 30 hari; catatan dosen tidak dihitung; skripsi `CANCELLED` tidak ikut; batas 29,5 dan 30,5 hari | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F9-02 | Tanpa aktivitas (CLR-009) | Field `lastActivityAt`, `isInactive`, `completedGuidanceSchedules` di daftar, detail, dan dashboard mahasiswa | A, D, M | P | Nilai sesuai aktivitas terakhir (event jadwal, riwayat tahap, pembuatan) dan jumlah sesi `COMPLETED` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F9-03 | Tanpa aktivitas (CLR-009) | Dashboard `inactiveTheses` / `inactiveStudents` | A, D | P | Sama dengan total `GET /theses?inactive=true` dalam scope role | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F9-04 | Tanpa aktivitas (CLR-009) | `inactive` bernilai selain `true` | A | N | `400 VALIDATION_ERROR` + `details` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-01 | Kartu bimbingan (CLR-010) | Kartu skripsi dengan 8 sesi selesai | M | P | Sesi `COMPLETED` urut waktu dengan aktor penanda selesai dan catatan tertaut; jadwal lain tidak ikut; `fulfilled: true` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-02 | Kartu bimbingan (CLR-010) | Kurang dari 8 sesi | A | P | `fulfilled: false` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-03 | Kartu bimbingan (CLR-010) | Akses di luar scope, tanpa sesi, ID/query tidak valid | A, D, M | N | Dosen lain dan mahasiswa lain → `404`; tanpa sesi → `401`; ID bukan UUID atau query asing → `400` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-04 | Kartu bimbingan (CLR-010) | Tampilan cetak | A, D, M | P | Sidebar dan tombol tersembunyi saat print, kolom "Paraf" tersedia | SBS-22, `docs/testing.md` (Playwright) | Lulus (manual) |
 
 ## 5. Keamanan lintas fitur
 
 | ID | Skenario | Hasil diharapkan | Bukti | Status |
 |---|---|---|---|---|
 | SEC-01 | Sink XSS di frontend: `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, URL `javascript:` | Ditolak `npm run lint` | `client/eslint.config.js` | Lulus (otomatis) |
-| SEC-02 | Error `500` di production | Pesan generik, tanpa stack trace atau secret di response dan log | `health.test.ts` | Lulus (otomatis) |
+| SEC-02 | Error `500` di production | `500 INTERNAL_ERROR` dengan pesan generik, tanpa stack trace atau secret di response dan log | `health.test.ts` | Lulus (otomatis) |
+| SEC-09 | Kesalahan body dari klien: JSON rusak, body > 1 MB, `Content-Encoding` tidak didukung | `400 VALIDATION_ERROR` + `details` field `body`, tidak dicatat sebagai error server | `health.test.ts` | Lulus (otomatis) |
+| SEC-10 | Kode error di luar kontrak atau status yang tidak cocok dipakai di server | Gagal `typecheck`; daftar kode sama persis dengan `api-contract.md` §1 | `appError.test.ts` | Lulus (otomatis) |
 | SEC-03 | Header keamanan (`helmet`, Nginx) | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada | Manual di domain | Belum diuji |
 | SEC-04 | IP klien di belakang rantai proxy production | IP publik klien, prefix `X-Forwarded-For` palsu diabaikan | `health.test.ts` | Lulus (otomatis) |
 | SEC-05 | Data seed | Hanya data sintetis `seed.example.test` | `database/integrity.test.ts` | Lulus (otomatis) |
