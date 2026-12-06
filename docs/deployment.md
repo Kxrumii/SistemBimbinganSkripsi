@@ -1,6 +1,6 @@
 # Panduan Deployment & Operasional Kontainer — Sistem Bimbingan Skripsi (Kelompok A4)
 
-> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Integrasi domain publik `sbs.kxrumii.my.id`, HTTPS, dan Cloudflare Tunnel dikerjakan pada `SBS-14` (konfigurasi rantai proxy di §5.1 sudah tersedia), sedangkan backup dan restore pada `SBS-15`.
+> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Domain `sbs.kxrumii.my.id` dengan HTTPS dan Cloudflare Tunnel sudah berjalan sebagai staging yang dikunci Basic Auth (rantai proxy §5.1, rilis manual §7). Finalisasi deployment tetap di `SBS-14`, sedangkan backup dan restore pada `SBS-15`.
 
 ---
 

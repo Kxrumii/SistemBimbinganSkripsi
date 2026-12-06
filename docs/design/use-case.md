@@ -66,7 +66,8 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Alur utama:** admin melihat daftar pengajuan (filter status, cari judul/mahasiswa) → membuka pengajuan `SUBMITTED` dan menandainya `UNDER_REVIEW` → memutus `APPROVED` atau `REJECTED` dengan catatan.
 - **Extend [Approved]:** dalam satu transaksi: status `APPROVED` + `SubmissionDecision` + `Thesis` baru (`currentStage = TITLE_APPROVED`, `status = ACTIVE`) + `ThesisStageHistory`.
 - **Include:** keputusan dicatat di `SubmissionDecision`.
-- **Data:** `TitleSubmission`, `SubmissionDecision`, `Thesis`, `ThesisStageHistory`. **ADR:** ADR-006, CLR-005.
+- **Aturan (CLR-012):** keputusan hanya dapat diberikan pada pengajuan `UNDER_REVIEW`.
+- **Data:** `TitleSubmission`, `SubmissionDecision`, `Thesis`, `ThesisStageHistory`. **ADR:** ADR-006, CLR-005, CLR-012.
 
 ### UC-04 — Tetapkan / Ganti Pembimbing Utama
 

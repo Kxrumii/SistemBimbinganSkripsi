@@ -67,6 +67,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | CLR-009 | 2026-12-06 | Indikator tanpa aktivitas dan penghitung minimal 8 sesi | SBS-22 | ADR-009, juknis C.6.b, D.4 | Project Owner |
 | CLR-010 | 2026-12-06 | Kartu bimbingan yang dapat dicetak | SBS-22 | ADR-009, juknis C.6.a | Project Owner |
 | CLR-011 | 2026-12-06 | Asumsi domain dan batasan sistem | SBS-16, SBS-22 | juknis D, E, F | Project Owner |
+| CLR-012 | 2026-12-06 | Keputusan judul wajib melalui peninjauan (`UNDER_REVIEW`) | SBS-07 | ADR-006, CLR-005, UC-03 | Project Owner |
 
 ### CLR-001 — Penanda skripsi selesai
 
@@ -119,8 +120,8 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | `DRAFT` | `DRAFT` (ubah isi) | Mahasiswa pemilik | `PATCH /title-submissions/:id` | — |
 | `DRAFT` | `SUBMITTED` | Mahasiswa pemilik | `POST /title-submissions/:id/submit` | — (mengisi `submittedAt`) |
 | `SUBMITTED` | `UNDER_REVIEW` | Admin | `POST /title-submissions/:id/start-review` | — |
-| `SUBMITTED`/`UNDER_REVIEW` | `APPROVED` | Admin | `PATCH /title-submissions/:id/review` | `APPROVED` + Thesis dibuat atomik |
-| `SUBMITTED`/`UNDER_REVIEW` | `REJECTED` | Admin | `PATCH /title-submissions/:id/review` | `REJECTED` (catatan wajib) |
+| `UNDER_REVIEW` *(diperketat CLR-012, semula juga `SUBMITTED`)* | `APPROVED` | Admin | `PATCH /title-submissions/:id/review` | `APPROVED` + Thesis dibuat atomik |
+| `UNDER_REVIEW` *(diperketat CLR-012, semula juga `SUBMITTED`)* | `REJECTED` | Admin | `PATCH /title-submissions/:id/review` | `REJECTED` (catatan wajib) |
 | `DRAFT`/`SUBMITTED`/`UNDER_REVIEW` | `WITHDRAWN` | Mahasiswa pemilik | `POST /title-submissions/:id/withdraw` | `WITHDRAWN` (`actorId` = mahasiswa) |
 
 - `APPROVED`, `REJECTED`, dan `WITHDRAWN` bersifat terminal. Isi pengajuan tidak dapat diubah setelah `DRAFT`.
@@ -208,3 +209,11 @@ Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Tekn
   - periode akademik dan angkatan;
   - impor akun massal atau SSO;
   - notifikasi email/WA.
+
+### CLR-012 — Keputusan judul wajib melalui peninjauan
+
+- **Celah:** tabel CLR-005 mengizinkan admin memutus pengajuan langsung dari `SUBMITTED`, sedangkan alur utama UC-03 selalu melewati `UNDER_REVIEW` (buka pengajuan, tandai sedang ditinjau, lalu putus). Kedua aturan berasal dari SBS-03 dan belum pernah diselaraskan.
+- **Aturan:** `PATCH /title-submissions/:id/review` hanya menerima pengajuan berstatus `UNDER_REVIEW`. Pengajuan `SUBMITTED` harus lebih dulu melewati `POST /title-submissions/:id/start-review`. Keputusan dari status lain ditolak `409 INVALID_STATE_TRANSITION`.
+- **Alasan:** status `UNDER_REVIEW` memberi tahu mahasiswa bahwa pengajuannya sedang diperiksa prodi, dan alur sistem sama dengan alur UC-03 yang tertulis.
+- **Dampak:** tidak ada struktur yang berubah. Enum `TitleSubmissionStatus`, tabel, dan diagram Use Case tetap. Diagram state di `database/erd.md` dan kontrak `/review` di `api-contract.md` disesuaikan. Penarikan oleh mahasiswa tetap boleh dari `DRAFT`, `SUBMITTED`, maupun `UNDER_REVIEW`.
+- **Implementasi:** `SBS-07`.

@@ -15,11 +15,18 @@ export interface ApiSuccessResponse<T> {
   meta?: ApiListMeta;
 }
 
+export interface ApiErrorDetail {
+  field: string;
+  message: string;
+}
+
 export interface ApiErrorResponse {
   success: false;
   error: {
     code: string;
     message: string;
+    /** Hanya pada `VALIDATION_ERROR` (api-contract §1). */
+    details?: ApiErrorDetail[];
   };
 }
 
@@ -32,12 +39,14 @@ export interface HealthStatusData {
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
+  public readonly details: ApiErrorDetail[];
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details: ApiErrorDetail[] = []) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -87,7 +96,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       payload && !payload.success
         ? payload.error.message
         : `Permintaan API gagal dengan status ${response.status}`;
-    throw new ApiClientError(response.status, code, message);
+    const details = payload && !payload.success ? (payload.error.details ?? []) : [];
+    throw new ApiClientError(response.status, code, message, details);
   }
 
   return payload;
