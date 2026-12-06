@@ -1,6 +1,6 @@
 # Spesifikasi Use Case — Versi v1.1
 
-Diagram: [`baseline-v1.0/use-case-diagram.png`](baseline-v1.0/use-case-diagram.png) (sumber [`use-case-diagram.drawio`](baseline-v1.0/use-case-diagram.drawio)). Aktor, use case, dan relasi di bawah **sama persis** dengan baseline: 3 aktor, 15 use case inti, dan 5 use case pendukung (include/extend). Versi v1.1 (`DCR-001`, CLR-007–CLR-011) hanya merinci alur di dalam use case yang ada, sehingga gambar diagram tidak berubah.
+Diagram: [`baseline-v1.0/use-case-diagram.png`](baseline-v1.0/use-case-diagram.png) (sumber [`use-case-diagram.drawio`](baseline-v1.0/use-case-diagram.drawio)). Aktor, use case, dan relasi di bawah **sama persis** dengan baseline: 3 aktor, 15 use case inti, dan 5 use case pendukung (include/extend). Versi v1.1 (`DCR-001`, CLR-007–CLR-013) hanya merinci alur di dalam use case yang ada, sehingga gambar diagram tidak berubah.
 
 Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data melewati pemeriksaan role dan scope di backend ([`rbac-matrix.md`](rbac-matrix.md)). Endpoint dirinci di [`api-contract.md`](api-contract.md). Tabel dirinci di [`../../database/erd.md`](../../database/erd.md).
 

@@ -11,7 +11,7 @@ export interface CardProps {
 
 export function Card({ title, description, actions, children, className }: CardProps) {
   return (
-    <section className={cn('bg-white rounded-3xl border border-slate-200 p-6 shadow-sm', className)}>
+    <section className={cn('bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm', className)}>
       {(title || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
           <div>

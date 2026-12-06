@@ -192,7 +192,7 @@ export function MahasiswaProgresView() {
   const thesis = summary.thesis;
   if (!thesis || !detail || !historyResult) {
     return (
-      <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+      <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
         <PageHeader
           eyebrow="Pelacakan Tahapan & Audit"
           title="Monitoring Progres"
@@ -265,7 +265,7 @@ export function MahasiswaProgresView() {
   const cancellation = thesis.status === 'CANCELLED' ? findCancellation(historyResult.history) : null;
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Pelacakan Tahapan & Audit"
         title="Monitoring Progres"
@@ -292,13 +292,13 @@ export function MahasiswaProgresView() {
       </Card>
 
       {/* ================= METRICS GRID ================= */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.label}
-              className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between"
+              className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm flex flex-col justify-between"
             >
               <div className="flex justify-between items-center mb-4">
                 <span className="text-sm font-semibold text-slate-500">{card.label}</span>
@@ -342,8 +342,8 @@ export function MahasiswaProgresView() {
             ))}
           </div>
 
-          <div className="flex items-center gap-3 w-full lg:w-auto">
-            <div className="relative w-full lg:w-64">
+          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+            <div className="relative w-full sm:w-64 lg:w-64">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
                 type="text"

@@ -4,7 +4,7 @@ Matriks ini membuktikan bahwa setiap kebutuhan tugas dan rencana awal (baseline 
 
 Status: `Rancangan` → `Diimplementasikan` (kode di `main`) → `Teruji` (bukti uji di `docs/testing.md`).
 
-Pembaruan terakhir: `SBS-07` (#40, pengajuan dan persetujuan judul, CLR-012) pada 6 Desember 2026. Sebelumnya `SBS-22` PR 2 (#38, CLR-009 dan CLR-010), `SBS-22` PR 1 (#37, `DCR-001`), dan `SBS-11` (#35).
+Pembaruan terakhir: `SBS-12` (#48, tampilan mobile dan sinkronisasi dokumen) dan `SBS-14` (deploy manual staging) pada 6 Desember 2026. Sebelumnya perbaikan `SBS-07` (#43, #45, #46), CLR-013 (#41), `SBS-07` (#40, pengajuan dan persetujuan judul, CLR-012), `SBS-22` PR 2 (#38, CLR-009 dan CLR-010), `SBS-22` PR 1 (#37, `DCR-001`), dan `SBS-11` (#35).
 
 ## 1. Fitur wajib Kelompok A4
 
@@ -52,7 +52,7 @@ Pembaruan terakhir: `SBS-07` (#40, pengajuan dan persetujuan judul, CLR-012) pad
 | Tanpa data pribadi nyata | Seed sintetis domain `seed.example.test` (`server/src/database/seed.ts`), dicek oleh `integrity.test.ts` | SBS-19 | Teruji (seed) |
 | Dockerfile dan Compose | `client/Dockerfile`, `server/Dockerfile`, `compose.yaml` | SBS-04 | Diimplementasikan |
 | Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Diimplementasikan (volume), uji persistensi di SBS-15 |
-| Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Rancangan |
+| Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Diimplementasikan (staging terkunci Basic Auth, deploy manual dan smoke test di `docs/testing.md`) |
 
 ## 4. Use case → Issue
 

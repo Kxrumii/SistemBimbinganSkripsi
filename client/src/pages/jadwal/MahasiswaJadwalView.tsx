@@ -1,5 +1,6 @@
 import { Calendar, ExternalLink, MapPin, Plus, Search, Send, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input, Textarea } from '../../components/ui/FormField';
@@ -36,21 +37,21 @@ function countByStatus(status: GuidanceScheduleStatus | null): number {
 
 export function MahasiswaJadwalView() {
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
+      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="w-2 h-2 rounded-full bg-primary"></span>
             <span className="text-xs font-bold tracking-wider uppercase text-primary">Penjadwalan & Anti-Bentrok</span>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Jadwal Bimbingan</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Jadwal Bimbingan</h1>
           <p className="text-sm text-slate-500 mt-1">
             Kelola sesi konsultasi Anda, konfirmasi usulan dosen, atau ajukan waktu baru.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="relative w-full md:w-64">
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input
               type="text"
@@ -59,11 +60,13 @@ export function MahasiswaJadwalView() {
             />
           </div>
 
-          <Button className="rounded-full whitespace-nowrap">
+          <Button className="rounded-full whitespace-nowrap" disabled>
             <Plus size={16} /> Ajukan Jadwal
           </Button>
         </div>
       </header>
+
+      <DemoDataNotice issue="SBS-08" />
 
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
         {FILTERS.map((filter, index) => (
@@ -81,8 +84,8 @@ export function MahasiswaJadwalView() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-8 flex flex-col gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
+        <div className="lg:col-span-8 flex flex-col gap-4 sm:gap-6">
           {SORTED_SCHEDULES.map((schedule) => {
             const isOnline = schedule.locationOrLink?.startsWith('http');
             return (
@@ -162,7 +165,7 @@ export function MahasiswaJadwalView() {
           )}
         </div>
 
-        <div className="lg:col-span-4 sticky top-8">
+        <div className="lg:col-span-4 lg:sticky lg:top-8">
           <Card title="Ajukan Sesi Baru">
             <p className="text-xs text-slate-500 -mt-1">Sistem akan memvalidasi bentrok dengan jadwal dosen.</p>
 
@@ -182,7 +185,7 @@ export function MahasiswaJadwalView() {
                 <p>Slot yang diajukan akan diperiksa terhadap jadwal pembimbing sebelum disimpan.</p>
               </div>
 
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled>
                 <Send size={16} /> Kirim Pengajuan
               </Button>
             </form>
