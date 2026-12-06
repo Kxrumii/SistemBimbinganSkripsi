@@ -82,6 +82,7 @@ SistemBimbinganSkripsi/
 │       ├── config/navigation.ts   # Menu sidebar per role
 │       ├── contexts/              # AuthContext (sesi, CSRF, pemulihan lewat /auth/me)
 │       ├── hooks/                 # Hook bersama, mis. useApiData
+│       ├── mocks/demoData.ts      # Data contoh halaman yang belum terhubung API (jadwal, revisi, catatan)
 │       ├── pages/                 # Halaman fitur per menu (judul, progres, jadwal, dll.)
 │       ├── types/                 # Tipe data bersama
 │       └── lib/                   # apiClient (prefix /api/v1), API monitoring, label, format
@@ -114,7 +115,8 @@ SistemBimbinganSkripsi/
 │   └── erd.md                     # Kamus data ERD v1.1 (11 tabel), constraint, state machine
 ├── infra/
 │   ├── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
-│   └── smoke_test.py              # Smoke test domain setelah deploy (SBS-14)
+│   ├── smoke_test.py              # Smoke test domain setelah deploy (SBS-14)
+│   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
     ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.1)
     │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
