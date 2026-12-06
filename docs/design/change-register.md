@@ -68,6 +68,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | CLR-010 | 2026-12-06 | Kartu bimbingan yang dapat dicetak | SBS-22 | ADR-009, juknis C.6.a | Project Owner |
 | CLR-011 | 2026-12-06 | Asumsi domain dan batasan sistem | SBS-16, SBS-22 | juknis D, E, F | Project Owner |
 | CLR-012 | 2026-12-06 | Keputusan judul wajib melalui peninjauan (`UNDER_REVIEW`) | SBS-07 | ADR-006, CLR-005, UC-03 | Project Owner |
+| CLR-013 | 2026-12-06 | Penonaktifan akun yang masih terikat bimbingan aktif | SBS-06 | ADR-007, DCR-001, UC-02, UC-04 | Project Owner |
 
 ### CLR-001 — Penanda skripsi selesai
 
@@ -217,3 +218,15 @@ Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Tekn
 - **Alasan:** status `UNDER_REVIEW` memberi tahu mahasiswa bahwa pengajuannya sedang diperiksa prodi, dan alur sistem sama dengan alur UC-03 yang tertulis.
 - **Dampak:** tidak ada struktur yang berubah. Enum `TitleSubmissionStatus`, tabel, dan diagram Use Case tetap. Diagram state di `database/erd.md` dan kontrak `/review` di `api-contract.md` disesuaikan. Penarikan oleh mahasiswa tetap boleh dari `DRAFT`, `SUBMITTED`, maupun `UNDER_REVIEW`.
 - **Implementasi:** `SBS-07`.
+
+### CLR-013 — Penonaktifan akun yang masih terikat bimbingan aktif
+
+- **Celah:** UC-02 dan `DELETE /users/:id` mengatur bahwa akun dinonaktifkan tanpa menghapus baris dan semua sesinya dicabut, tetapi belum mengatur akun yang masih terikat bimbingan berjalan. Dosen yang masih menjadi pembimbing aktif bisa dinonaktifkan sehingga skripsi bimbingannya kehilangan pembimbing tanpa jejak keputusan. Mahasiswa yang skripsinya masih `ACTIVE` juga bisa dinonaktifkan sehingga skripsinya terbuka tanpa pemilik yang dapat masuk.
+- **Aturan:** `DELETE /users/:id` ditolak `409 INVALID_STATE_TRANSITION` bila target:
+  - ber-role `DOSEN` dan masih memiliki `SupervisorAssignment` aktif (`endedAt` kosong);
+  - ber-role `MAHASISWA` dan masih memiliki Thesis berstatus `ACTIVE`.
+- **Jalan keluar:** admin lebih dulu mengganti pembimbing (UC-04, assignment lama ditutup dengan `endReason`) atau menghentikan skripsi (`DCR-001`), lalu menonaktifkan akun. Pesan penolakan menyebutkan alasannya.
+- **Yang tetap boleh:** dosen yang seluruh assignment-nya sudah ditutup, mahasiswa yang skripsinya `COMPLETED` atau `CANCELLED`, dan akun tanpa data akademik. Larangan admin menonaktifkan akunnya sendiri tetap berlaku.
+- **Konsistensi:** pemeriksaan dan penonaktifan berjalan dalam satu transaksi, sehingga penetapan pembimbing atau persetujuan judul yang berlangsung bersamaan tidak lolos di antara keduanya. Sesi baru dicabut setelah penonaktifan berhasil.
+- **Dampak:** tidak ada struktur yang berubah. Enum, tabel, dan diagram Use Case tetap. Kontrak `DELETE /users/:id` dan UC-02 disesuaikan.
+- **Implementasi:** `SBS-06`.
