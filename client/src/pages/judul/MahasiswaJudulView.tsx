@@ -19,7 +19,7 @@ interface Submission {
   submittedAt: string | null;
   decisions?: Array<{
     id: string;
-    decision: string;
+    decision: TitleSubmissionStatus;
     note: string | null;
     createdAt: string;
   }>;
@@ -38,6 +38,15 @@ const STATUS_TONE: Record<TitleSubmissionStatus, StatusTone> = {
   REJECTED: 'danger',
   WITHDRAWN: 'neutral',
 };
+
+/** Keputusan admin terakhir yang membawa catatan (UC-12). `decisions` sudah urut terbaru dari API. */
+function latestReviewNote(submission: Submission | undefined | null) {
+  return submission?.decisions?.find(
+    (decision) =>
+      (decision.decision === 'APPROVED' || decision.decision === 'REJECTED') &&
+      decision.note,
+  );
+}
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
@@ -188,6 +197,7 @@ useEffect(() => {
 }, [refreshKey]);
 
   const displayedSubmission = activeSubmission ?? submissions[0];
+  const displayedReviewNote = latestReviewNote(displayedSubmission);
 
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -456,6 +466,23 @@ useEffect(() => {
               </p>
             </div>
 
+            {displayedReviewNote && (
+              <div
+                className={`mt-6 rounded-xl border px-4 py-3 ${
+                  displayedReviewNote.decision === 'REJECTED'
+                    ? 'border-rose-200 bg-rose-50'
+                    : 'border-emerald-200 bg-emerald-50'
+                }`}
+              >
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Catatan dari admin ({formatDate(displayedReviewNote.createdAt)})
+                </p>
+                <p className="mt-1 text-sm text-slate-800 whitespace-pre-line">
+                  {displayedReviewNote.note}
+                </p>
+              </div>
+            )}
+
             <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
               <div className="flex items-center gap-2">
                 <Calendar size={16} className="text-primary" />
@@ -505,6 +532,7 @@ useEffect(() => {
                     <th className="py-4 px-6 font-semibold">Tanggal</th>
                     <th className="py-4 px-6 font-semibold w-1/2">Judul</th>
                     <th className="py-4 px-6 font-semibold">Status</th>
+                    <th className="py-4 px-6 font-semibold">Catatan Admin</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
@@ -529,13 +557,16 @@ useEffect(() => {
                           tone={STATUS_TONE[submission.status]}
                         />
                       </td>
+                      <td className="py-5 px-6 align-top text-slate-600 whitespace-pre-line">
+                        {latestReviewNote(submission)?.note ?? '—'}
+                      </td>
                     </tr>
                   ))}
 
                   {!loading && submissions.length === 0 && (
                     <tr>
                       <td
-                        colSpan={3}
+                        colSpan={4}
                         className="py-8 px-6 text-center text-sm text-slate-500"
                       >
                         {search
@@ -548,7 +579,7 @@ useEffect(() => {
                   {loading && (
                     <tr>
                       <td
-                        colSpan={3}
+                        colSpan={4}
                         className="py-8 px-6 text-center text-sm text-slate-500"
                       >
                         Memuat riwayat pengajuan...
