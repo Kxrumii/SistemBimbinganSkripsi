@@ -178,6 +178,36 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Label kartu ringkasan admin menjadi "Ringkasan seluruh pengajuan" karena angkanya dari `/dashboard/summary`.
 - **Di luar scope `SBS-07` (dicatat, tidak diubah):** kartu "Pembimbing" mahasiswa masih statis "Belum ditetapkan" (`SBS-06`), dan pada lebar 390 px sidebar shell memakan ruang sehingga input cari riwayat terpotong (layout bersama).
 
+### Deploy manual `SBS-14`: `main` `5d4250f` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa `SBS-07` (pengajuan dan persetujuan judul, #40) dan pembaruan dokumen.
+
+- **Kondisi awal:** server menjalankan `9e99d11`, repository bersih, dan `api`, `web`, `db` `healthy`.
+- **Cakupan perubahan:** tidak ada perubahan `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Rilis cukup membangun ulang image `api` dan `web`.
+- **Titik rollback:** backup `pg_dump -Fc` (permission `600`, di luar repository) dan tag image `rollback-9e99d11` untuk `api` dan `web`.
+- **Server:**
+  - `git merge --ff-only origin/main` ke `5d4250f`, lalu `config --quiet` dan `build` berhasil.
+  - `prisma migrate status` dari image tahap `builder`: *Database schema is up to date*. Migration dan seed tidak dijalankan.
+  - `up -d --no-build --wait`: `api`, `web`, dan `db` `healthy`. Image `migrate` dihapus tanpa `prune`.
+- **Probe read-only lewat listener loopback `web`** (header `Origin` domain, password akun seed dibaca dari `.env` tanpa dicetak):
+
+  | Skenario | Hasil |
+  |---|---|
+  | `/healthz`, `/api/v1/health` | `200 ok`, `success: true` |
+  | Login `admin`, `dosen1`, `mhs2` | `200`, role sesuai |
+  | `GET /title-submissions?pageSize=2` (admin) | `200`, `data` array, `meta: {page:1, pageSize:2, totalItems:8, totalPages:4}` |
+  | `GET /title-submissions/abc`, `?foo=1` (admin) | `400 VALIDATION_ERROR`, `details` `id` dan `foo` |
+  | `GET /title-submissions` (`dosen1`) | `403 FORBIDDEN` |
+  | `GET /title-submissions` (`mhs2`) | `200`, hanya pengajuan milik `mhs2` (`UNDER_REVIEW`) |
+  | `GET /dashboard/summary` (admin) | `titleSubmissions` ada |
+
+- **Log `api`:** 300 baris terakhir tidak memuat password akun seed, password database, `JWT_SECRET`, `DATABASE_URL`, maupun cookie sesi.
+- **Smoke test domain dengan kredensial (`infra/smoke_test.py --prompt-secrets`, dari laptop Project Owner):** 13 PASS, 0 FAIL, 0 SKIP.
+  - `tls`: TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027.
+  - `akses-staging`: masih terkunci Basic Auth, kredensial diterima.
+  - `healthz`, `spa`, `spa-deep-link`, `header-keamanan`, `api-health`, `api-tanpa-sesi` (`401`), dan `login-tanpa-origin` (`403 CSRF_INVALID`) PASS.
+  - Login ADMIN, DOSEN, dan MAHASISWA: `200` dengan cookie `HttpOnly`, `SameSite=Lax`, `Secure`, `/auth/me` sesuai role, logout `200`, cookie lama ditolak `401`.
+
 ### Deploy manual `SBS-14`: `main` `9e99d11` ke server (6 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dipakai sementara sampai service `migrate` `SBS-21` tersedia.
