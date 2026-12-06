@@ -191,6 +191,31 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Label kartu ringkasan admin menjadi "Ringkasan seluruh pengajuan" karena angkanya dari `/dashboard/summary`.
 - **Di luar scope `SBS-07` (dicatat, tidak diubah):** kartu "Pembimbing" mahasiswa masih statis "Belum ditetapkan" (`SBS-06`), dan pada lebar 390 px sidebar shell memakan ruang sehingga input cari riwayat terpotong (layout bersama).
 
+### Deploy manual `SBS-14`: `main` `b3b6024` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perbaikan `SBS-07` (#43): catatan keputusan admin tampil di halaman judul mahasiswa (UC-12). Temuannya berasal dari uji manual Project Owner di staging setelah rilis `5d4250f`.
+
+- **Kondisi awal:** server menjalankan `5d4250f`, repository bersih, dan `api`, `web`, `db` `healthy`.
+- **Cakupan perubahan:** kode yang berubah hanya `client/src/pages/judul/MahasiswaJudulView.tsx`, sisanya dokumen. Tidak ada perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Rilis cukup membangun ulang image `web`.
+- **Titik rollback:** backup `pg_dump -Fc` (permission `600`, di luar repository) dan tag image `rollback-5d4250f` untuk `api` dan `web`.
+- **Server:**
+  - `git merge --ff-only origin/main` ke `b3b6024`, lalu `config --quiet` dan `build web` berhasil.
+  - `up -d --no-build --wait`: hanya `web` yang dibuat ulang. `api` dan `db` tetap berjalan dan `healthy`. Migration dan seed tidak dijalankan.
+- **Probe read-only lewat listener loopback `web`** (header `Origin` domain, password akun seed dibaca dari `.env` tanpa dicetak):
+
+  | Skenario | Hasil |
+  |---|---|
+  | `/healthz`, `/api/v1/health` | `200 ok`, `success: true` |
+  | Bundle JS halaman `/app/judul` | Memuat teks "Catatan dari admin" dan "Catatan Admin" |
+  | Login `mhs3`, `GET /title-submissions`, logout | `200`. Dua pengajuan `REJECTED`, masing-masing dengan keputusan bercatatan dan tanpa data aktor. Logout `200` |
+
+- **Log `api`:** 300 baris terakhir tidak memuat kata `password`, `DATABASE_URL`, `JWT_SECRET`, maupun cookie sesi.
+- **Pemeriksaan browser oleh Project Owner:** catatan penolakan tampil di halaman judul `mhs3`.
+- **Smoke test domain dengan kredensial (`infra/smoke_test.py --prompt-secrets`, dari laptop Project Owner, 10:34 UTC):** 13 PASS, 0 FAIL, 0 SKIP.
+  - `tls`: TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027.
+  - `akses-staging`: masih terkunci Basic Auth, kredensial diterima.
+  - Login ADMIN, DOSEN, dan MAHASISWA: `200` dengan cookie `HttpOnly`, `SameSite=Lax`, `Secure`, `/auth/me` sesuai role, logout `200`, cookie lama ditolak `401`.
+
 ### Deploy manual `SBS-14`: `main` `5d4250f` ke server (6 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa `SBS-07` (pengajuan dan persetujuan judul, #40) dan pembaruan dokumen.
