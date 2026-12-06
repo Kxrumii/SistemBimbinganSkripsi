@@ -67,6 +67,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F3-01 | Penetapan pembimbing | Tetapkan pembimbing pertama | A | P | Satu assignment aktif | SBS-06 | Belum diuji |
 | F3-02 | Penetapan pembimbing | Ganti pembimbing tanpa `endReason` | A | N | `400` | SBS-06 | Belum diuji |
 | F3-03 | Penetapan pembimbing | Ganti pembimbing | A | P | Assignment lama ditutup, dosen lama kehilangan akses (`404`) | SBS-06 | Belum diuji |
+| F3-04 | Penetapan pembimbing | Dua penetapan bersamaan pada skripsi yang sama | A | N | Tepat satu assignment aktif, request lain `409` | SBS-06 | Belum diuji |
 | F4-01 | Jadwal bimbingan | Ajukan, konfirmasi, selesai | M, D | P | `PENDING` → `CONFIRMED` → `COMPLETED`, event tercatat | SBS-08 | Belum diuji |
 | F4-02 | Jadwal bimbingan | Slot 60 menit dosen bentrok | M | N | `409 SCHEDULE_CONFLICT` tanpa identitas mahasiswa lain | SBS-08 | Belum diuji |
 | F4-03 | Jadwal bimbingan | Reschedule ditolak penerima | D, M | P | Status kembali ke asal (ADR-008) | SBS-08 | Belum diuji |
@@ -99,6 +100,13 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F10-02 | Kartu bimbingan (CLR-010) | Kurang dari 8 sesi | A | P | `fulfilled: false` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F10-03 | Kartu bimbingan (CLR-010) | Akses di luar scope, tanpa sesi, ID/query tidak valid | A, D, M | N | Dosen lain dan mahasiswa lain → `404`; tanpa sesi → `401`; ID bukan UUID atau query asing → `400` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F10-04 | Kartu bimbingan (CLR-010) | Tampilan cetak | A, D, M | P | Sidebar dan tombol tersembunyi saat print, kolom "Paraf" tersedia | SBS-22, `docs/testing.md` (Playwright) | Lulus (manual) |
+| F11-01 | Kelola pengguna (UC-02) | Buat, lihat, cari, dan ubah akun | A | P | Password di-hash, respons tanpa `passwordHash`, `data` dan `meta` di tingkat atas | SBS-06 | Belum diuji |
+| F11-02 | Kelola pengguna (UC-02) | Email sudah terdaftar (beda huruf besar/kecil) | A | N | `409 EMAIL_ALREADY_USED` | SBS-06 | Belum diuji |
+| F11-03 | Kelola pengguna (UC-02) | Nonaktifkan akun | A | P | `status = INACTIVE`, baris tetap ada, semua sesi dicabut (`401` pada request berikutnya) | SBS-06 | Belum diuji |
+| F11-04 | Kelola pengguna (UC-02) | Admin menonaktifkan atau mengubah role akunnya sendiri | A | N | `409 INVALID_STATE_TRANSITION` | SBS-06 | Belum diuji |
+| F11-05 | Kelola pengguna (CLR-007) | Ubah role akun yang sudah memiliki data akademik | A | N | `409 INVALID_STATE_TRANSITION`, role tidak berubah | SBS-06 | Belum diuji |
+| F11-06 | Kelola pengguna (CLR-013) | Nonaktifkan dosen pembimbing aktif atau mahasiswa dengan skripsi `ACTIVE` | A | N | `409 INVALID_STATE_TRANSITION`, akun dan sesi tetap. Setelah pembimbing diganti atau skripsi dihentikan, penonaktifan berhasil | SBS-06 | Belum diuji |
+| F11-07 | Kelola pengguna (UC-02) | Akses `/users` oleh `D`/`M` | D, M | N | `403 FORBIDDEN` | SBS-06 | Belum diuji |
 
 ## 5. Keamanan lintas fitur
 
