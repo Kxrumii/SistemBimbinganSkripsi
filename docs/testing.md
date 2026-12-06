@@ -220,6 +220,23 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Label kartu ringkasan admin menjadi "Ringkasan seluruh pengajuan" karena angkanya dari `/dashboard/summary`.
 - **Di luar scope `SBS-07` (dicatat, tidak diubah):** kartu "Pembimbing" mahasiswa masih statis "Belum ditetapkan" (`SBS-06`), dan pada lebar 390 px sidebar shell memakan ruang sehingga input cari riwayat terpotong (layout bersama).
 
+### Deploy manual `SBS-14`: `main` `cdb7a8e` dan `390486b` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dua rilis berurutan membawa perbaikan tampilan catatan dan teks panjang di halaman judul (#45 dan #46). Keduanya hanya mengubah `client/src/pages/judul/` dan dokumen, tanpa perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Setiap rilis cukup membangun ulang image `web`.
+
+| | `cdb7a8e` (#45) | `390486b` (#46) |
+|---|---|---|
+| Isi | Catatan admin dipotong 4 baris di kartu dan 2 baris di tabel, dengan tombol "Selengkapnya" | `wrap-anywhere` pada judul, abstrak, dan catatan agar teks tanpa spasi tidak melebarkan tabel |
+| Kondisi awal | `b3b6024`, repository bersih, `api`/`web`/`db` `healthy` | `cdb7a8e`, repository bersih, `api`/`web`/`db` `healthy` |
+| Titik rollback | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-b3b6024` | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-cdb7a8e` |
+| Server | `merge --ff-only`, `config --quiet`, `build web`, `up -d --no-build --wait`. Hanya `web` dibuat ulang, tanpa migration dan seed | Sama |
+| Probe read-only | `/healthz` `ok`, `/api/v1/health` `success: true`, bundle JS memuat "Selengkapnya" dan "Sembunyikan", CSS memuat `line-clamp-2` dan `line-clamp-4` | `/healthz` `ok`, `/api/v1/health` `success: true`, CSS memuat `overflow-wrap:anywhere` |
+| Log `api` (300 baris) | Tanpa `password`, `DATABASE_URL`, `JWT_SECRET`, maupun cookie sesi | Sama |
+| Smoke test domain (Project Owner) | 11:55 UTC: 13 PASS, 0 FAIL, 0 SKIP | 12:36 UTC: 13 PASS, 0 FAIL, 0 SKIP |
+| Pemeriksaan browser (Project Owner) | Menemukan catatan 493 karakter tanpa spasi melebarkan tabel riwayat, diperbaiki di #46 | Tabel dan kartu mahasiswa serta tabel dan detail admin tampil rapi dengan catatan yang sama |
+
+- **Kebersihan server:** setelah `390486b` terverifikasi, tag image rollback lama (`72dbde0`, `9e99d11`, `5d4250f`) dihapus dengan `docker image rm` per tag, tanpa `prune`. Tersisa `rollback-b3b6024` dan `rollback-cdb7a8e`.
+
 ### Deploy manual `SBS-14`: `main` `b3b6024` ke server (6 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perbaikan `SBS-07` (#43): catatan keputusan admin tampil di halaman judul mahasiswa (UC-12). Temuannya berasal dari uji manual Project Owner di staging setelah rilis `5d4250f`.
