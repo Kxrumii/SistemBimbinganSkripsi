@@ -126,6 +126,19 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Perbaikan `SBS-07`: catatan keputusan admin di halaman mahasiswa (6 Desember 2026, lokal)
+
+- **Temuan:** saat uji manual di staging, catatan penolakan admin tidak terlihat oleh mahasiswa. API sudah mengirim `decisions` beserta `note`, tetapi halaman judul mahasiswa tidak menampilkannya. UC-12 mewajibkan mahasiswa melihat keputusan dan catatan admin. Pemeriksaan UI sebelumnya hanya memeriksa catatan di detail admin.
+- **Perubahan (frontend saja, tanpa perubahan API, schema, atau migration):**
+  - Kartu status menampilkan kotak "Catatan dari admin" berisi catatan keputusan `APPROVED`/`REJECTED` terakhir yang memiliki catatan.
+  - Tabel "Riwayat Pengajuan" mendapat kolom "Catatan Admin", sehingga catatan pengajuan lama tetap terlihat setelah mahasiswa mengajukan ulang.
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** skenario yang sama dengan verifikasi di bawah ditambah 4 pemeriksaan, total 47, lulus 2 kali berturut-turut tanpa error JS:
+  - mahasiswa yang ditolak melihat catatan admin di kartu status;
+  - kolom "Catatan Admin" di riwayat berisi catatan tersebut;
+  - setelah mengajukan ulang, kotak catatan hilang dari kartu, sedangkan catatan lama tetap ada di riwayat;
+  - pengajuan yang disetujui tanpa catatan tidak menampilkan kotak catatan.
+
 ### Verifikasi `SBS-07`: pengajuan dan persetujuan judul (6 Desember 2026, lokal)
 
 - **Perubahan:**
