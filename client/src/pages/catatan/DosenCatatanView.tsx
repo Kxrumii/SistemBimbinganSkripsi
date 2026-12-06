@@ -1,4 +1,5 @@
 import { MessageSquare, Send, ShieldAlert } from 'lucide-react';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Select, Textarea } from '../../components/ui/FormField';
@@ -51,7 +52,7 @@ function noteSnippet(content: string): string {
 
 export function DosenCatatanView() {
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Audit & Catatan Append-Only"
         title="Catatan Dosen Pembimbing"
@@ -59,7 +60,7 @@ export function DosenCatatanView() {
         actions={
           <select
             aria-label="Pilih mahasiswa bimbingan"
-            className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-10 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium"
+            className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-10 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium max-w-full"
           >
             {STUDENTS.length > 0 ? (
               STUDENTS.map((thesis) => (
@@ -72,7 +73,9 @@ export function DosenCatatanView() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <DemoDataNotice issue="SBS-10" />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
         <div className="lg:col-span-7">
           <div className="flex items-center justify-between pb-6">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -87,7 +90,7 @@ export function DosenCatatanView() {
           <CatatanTimeline notes={MY_NOTES} canWrite />
         </div>
 
-        <div className="lg:col-span-5 flex flex-col gap-8 sticky top-8">
+        <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6 lg:gap-8 lg:sticky lg:top-8">
           <Card
             title="Tulis Catatan Baru"
             actions={<StatusBadge label={shortNoteId(SORTED_NOTES[0]?.id ?? 'new')} />}
@@ -132,7 +135,7 @@ export function DosenCatatanView() {
 
               <div className="pt-2 flex justify-end gap-3">
                 <Button variant="outline">Batal</Button>
-                <Button type="submit">
+                <Button type="submit" disabled>
                   <Send size={16} /> Simpan
                 </Button>
               </div>

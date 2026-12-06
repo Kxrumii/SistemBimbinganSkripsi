@@ -2,7 +2,7 @@
 
 Kontrak ini menjadi acuan modul backend (`SBS-05` sampai `SBS-11`) dan frontend. Setiap endpoint diberi tag use case (lihat [`use-case.md`](use-case.md)). Hak akses rinci ada di [`rbac-matrix.md`](rbac-matrix.md).
 
-Status: **rancangan final SBS-03**, diperbarui v1.1 (`DCR-001`, CLR-007–CLR-010). Endpoint dianggap terimplementasi setelah kode dan pengujiannya di-merge ke `main`.
+Status: **rancangan final SBS-03**, diperbarui v1.1 (`DCR-001`, CLR-007–CLR-013). Endpoint dianggap terimplementasi setelah kode dan pengujiannya di-merge ke `main`.
 
 ## 1. Konvensi umum
 
@@ -97,7 +97,7 @@ Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/title-submissions` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Filter: `q` (judul/nama mahasiswa), `status`, `from`, `to` |
+| `GET` | `/title-submissions` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Filter: `q` (judul/nama mahasiswa), `status`, `from`, `to`. `from`/`to` menyaring `createdAt`; tanggal saja (`YYYY-MM-DD`) dihitung inklusif satu hari penuh (UTC) |
 | `POST` | `/title-submissions` | MAHASISWA | UC-11 | Body `{ title, abstract? }` → `DRAFT`. `409 ACTIVE_SUBMISSION_EXISTS` jika sudah ada yang aktif |
 | `GET` | `/title-submissions/:id` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Termasuk riwayat `decisions` |
 | `PATCH` | `/title-submissions/:id` | MAHASISWA (S) | UC-11 | Ubah `title`/`abstract`, hanya pada status `DRAFT` |
@@ -106,7 +106,7 @@ Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter
 | `POST` | `/title-submissions/:id/start-review` | ADMIN | UC-03 | `SUBMITTED → UNDER_REVIEW` |
 | `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Hanya dari `UNDER_REVIEW` (CLR-012). Body `{ decision: "APPROVED" \| "REJECTED", note }`. `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId` |
 
-Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machine: CLR-005 dan CLR-012. `POST /title-submissions`, `/submit`, dan `review` dengan `APPROVED` ditolak `409 THESIS_ALREADY_EXISTS` bila mahasiswa sudah memiliki skripsi `ACTIVE`/`COMPLETED` (`DCR-001`).
+Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter, `note` (withdraw dan review) maks 500 karakter. State machine: CLR-005 dan CLR-012. `POST /title-submissions`, `/submit`, dan `review` dengan `APPROVED` ditolak `409 THESIS_ALREADY_EXISTS` bila mahasiswa sudah memiliki skripsi `ACTIVE`/`COMPLETED` (`DCR-001`).
 
 ## 4. Thesis, pembimbing, dan progres
 

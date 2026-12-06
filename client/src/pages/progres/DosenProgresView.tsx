@@ -54,7 +54,7 @@ export function DosenProgresView() {
 
   if (!thesis) {
     return (
-      <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+      <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
         <PageHeader
           eyebrow="Pemantauan Mahasiswa"
           title="Monitoring Progres"
@@ -93,7 +93,7 @@ export function DosenProgresView() {
   };
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Pemantauan Mahasiswa"
         title="Monitoring Progres"
@@ -103,7 +103,7 @@ export function DosenProgresView() {
             <select
               value={thesis.id}
               onChange={(event) => setSelectedId(event.target.value)}
-              className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-10 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium"
+              className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-10 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium max-w-full"
             >
               {theses.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -142,7 +142,7 @@ export function DosenProgresView() {
         <StageTimeline currentStage={thesis.currentStage} history={timelineEntries} />
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         <Card title="Riwayat Tahapan" className="lg:col-span-2">
           {history.length > 0 ? (
             <ul className="divide-y divide-slate-100">

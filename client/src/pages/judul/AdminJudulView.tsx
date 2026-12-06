@@ -378,7 +378,7 @@ export function AdminJudulView() {
   ];
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Manajemen Judul"
         title="Pengajuan Judul Skripsi"
@@ -403,44 +403,47 @@ export function AdminJudulView() {
               />
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(event) => {
-                setStatusFilter(event.target.value);
-                setPage(1);
-              }}
-              className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-8 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            {/* lg:contents → di desktop ≥1024 filter jadi anak langsung actions (persis layout lama) */}
+            <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto sm:overflow-x-visible sm:flex-wrap max-w-full lg:contents">
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setPage(1);
+                }}
+                className="shrink-0 appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-8 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
 
-            <input
-              type="date"
-              aria-label="Tanggal awal pengajuan"
-              value={fromDate}
-              max={toDate || undefined}
-              onChange={(event) => {
-                setFromDate(event.target.value);
-                setPage(1);
-              }}
-              className="bg-white text-slate-700 text-sm px-4 py-2 rounded-full border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
+              <input
+                type="date"
+                aria-label="Tanggal awal pengajuan"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(event) => {
+                  setFromDate(event.target.value);
+                  setPage(1);
+                }}
+                className="shrink-0 bg-white text-slate-700 text-sm px-4 py-2 rounded-full border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
 
-            <input
-              type="date"
-              aria-label="Tanggal akhir pengajuan"
-              value={toDate}
-              min={fromDate || undefined}
-              onChange={(event) => {
-                setToDate(event.target.value);
-                setPage(1);
-              }}
-              className="bg-white text-slate-700 text-sm px-4 py-2 rounded-full border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
+              <input
+                type="date"
+                aria-label="Tanggal akhir pengajuan"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(event) => {
+                  setToDate(event.target.value);
+                  setPage(1);
+                }}
+                className="shrink-0 bg-white text-slate-700 text-sm px-4 py-2 rounded-full border border-slate-200 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
           </>
         }
       />
@@ -467,7 +470,7 @@ export function AdminJudulView() {
         <p className="mb-3 text-sm text-slate-500">
           Ringkasan seluruh pengajuan
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6">
           {summaryCards.map((card) => (
             <Card key={card.label}>
               <p className="text-sm font-semibold text-slate-500">

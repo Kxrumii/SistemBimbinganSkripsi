@@ -5,4 +5,5 @@ export const apiRouter = Router();
 
 apiRouter.use('/health', healthRouter);
 
-// Feature module routers (SBS-05 s.d. SBS-11) akan dipasang di bawah prefix /api/v1.
+// Router fitur (auth, monitoring, pengajuan judul, dst.) dipasang lewat
+// createFeatureRouter di routes/features.ts, di bawah prefix /api/v1 yang sama.

@@ -18,12 +18,15 @@ npm test
 ### Cakupan Frontend (`client/`) & Backend (`server/`)
 - `typecheck` & `lint`: Validasi TypeScript strict serta ESLint (`react-hooks`, `react-refresh`, dan aturan unused vars) tanpa error/warning.
 - `build`: Menghasilkan `client/dist/` (Vite + Tailwind CSS v4) dan `server/dist/` (`tsc -p tsconfig.build.json`).
-- `npm test` (`server/src/__tests__/health.test.ts`):
+- `npm test` (`server/src/__tests__/*.test.ts`, 5 file unit tanpa database, 72 test): `health.test.ts`, `appError.test.ts`, `auth.unit.test.ts`, `query.unit.test.ts`, dan `submission.state.test.ts`. Rinciannya:
   - Validasi `loadEnv` (`NODE_ENV`, `API_HOST` default `127.0.0.1` dan override `0.0.0.0`, penolakan `API_HOST` tidak valid, `DATABASE_URL` wajib, `API_PORT`, serta penolakan `CLIENT_ORIGIN` wildcard `*`).
   - `GET /api/v1/health` mengembalikan `200`, struktur JSON standar API Contract, dan bebas credential/path.
   - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan kesalahan body dari klien (JSON rusak, body melebihi 1 MB, `Content-Encoding` tidak didukung) mengembalikan `400 VALIDATION_ERROR` dengan `details` field `body` tanpa dicatat sebagai error server.
   - Kode error (`server/src/__tests__/appError.test.ts`): `ERROR_CODE_STATUS` di `utils/appError.ts` sama persis dengan tabel "Kode error" di [`api-contract.md`](design/api-contract.md) §1. `AppError` hanya menerima kode dari tabel itu dengan status yang cocok, sehingga kode di luar kontrak (mis. `SUBMISSION_NOT_FOUND`) atau pasangan yang salah (mis. `403` + `NOT_FOUND`) gagal di `typecheck`. Bila kontrak menambah kode, perbarui tabel dan `ERROR_CODE_STATUS` bersamaan.
   - Safeguard logging (`createErrorHandler`, `redactSensitiveMessage`): respons `500` generik; log production tidak mencetak `err.message` mentah maupun secret/URL database; log development meredaksi connection string, token, dan password.
+  - Query daftar (`query.unit.test.ts`, `parseListQuery`): default dan batas `page`/`pageSize`, `q` dipangkas dan maksimal 100 karakter, parameter di luar allowlist dan `sort` tak dikenal ditolak `400`, serta validasi filter enum dan tanggal.
+  - State machine pengajuan judul (`submission.state.test.ts`, CLR-005 dan CLR-012): status aktif, transisi yang diizinkan, keputusan langsung dari `SUBMITTED` ditolak, dan status terminal.
+  - `auth.unit.test.ts` dijelaskan di bagian Autentikasi & RBAC di bawah.
 
 ### Pengujian Integritas Database (`SBS-19`)
 
@@ -39,7 +42,7 @@ npm run test:db --workspace=server
 
 | File | Yang diuji |
 |---|---|
-| `schema-erd.test.ts` | 11 tabel, urutan kolom, dan nilai enum sama persis dengan ERD baseline v1.0. Partial unique index, 6 CHECK constraint, dan 22 foreign key `ON DELETE RESTRICT` tersedia |
+| `schema-erd.test.ts` | 11 tabel, urutan kolom, dan nilai enum sama persis dengan ERD v1.1 (baseline v1.0 + `DCR-001`). Partial unique index, 6 CHECK constraint, dan 22 foreign key `ON DELETE RESTRICT` tersedia |
 | `title-submission.test.ts` | Satu pengajuan aktif per mahasiswa (termasuk dua request bersamaan), pengajuan ulang setelah ditolak/ditarik, satu Thesis per pengajuan |
 | `supervisor-assignment.test.ts` | Satu pembimbing aktif per Thesis (termasuk dua request bersamaan), pergantian pembimbing menyimpan riwayat |
 | `revision-and-notes.test.ts` | Nomor versi revisi dan nama file unik, batas ukuran 1 sampai 10.485.760 byte, catatan koreksi tidak mengubah catatan lama, allowlist `eventType` dan `sourceEvent` |
@@ -113,14 +116,14 @@ Daftar pemeriksaan yang wajib lulus:
 Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan tidak diklaim secara keliru, proyek membagi lapisan pengujian sebagai berikut:
 
 1. **Pengujian lokal (Developer):** Dijalankan sebelum push (`npm run typecheck`, `npm run lint`, `npm run build`, `npm test`, serta smoke test lokal Mode A `compose.dev.yaml` atau Mode B `compose.yaml`).
-2. **`Quality Gate` (CI):** Memasang dependency dengan `npm ci`, menjalankan self-test validator kontrak CI (`test_validate_db_contract.py`), menjalankan verifikasi runtime terisolasi root `.env` Prisma `7.10.1` (`.github/scripts/verify_prisma_root_env.py` di direktori sementara tanpa menambah dependency proyek), serta menjalankan `typecheck`, `lint`, `build`, dan unit tests (`npm test`) pada Node.js `22.x`.
+2. **`Quality Gate` (CI):** Memasang dependency dengan `npm ci`, menjalankan self-test script CI (`.github/scripts/test_*.py`) dan self-test smoke test deployment (`infra/test_smoke_test.py`), menjalankan verifikasi runtime terisolasi root `.env` Prisma `7.10.1` (`.github/scripts/verify_prisma_root_env.py` di direktori sementara tanpa menambah dependency proyek), serta menjalankan `typecheck`, `lint`, `build`, dan unit tests (`npm test`) pada Node.js `22.x`.
 3. **`Database Integration` (CI):** Memisahkan empat komponen yang berbeda:
    - *CI validator self-tests (`test_validate_db_contract.py`):* Menguji helper `.github/scripts/validate_db_contract.py` (anti-bypass schema/migration, isi SQL, `migration_lock.toml`, kontrak script, parser AST `server/prisma7.config.ts` dengan root `.env` & `override: false`, serta parser TAP); **bukan** pengganti test database aplikasi.
    - *PostgreSQL smoke test Mode A:* Menyalakan service `db` (`127.0.0.1:5432`) dan memverifikasi `pg_isready` serta `SELECT 1` dari host runner.
    - *Prisma validation, migration, dan seed (`SBS-19`):* Memvalidasi pin exact versi **Prisma ORM `7.10.1`** (`prisma` dan `@prisma/client`), `package-lock.json`, canonical config `server/prisma7.config.ts`, serta menjalankan `db:validate`, `db:migrate:deploy` (`--schema=prisma/schema.prisma`), dan `db:seed` (`tsx prisma/seed.ts`) setelah `server/prisma/schema.prisma` tersedia.
    - *Database integration & integrity tests (`SBS-19`):* Menjalankan `test:db` pada `server/src/__tests__/database/*.test.ts` (format TAP) terhadap PostgreSQL CI yang aktif dan memverifikasi minimal satu test benar-benar lulus. Validator memastikan keberadaan file test, deklarasi `test()`/`it()`, direct local executable tanpa `npx`/`npm exec` dengan exact executable & env allowlist pada `test:db`, canonical config `server/prisma7.config.ts` tanpa config alias maupun `package.json#prisma`, canonical schema path `--schema=prisma/schema.prisma`, serta ringkasan TAP, namun tidak membuktikan secara statis bahwa seluruh test mengkueri database nyata; reviewer `SBS-19` tetap wajib memastikan pengujian memakai koneksi PostgreSQL/Prisma sungguhan dan bukan mock-only suite. Pada baseline saat ini sebelum `SBS-19`, Step Summary `Database Integration` melaporkan `PostgreSQL infrastructure` dan `CI validator self-tests` sebagai **`PASS`**, sedangkan `SBS-19 schema/script/migration contract` serta `Prisma application integration` dilaporkan **`N/A`** dan belum dijalankan (kecuali bila artefak parsial `SBS-19` ditemukan tanpa schema lengkap, yang langsung menggagalkan job).
 4. **`Docker Compose Integration` (CI):** Validasi `compose.yaml` dan `compose.dev.yaml`, build image, healthcheck `db`/`api`/`web`, smoke test `/`, `/healthz`, `/api/v1/health`, `pg_isready` & `SELECT 1`, serta verifikasi isolasi port, jaringan `Internal=true`, dan mount volume.
-5. **Pengujian fitur bisnis dan deployment (`SBS-05`–`SBS-15`):** Pengujian autentikasi, alur bimbingan skripsi, upload revisi, notifikasi, serta validasi domain dan deployment online dikerjakan bertahap pada Issue masing-masing.
+5. **Pengujian fitur bisnis dan deployment (`SBS-05`–`SBS-15`):** Pengujian autentikasi, alur bimbingan skripsi, upload revisi, serta validasi domain dan deployment online dikerjakan bertahap pada Issue masing-masing.
 
 ---
 

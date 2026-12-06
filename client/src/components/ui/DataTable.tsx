@@ -34,7 +34,7 @@ export function DataTable<T>({
         <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
           <tr>
             {columns.map((column) => (
-              <th key={column.key} scope="col" className="px-6 py-3 font-semibold">
+              <th key={column.key} scope="col" className="px-4 sm:px-6 py-3 font-semibold">
                 {column.header}
               </th>
             ))}
@@ -46,7 +46,7 @@ export function DataTable<T>({
               {columns.map((column) => {
                 const value = (row as Record<string, unknown>)[column.key];
                 return (
-                  <td key={column.key} className={cn('px-6 py-4 text-sm text-slate-600', column.className)}>
+                  <td key={column.key} className={cn('px-4 sm:px-6 py-4 text-sm text-slate-600', column.className)}>
                     {column.render ? column.render(row) : value != null ? String(value) : '—'}
                   </td>
                 );

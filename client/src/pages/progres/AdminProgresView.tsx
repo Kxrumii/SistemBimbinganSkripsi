@@ -236,7 +236,7 @@ export function AdminProgresView() {
   ];
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Pemantauan Seluruh Skripsi"
         title="Monitoring Progres"
@@ -248,26 +248,32 @@ export function AdminProgresView() {
               onChange={setQuery}
               placeholder="Cari nama atau judul..."
             />
-            <FilterSelect
-              value={stageFilter}
-              onChange={(value) => setStageFilter(value as 'all' | ThesisStage)}
-              options={STAGE_OPTIONS}
-            />
-            <FilterSelect
-              value={statusFilter}
-              onChange={(value) => setStatusFilter(value as 'all' | ThesisStatus)}
-              options={STATUS_OPTIONS}
-            />
-            <FilterSelect
-              value={activityFilter}
-              onChange={(value) => setActivityFilter(value as ActivityFilter)}
-              options={ACTIVITY_OPTIONS}
-            />
+            {/* lg:contents → di desktop ≥1024 filter jadi anak langsung actions (persis layout lama) */}
+            <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto sm:overflow-x-visible sm:flex-wrap max-w-full lg:contents">
+              <FilterSelect
+                value={stageFilter}
+                onChange={(value) => setStageFilter(value as 'all' | ThesisStage)}
+                options={STAGE_OPTIONS}
+                className="shrink-0"
+              />
+              <FilterSelect
+                value={statusFilter}
+                onChange={(value) => setStatusFilter(value as 'all' | ThesisStatus)}
+                options={STATUS_OPTIONS}
+                className="shrink-0"
+              />
+              <FilterSelect
+                value={activityFilter}
+                onChange={(value) => setActivityFilter(value as ActivityFilter)}
+                options={ACTIVITY_OPTIONS}
+                className="shrink-0"
+              />
+            </div>
           </>
         }
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <Card>
           <p className="text-sm font-semibold text-slate-500">Total Skripsi</p>
           <h2 className="text-3xl font-bold text-slate-900 mt-2">{total}</h2>
