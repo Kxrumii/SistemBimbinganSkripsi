@@ -35,9 +35,11 @@ function isUniqueConstraintError(
   );
 }
 
+
 /**
  * Membuat pengajuan judul baru dengan status DRAFT.
- * studentId harus berasal dari identitas pengguna yang sudah terautentikasi.
+ * Mahasiswa yang sudah memiliki Thesis ACTIVE atau COMPLETED tidak dapat mengajukan lagi.
+ * Penguncian baris User mencegah konflik dengan proses persetujuan ADMIN.
  */
 export async function createSubmission(
   studentId: string,
@@ -47,35 +49,70 @@ export async function createSubmission(
     throw new AppError(401, 'UNAUTHENTICATED', 'Pengguna belum terautentikasi.');
   }
 
-  const prisma = getPrismaClient();
-
-  const student = await prisma.user.findFirst({
-    where: {
-      id: studentId,
-      role: 'MAHASISWA',
-      status: 'ACTIVE',
-    },
-    select: { id: true },
-  });
-
-  if (!student) {
-    throw new AppError(403, 'FORBIDDEN', 'Akses hanya untuk mahasiswa aktif.');
-  }
-
   const validation = validateCreateSubmission(input);
 
   if (!validation.success || !validation.data) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Data pengajuan tidak valid.');
   }
 
+  const validatedData = validation.data;
+
+  const prisma = getPrismaClient();
+
   try {
-    return await prisma.titleSubmission.create({
-      data: {
-        studentId,
-        title: validation.data.title,
-        abstract: validation.data.abstract,
-        status: 'DRAFT',
-      },
+    return await prisma.$transaction(async (tx) => {
+      // Mengunci baris mahasiswa agar proses pembuatan dan persetujuan
+      // pengajuan untuk mahasiswa yang sama berjalan secara bergantian.
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "User"
+        WHERE "id" = ${studentId}::uuid
+        FOR UPDATE
+      `;
+
+      const student = await tx.user.findFirst({
+        where: {
+          id: studentId,
+          role: 'MAHASISWA',
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+
+      if (!student) {
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'Akses hanya untuk mahasiswa aktif.',
+        );
+      }
+
+      const existingThesis = await tx.thesis.findFirst({
+        where: {
+          studentId,
+          status: {
+            in: ['ACTIVE', 'COMPLETED'],
+          },
+        },
+        select: { id: true },
+      });
+
+      if (existingThesis) {
+        throw new AppError(
+          409,
+          'THESIS_ALREADY_EXISTS',
+          'Mahasiswa sudah memiliki skripsi yang aktif atau selesai.',
+        );
+      }
+
+      return tx.titleSubmission.create({
+        data: {
+          studentId,
+          title: validatedData.title,
+          abstract: validatedData.abstract,
+          status: 'DRAFT',
+        },
+      });
     });
   } catch (error) {
     if (
@@ -89,6 +126,20 @@ export async function createSubmission(
         409,
         'ACTIVE_SUBMISSION_EXISTS',
         'Mahasiswa masih memiliki pengajuan judul yang aktif.',
+      );
+    }
+
+    if (
+      isUniqueConstraintError(
+        error,
+        'Thesis',
+        'Thesis_one_open_per_student',
+      )
+    ) {
+      throw new AppError(
+        409,
+        'THESIS_ALREADY_EXISTS',
+        'Mahasiswa sudah memiliki skripsi yang aktif atau selesai.',
       );
     }
 
@@ -147,7 +198,7 @@ export async function updateSubmission(
   });
 
   if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   }
 
   if (submission.status !== 'DRAFT') {
@@ -169,6 +220,8 @@ export async function updateSubmission(
     throw new AppError(400, 'VALIDATION_ERROR', 'Data pengajuan tidak valid.');
   }
 
+  const validatedData = validation.data;
+
   const result = await prisma.titleSubmission.updateMany({
     where: {
       id: submissionId,
@@ -176,8 +229,8 @@ export async function updateSubmission(
       status: 'DRAFT',
     },
     data: {
-      title: validation.data.title,
-      abstract: validation.data.abstract,
+      title: validatedData.title,
+      abstract: validatedData.abstract,
     },
   });
 
@@ -215,67 +268,92 @@ export async function submitSubmission(
 
   const prisma = getPrismaClient();
 
-  // Memastikan pengguna adalah mahasiswa aktif.
-  const student = await prisma.user.findFirst({
-    where: {
-      id: studentId,
-      role: 'MAHASISWA',
-      status: 'ACTIVE',
-    },
-    select: { id: true },
-  });
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id"
+      FROM "User"
+      WHERE "id" = ${studentId}::uuid
+      FOR UPDATE
+    `;
 
-  if (!student) {
-    throw new AppError(403, 'FORBIDDEN', 'Akses hanya untuk mahasiswa aktif.');
-  }
+    const student = await tx.user.findFirst({
+      where: {
+        id: studentId,
+        role: 'MAHASISWA',
+        status: 'ACTIVE',
+      },
+      select: { id: true },
+    });
 
-  const submission = await prisma.titleSubmission.findFirst({
-    where: {
-      id: submissionId,
-      studentId,
-    },
-  });
+    if (!student) {
+      throw new AppError(403, 'FORBIDDEN', 'Akses hanya untuk mahasiswa aktif.');
+    }
 
-  if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
-  }
+    const existingThesis = await tx.thesis.findFirst({
+      where: {
+        studentId,
+        status: {
+          in: ['ACTIVE', 'COMPLETED'],
+        },
+      },
+      select: { id: true },
+    });
 
-  if (!canTransitionSubmissionStatus(submission.status, 'SUBMITTED')) {
-    throw new AppError(
-      409,
-      'INVALID_STATE_TRANSITION',
-      'Hanya pengajuan berstatus DRAFT yang dapat dikirim.',
-    );
-  }
+    if (existingThesis) {
+      throw new AppError(
+        409,
+        'THESIS_ALREADY_EXISTS',
+        'Mahasiswa sudah memiliki skripsi yang aktif atau selesai.',
+      );
+    }
 
-  const result = await prisma.titleSubmission.updateMany({
-    where: {
-      id: submissionId,
-      studentId,
-      status: 'DRAFT',
-    },
-    data: {
-      status: 'SUBMITTED',
-      submittedAt: new Date(),
-    },
-  });
+    const submission = await tx.titleSubmission.findFirst({
+      where: {
+        id: submissionId,
+        studentId,
+      },
+    });
 
-  if (result.count === 0) {
-    throw new AppError(
-      409,
-      'INVALID_STATE_TRANSITION',
-      'Status pengajuan berubah sehingga pengajuan tidak dapat dikirim.',
-    );
-  }
+    if (!submission) {
+      throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    }
 
-  return prisma.titleSubmission.findFirst({
-    where: {
-      id: submissionId,
-      studentId,
-    },
+    if (!canTransitionSubmissionStatus(submission.status, 'SUBMITTED')) {
+      throw new AppError(
+        409,
+        'INVALID_STATE_TRANSITION',
+        'Hanya pengajuan berstatus DRAFT yang dapat dikirim.',
+      );
+    }
+
+    const result = await tx.titleSubmission.updateMany({
+      where: {
+        id: submissionId,
+        studentId,
+        status: 'DRAFT',
+      },
+      data: {
+        status: 'SUBMITTED',
+        submittedAt: new Date(),
+      },
+    });
+
+    if (result.count === 0) {
+      throw new AppError(
+        409,
+        'INVALID_STATE_TRANSITION',
+        'Status pengajuan berubah sehingga pengajuan tidak dapat dikirim.',
+      );
+    }
+
+    return tx.titleSubmission.findFirst({
+      where: {
+        id: submissionId,
+        studentId,
+      },
+    });
   });
 }
-
 export interface WithdrawSubmissionInput {
   note?: string | null;
 }
@@ -321,7 +399,7 @@ export async function withdrawSubmission(
   });
 
   if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   }
 
   if (!canTransitionSubmissionStatus(submission.status, 'WITHDRAWN')) {
@@ -410,7 +488,7 @@ export async function startReviewSubmission(
   });
 
   if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   }
 
   if (!canTransitionSubmissionStatus(submission.status, 'UNDER_REVIEW')) {
@@ -501,7 +579,7 @@ export async function reviewSubmission(
   });
 
   if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   }
 
   if (!canTransitionSubmissionStatus(submission.status, input.decision)) {
@@ -514,6 +592,33 @@ export async function reviewSubmission(
 
   try {
     return await prisma.$transaction(async (tx) => {
+      if (input.decision === 'APPROVED') {
+        await tx.$queryRaw`
+          SELECT "id"
+          FROM "User"
+          WHERE "id" = ${submission.studentId}::uuid
+          FOR UPDATE
+        `;
+
+        const existingThesis = await tx.thesis.findFirst({
+          where: {
+            studentId: submission.studentId,
+            status: {
+              in: ['ACTIVE', 'COMPLETED'],
+            },
+          },
+          select: { id: true },
+        });
+
+        if (existingThesis) {
+          throw new AppError(
+            409,
+            'THESIS_ALREADY_EXISTS',
+            'Mahasiswa sudah memiliki skripsi yang aktif atau selesai.',
+          );
+        }
+      }
+
       const updated = await tx.titleSubmission.updateMany({
         where: {
           id: submissionId,
@@ -586,8 +691,22 @@ export async function reviewSubmission(
     ) {
       throw new AppError(
         409,
-        'SUBMISSION_ALREADY_PROCESSED',
-        'Pengajuan ini sudah menghasilkan Thesis atau telah diproses.',
+        'INVALID_STATE_TRANSITION',
+        'Pengajuan ini sudah diproses.',
+      );
+    }
+
+    if (
+      isUniqueConstraintError(
+        error,
+        'Thesis',
+        'Thesis_one_open_per_student',
+      )
+    ) {
+      throw new AppError(
+        409,
+        'THESIS_ALREADY_EXISTS',
+        'Mahasiswa sudah memiliki skripsi yang aktif atau selesai.',
       );
     }
 
@@ -820,7 +939,7 @@ export async function getStudentSubmission(
   });
 
   if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   }
 
   return submission;
@@ -1001,7 +1120,7 @@ export async function getAdminSubmission(
   });
 
   if (!submission) {
-    throw new AppError(404, 'SUBMISSION_NOT_FOUND', 'Pengajuan tidak ditemukan.');
+    throw new AppError(404, 'NOT_FOUND', 'Pengajuan tidak ditemukan.');
   }
 
   return submission;

@@ -4,6 +4,7 @@ import type { TitleSubmissionStatus } from '../../generated/prisma/client.js';
 
 import { AppError } from '../../utils/appError.js';
 import {
+  createSubmission,
   getStudentSubmission,
   listAdminSubmissions,
   listStudentSubmissions,
@@ -75,6 +76,80 @@ describe('Submission service: keputusan ADMIN', () => {
     assert.equal(histories[0]?.sourceEvent, 'TITLE_APPROVED');
 
     assert.equal(theses.length, 1);
+  });
+
+  it('hanya mengizinkan satu approval ketika dua admin memproses pengajuan yang sama secara bersamaan', async () => {
+    const student = await factory.createUser('MAHASISWA');
+    const admin1 = await factory.createUser('ADMIN');
+    const admin2 = await factory.createUser('ADMIN');
+
+    const submission = await prisma.titleSubmission.create({
+      data: {
+        studentId: student.id,
+        title: 'Sistem Informasi Pengajuan Skripsi',
+        status: 'SUBMITTED',
+        submittedAt: new Date(),
+      },
+    });
+
+    await startReviewSubmission(admin1.id, submission.id);
+
+    const results = await Promise.allSettled([
+      reviewSubmission(admin1.id, submission.id, {
+        decision: 'APPROVED',
+        note: 'Disetujui oleh admin pertama.',
+      }),
+      reviewSubmission(admin2.id, submission.id, {
+        decision: 'APPROVED',
+        note: 'Disetujui oleh admin kedua.',
+      }),
+    ]);
+
+    const fulfilled = results.filter(
+      (result) => result.status === 'fulfilled',
+    );
+    const rejected = results.filter(
+      (result) => result.status === 'rejected',
+    );
+
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+
+    const rejectedResult = rejected[0];
+
+    assert.ok(rejectedResult?.status === 'rejected');
+    assert.ok(rejectedResult.reason instanceof AppError);
+    assert.equal(rejectedResult.reason.statusCode, 409);
+    assert.ok(
+      ['INVALID_STATE_TRANSITION', 'THESIS_ALREADY_EXISTS'].includes(
+        rejectedResult.reason.code,
+      ),
+    );
+
+    const [decisions, theses, histories] = await Promise.all([
+      prisma.submissionDecision.findMany({
+        where: { submissionId: submission.id },
+      }),
+      prisma.thesis.findMany({
+        where: { sourceSubmissionId: submission.id },
+      }),
+      prisma.thesisStageHistory.findMany({
+        where: {
+          thesis: {
+            sourceSubmissionId: submission.id,
+          },
+        },
+      }),
+    ]);
+
+    assert.equal(decisions.length, 1);
+    assert.equal(decisions[0]?.decision, 'APPROVED');
+
+    assert.equal(theses.length, 1);
+    assert.equal(theses[0]?.studentId, student.id);
+
+    assert.equal(histories.length, 1);
+    assert.equal(histories[0]?.stage, 'TITLE_APPROVED');
   });
 
   it('menolak pengajuan tanpa catatan dan tidak mengubah status', async () => {
@@ -193,7 +268,7 @@ describe('Submission service: keputusan ADMIN', () => {
       (error: unknown) => {
         assert.ok(error instanceof AppError);
         assert.equal(error.statusCode, 409);
-        assert.equal(error.code, 'SUBMISSION_ALREADY_PROCESSED');
+        assert.equal(error.code, 'THESIS_ALREADY_EXISTS');
         return true;
       },
     );
@@ -223,7 +298,7 @@ describe('Submission service: keputusan ADMIN', () => {
     assert.equal(histories.length, 0);
   });
 
-    it('menolak ADMIN yang tidak aktif untuk memulai review dan memberi keputusan', async () => {
+  it('menolak ADMIN yang tidak aktif untuk memulai review dan memberi keputusan', async () => {
     const student = await factory.createUser('MAHASISWA');
     const admin = await factory.createUser('ADMIN');
 
@@ -296,7 +371,7 @@ describe('Submission service: akses mahasiswa', () => {
       (error: unknown) => {
         assert.ok(error instanceof AppError);
         assert.equal(error.statusCode, 404);
-        assert.equal(error.code, 'SUBMISSION_NOT_FOUND');
+        assert.equal(error.code, 'NOT_FOUND');
         return true;
       },
     );
@@ -321,7 +396,7 @@ describe('Submission service: akses mahasiswa', () => {
       (error: unknown) => {
         assert.ok(error instanceof AppError);
         assert.equal(error.statusCode, 404);
-        assert.equal(error.code, 'SUBMISSION_NOT_FOUND');
+        assert.equal(error.code, 'NOT_FOUND');
         return true;
       },
     );
@@ -335,6 +410,40 @@ describe('Submission service: akses mahasiswa', () => {
       'Sistem Informasi Pengelolaan Akademik',
     );
   });
+
+  for (const initialStatus of ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'] as const) {
+    it(`berhasil menarik pengajuan berstatus ${initialStatus}`, async () => {
+      const student = await factory.createUser('MAHASISWA');
+
+      const submission = await prisma.titleSubmission.create({
+        data: {
+          studentId: student.id,
+          title: `Pengajuan untuk uji withdraw ${initialStatus}`,
+          status: initialStatus,
+          submittedAt:
+            initialStatus === 'DRAFT' ? null : new Date(),
+        },
+      });
+
+      const result = await withdrawSubmission(student.id, submission.id, {
+        note: 'Mahasiswa membatalkan pengajuan.',
+      });
+
+      assert.equal(result?.status, 'WITHDRAWN');
+
+      const decisions = await prisma.submissionDecision.findMany({
+        where: { submissionId: submission.id },
+      });
+
+      assert.equal(decisions.length, 1);
+      assert.equal(decisions[0]?.decision, 'WITHDRAWN');
+      assert.equal(decisions[0]?.actorId, student.id);
+      assert.equal(
+        decisions[0]?.note,
+        'Mahasiswa membatalkan pengajuan.',
+      );
+    });
+  }
 
   it('menolak mahasiswa membatalkan pengajuan milik mahasiswa lain', async () => {
     const studentA = await factory.createUser('MAHASISWA');
@@ -356,7 +465,7 @@ describe('Submission service: akses mahasiswa', () => {
       (error: unknown) => {
         assert.ok(error instanceof AppError);
         assert.equal(error.statusCode, 404);
-        assert.equal(error.code, 'SUBMISSION_NOT_FOUND');
+        assert.equal(error.code, 'NOT_FOUND');
         return true;
       },
     );
@@ -391,7 +500,7 @@ describe('Submission service: akses mahasiswa', () => {
         (error: unknown) => {
         assert.ok(error instanceof AppError);
         assert.equal(error.statusCode, 404);
-        assert.equal(error.code, 'SUBMISSION_NOT_FOUND');
+        assert.equal(error.code, 'NOT_FOUND');
         return true;
         },
     );
@@ -403,6 +512,221 @@ describe('Submission service: akses mahasiswa', () => {
     assert.equal(unchanged.status, 'DRAFT');
     assert.equal(unchanged.submittedAt, null);
     });
+});
+
+describe('Submission service: pengajuan ulang', () => {
+  for (const previousStatus of ['REJECTED', 'WITHDRAWN'] as const) {
+    it(`mengizinkan pengajuan baru setelah pengajuan sebelumnya ${previousStatus}`, async () => {
+      const student = await factory.createUser('MAHASISWA');
+
+      await prisma.titleSubmission.create({
+        data: {
+          studentId: student.id,
+          title: `Judul sebelumnya ${previousStatus}`,
+          status: previousStatus,
+          submittedAt: new Date(),
+        },
+      });
+
+      const result = await createSubmission(student.id, {
+        title: `Judul baru setelah ${previousStatus}`,
+        abstract: 'Abstrak untuk pengajuan judul yang baru.',
+      });
+
+      assert.equal(result.status, 'DRAFT');
+      assert.equal(result.studentId, student.id);
+      assert.equal(
+        result.title,
+        `Judul baru setelah ${previousStatus}`,
+      );
+
+      const submissions = await prisma.titleSubmission.findMany({
+        where: { studentId: student.id },
+      });
+
+      assert.equal(submissions.length, 2);
+    });
+  }
+});
+
+describe('Submission service: aturan DCR-001', () => {
+  async function createPreviousThesis(
+    studentId: string,
+    status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED',
+    previousSubmissionStatus: 'WITHDRAWN' | 'APPROVED' = 'WITHDRAWN',
+  ) {
+    const previousSubmission = await prisma.titleSubmission.create({
+      data: {
+        studentId,
+        title: `Judul lama ${status}`,
+        status: previousSubmissionStatus,
+      },
+    });
+
+    const thesis = await prisma.thesis.create({
+      data: {
+        sourceSubmissionId: previousSubmission.id,
+        studentId,
+        title: previousSubmission.title,
+        currentStage: 'TITLE_APPROVED',
+        status,
+      },
+    });
+
+    const history = await prisma.thesisStageHistory.create({
+      data: {
+        thesisId: thesis.id,
+        stage: 'TITLE_APPROVED',
+        sourceEvent: 'TITLE_APPROVED',
+        note: 'Histori awal untuk pengujian DCR-001.',
+      },
+    });
+
+    return { thesis, history };
+  }
+
+  for (const thesisStatus of ['ACTIVE', 'COMPLETED'] as const) {
+    it(`menolak createSubmission jika mahasiswa memiliki Thesis ${thesisStatus}`, async () => {
+      const student = await factory.createUser('MAHASISWA');
+      await createPreviousThesis(student.id, thesisStatus);
+
+      await assert.rejects(
+        createSubmission(student.id, {
+          title: 'Judul pengajuan baru',
+          abstract: 'Abstrak pengajuan baru.',
+        }),
+        (error: unknown) => {
+          assert.ok(error instanceof AppError);
+          assert.equal(error.statusCode, 409);
+          assert.equal(error.code, 'THESIS_ALREADY_EXISTS');
+          return true;
+        },
+      );
+    });
+
+    it(`menolak submitSubmission jika mahasiswa memiliki Thesis ${thesisStatus}`, async () => {
+      const student = await factory.createUser('MAHASISWA');
+      await createPreviousThesis(student.id, thesisStatus);
+
+      const submission = await prisma.titleSubmission.create({
+        data: {
+          studentId: student.id,
+          title: 'Judul yang akan disubmit',
+          status: 'DRAFT',
+        },
+      });
+
+      await assert.rejects(
+        submitSubmission(student.id, submission.id),
+        (error: unknown) => {
+          assert.ok(error instanceof AppError);
+          assert.equal(error.statusCode, 409);
+          assert.equal(error.code, 'THESIS_ALREADY_EXISTS');
+          return true;
+        },
+      );
+
+      const unchanged = await prisma.titleSubmission.findUniqueOrThrow({
+        where: { id: submission.id },
+      });
+
+      assert.equal(unchanged.status, 'DRAFT');
+      assert.equal(unchanged.submittedAt, null);
+    });
+
+    it(`menolak persetujuan ADMIN jika mahasiswa memiliki Thesis ${thesisStatus}`, async () => {
+      const student = await factory.createUser('MAHASISWA');
+      const admin = await factory.createUser('ADMIN');
+      await createPreviousThesis(student.id, thesisStatus);
+
+      const submission = await prisma.titleSubmission.create({
+        data: {
+          studentId: student.id,
+          title: 'Judul yang akan direview',
+          status: 'SUBMITTED',
+          submittedAt: new Date(),
+        },
+      });
+
+      await startReviewSubmission(admin.id, submission.id);
+
+      await assert.rejects(
+        reviewSubmission(admin.id, submission.id, {
+          decision: 'APPROVED',
+          note: 'Pengajuan disetujui.',
+        }),
+        (error: unknown) => {
+          assert.ok(error instanceof AppError);
+          assert.equal(error.statusCode, 409);
+          assert.equal(error.code, 'THESIS_ALREADY_EXISTS');
+          return true;
+        },
+      );
+
+      const unchanged = await prisma.titleSubmission.findUniqueOrThrow({
+        where: { id: submission.id },
+      });
+
+      const decisions = await prisma.submissionDecision.findMany({
+        where: { submissionId: submission.id },
+      });
+
+      const newTheses = await prisma.thesis.findMany({
+        where: { sourceSubmissionId: submission.id },
+      });
+
+      assert.equal(unchanged.status, 'UNDER_REVIEW');
+      assert.equal(decisions.length, 0);
+      assert.equal(newTheses.length, 0);
+    });
+  }
+
+  it('mengizinkan pengajuan baru setelah Thesis sebelumnya CANCELLED dan mempertahankan histori lama', async () => {
+    const student = await factory.createUser('MAHASISWA');
+    const admin = await factory.createUser('ADMIN');
+
+    const { thesis, history } = await createPreviousThesis(
+      student.id,
+      'CANCELLED',
+      'APPROVED',
+    );
+
+    // Mahasiswa membuat pengajuan pengganti.
+    const created = await createSubmission(student.id, {
+      title: 'Judul pengganti setelah pembatalan',
+      abstract: 'Abstrak untuk judul pengganti.',
+    });
+
+    assert.equal(created.status, 'DRAFT');
+
+    // Mahasiswa mengirim pengajuan.
+    await submitSubmission(student.id, created.id);
+
+    // ADMIN memulai peninjauan dan menyetujui pengajuan.
+    await startReviewSubmission(admin.id, created.id);
+
+    const reviewed = await reviewSubmission(admin.id, created.id, {
+      decision: 'APPROVED',
+      note: 'Judul pengganti disetujui.',
+    });
+
+    assert.equal(reviewed.submission?.status, 'APPROVED');
+    assert.equal(reviewed.thesis?.status, 'ACTIVE');
+    assert.equal(reviewed.thesis?.sourceSubmissionId, created.id);
+
+    // Thesis dan histori lama tetap dipertahankan.
+    const oldThesis = await prisma.thesis.findUniqueOrThrow({
+      where: { id: thesis.id },
+    });
+
+    const oldHistory = await prisma.thesisStageHistory.findUniqueOrThrow({
+      where: { id: history.id },
+    });
+
+    assert.equal(oldThesis.status, 'CANCELLED');
+    assert.equal(oldHistory.thesisId, thesis.id);
+    assert.equal(oldHistory.sourceEvent, 'TITLE_APPROVED');
+  });
 });
 
 describe('Submission service: daftar pengajuan ADMIN', () => {
