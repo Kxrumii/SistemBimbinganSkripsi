@@ -2,7 +2,7 @@
 
 Direktori ini memuat dokumentasi rancangan ERD dan artefak pendukung basis data (`SBS-03` dan `SBS-19`).
 
-- **Kamus data ERD v1.0:** [`erd.md`](erd.md), berisi 11 tabel, enum, constraint, partial unique index, dan state machine. Skema Prisma pada `SBS-19` wajib mengikuti dokumen ini.
+- **Kamus data ERD v1.1:** [`erd.md`](erd.md), berisi 11 tabel, enum, constraint, partial unique index, dan state machine. Skema Prisma pada `SBS-19` wajib mengikuti dokumen ini.
 - **Diagram baseline (tidak diubah):** [`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png).
 - **Perubahan rancangan:** setiap perubahan terhadap baseline wajib dicatat di [`../docs/design/change-register.md`](../docs/design/change-register.md) sebelum schema atau migration diubah.
 
@@ -21,7 +21,7 @@ Direktori ini memuat dokumentasi rancangan ERD dan artefak pendukung basis data 
 
 ## Implementasi Database (`SBS-19`)
 
-Struktur database diimplementasikan dengan Prisma ORM `7.10.1` dan mengikuti ERD baseline v1.0 (11 tabel) tanpa perubahan struktur.
+Struktur database diimplementasikan dengan Prisma ORM `7.10.1` dan mengikuti ERD baseline v1.0 (11 tabel). Versi kerja v1.1 menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu partial unique index lewat migration baru (`DCR-001`), tanpa menambah tabel atau kolom.
 
 | Lokasi | Isi |
 |---|---|
