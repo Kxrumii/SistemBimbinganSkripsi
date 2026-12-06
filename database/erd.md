@@ -288,15 +288,13 @@ Ada 6 CHECK constraint. Tiga terakhir menegakkan allowlist CLR-006 di level data
 
 ### `TitleSubmission`
 
-Lihat tabel transisi lengkap di CLR-005. Ringkasnya:
+Lihat tabel transisi lengkap di CLR-005 dan CLR-012. Ringkasnya:
 
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
     DRAFT --> SUBMITTED : mahasiswa submit
     SUBMITTED --> UNDER_REVIEW : admin mulai tinjau
-    SUBMITTED --> APPROVED : admin setujui
-    SUBMITTED --> REJECTED : admin tolak
     UNDER_REVIEW --> APPROVED : admin setujui
     UNDER_REVIEW --> REJECTED : admin tolak
     DRAFT --> WITHDRAWN : mahasiswa tarik
