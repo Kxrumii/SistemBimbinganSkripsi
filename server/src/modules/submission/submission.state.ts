@@ -1,40 +1,13 @@
-export const SUBMISSION_STATUSES = [
-  'DRAFT',
-  'SUBMITTED',
-  'UNDER_REVIEW',
-  'APPROVED',
-  'REJECTED',
-  'WITHDRAWN',
-] as const;
+import type { TitleSubmissionStatus } from '../../generated/prisma/enums.js';
 
-export type SubmissionStatus =
-  (typeof SUBMISSION_STATUSES)[number];
+/** Status aktif (ADR-006): dibatasi satu per mahasiswa oleh `TitleSubmission_one_active_per_student`. */
+export const ACTIVE_SUBMISSION_STATUSES = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW'] as const satisfies readonly TitleSubmissionStatus[];
 
-export const SUBMISSION_DECISION_TYPES = [
-  'APPROVED',
-  'REJECTED',
-  'WITHDRAWN',
-] as const;
-
-export type SubmissionDecisionType =
-  (typeof SUBMISSION_DECISION_TYPES)[number];
-
-const ACTIVE_SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
-  'DRAFT',
-  'SUBMITTED',
-  'UNDER_REVIEW',
-];
-
-const TERMINAL_SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
-  'APPROVED',
-  'REJECTED',
-  'WITHDRAWN',
-];
-
-const ALLOWED_SUBMISSION_TRANSITIONS: Record<
-  SubmissionStatus,
-  readonly SubmissionStatus[]
-> = {
+/**
+ * Transisi sah `TitleSubmission` (CLR-005, diperketat CLR-012).
+ * Keputusan admin hanya dari `UNDER_REVIEW`. `APPROVED`, `REJECTED`, dan `WITHDRAWN` terminal.
+ */
+const ALLOWED_TRANSITIONS: Record<TitleSubmissionStatus, readonly TitleSubmissionStatus[]> = {
   DRAFT: ['SUBMITTED', 'WITHDRAWN'],
   SUBMITTED: ['UNDER_REVIEW', 'WITHDRAWN'],
   UNDER_REVIEW: ['APPROVED', 'REJECTED', 'WITHDRAWN'],
@@ -43,35 +16,10 @@ const ALLOWED_SUBMISSION_TRANSITIONS: Record<
   WITHDRAWN: [],
 };
 
-export function isActiveSubmissionStatus(
-  status: SubmissionStatus,
-): boolean {
-  return ACTIVE_SUBMISSION_STATUSES.includes(status);
+export function isActiveSubmissionStatus(status: TitleSubmissionStatus): boolean {
+  return (ACTIVE_SUBMISSION_STATUSES as readonly TitleSubmissionStatus[]).includes(status);
 }
 
-export function isTerminalSubmissionStatus(
-  status: SubmissionStatus,
-): boolean {
-  return TERMINAL_SUBMISSION_STATUSES.includes(status);
-}
-
-export function canTransitionSubmissionStatus(
-  from: SubmissionStatus,
-  to: SubmissionStatus,
-): boolean {
-  return ALLOWED_SUBMISSION_TRANSITIONS[from].includes(to);
-}
-
-export function getSubmissionDecisionType(
-  status: SubmissionStatus,
-): SubmissionDecisionType | null {
-  switch (status) {
-    case 'APPROVED':
-    case 'REJECTED':
-    case 'WITHDRAWN':
-      return status;
-
-    default:
-      return null;
-  }
+export function canTransitionSubmissionStatus(from: TitleSubmissionStatus, to: TitleSubmissionStatus): boolean {
+  return ALLOWED_TRANSITIONS[from].includes(to);
 }
