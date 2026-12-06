@@ -42,7 +42,7 @@ export function GuidanceCardPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6 max-w-5xl mx-auto print:max-w-none">
+    <div className="flex flex-col gap-4 sm:gap-6 max-w-5xl mx-auto print:max-w-none">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link to="/app/progres" className={buttonClassName('outline', 'sm')}>
           <ArrowLeft size={14} /> Kembali ke Monitoring Progres
@@ -52,7 +52,7 @@ export function GuidanceCardPage() {
         </Button>
       </div>
 
-      <article className="flex flex-col gap-6 text-slate-900 print:text-black print:gap-4">
+      <article className="flex flex-col gap-4 sm:gap-6 text-slate-900 print:text-black print:gap-4!">
         <header className="text-center border-b border-slate-300 pb-4">
           <h1 className="text-xl font-bold tracking-wide uppercase">Kartu Bimbingan Skripsi</h1>
           <p className="text-xs text-slate-500 mt-1">
@@ -128,7 +128,7 @@ export function GuidanceCardPage() {
           </tbody>
         </table>
 
-        <footer className="flex flex-wrap justify-between gap-6 text-sm pt-4">
+        <footer className="flex flex-wrap justify-between gap-4 sm:gap-6 text-sm pt-4">
           <p className="text-xs text-slate-500 self-end">
             Dicetak dari Sistem Bimbingan Skripsi, {formatDateTime(card.generatedAt)} WIB
           </p>

@@ -61,13 +61,13 @@ export function MahasiswaDashboard() {
 
   if (!thesis || !detail) {
     return (
-      <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+      <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
         <header className="pb-6 border-b border-slate-200">
           <div className="flex items-center gap-2 mb-2">
             <span className="w-2 h-2 rounded-full bg-primary"></span>
             <span className="text-xs font-bold tracking-wider uppercase text-primary">Ringkasan Akademik</span>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Selamat datang, {user?.name ?? 'Mahasiswa'}
           </h1>
         </header>
@@ -122,20 +122,20 @@ export function MahasiswaDashboard() {
   ];
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="w-2 h-2 rounded-full bg-primary"></span>
             <span className="text-xs font-bold tracking-wider uppercase text-primary">Ringkasan Akademik</span>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Selamat datang, {user?.name ?? 'Mahasiswa'}
           </h1>
           <p className="text-sm text-slate-500 mt-1">{thesis.title}</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap lg:flex-wrap-nowrap items-center gap-2 sm:gap-3">
           <GuidanceCardLink thesisId={thesis.id} size="md" />
           <Link to="/app/jadwal">
             <Button className="rounded-full whitespace-nowrap">
@@ -155,13 +155,13 @@ export function MahasiswaDashboard() {
         />
       )}
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.label}
-              className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between"
+              className="p-4 sm:p-6 rounded-3xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between"
             >
               <div className="flex justify-between items-center mb-4">
                 <span className="text-sm font-semibold text-slate-500">{card.label}</span>
@@ -197,9 +197,9 @@ export function MahasiswaDashboard() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-7 flex flex-col gap-8">
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8">
+        <div className="lg:col-span-7 flex flex-col gap-4 sm:gap-6 lg:gap-8">
+          <div className="p-4 sm:p-6 lg:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm">
             <div className="flex justify-between items-center pb-5 border-b border-slate-100 mb-5">
               <h3 className="font-bold text-slate-900 text-lg">Jadwal Bimbingan Terdekat</h3>
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
@@ -227,8 +227,8 @@ export function MahasiswaDashboard() {
           </div>
         </div>
 
-        <div className="lg:col-span-5 flex flex-col gap-8">
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm">
+        <div className="lg:col-span-5 flex flex-col gap-4 sm:gap-6 lg:gap-8">
+          <div className="p-4 sm:p-6 lg:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm">
             <div className="flex justify-between items-center pb-5 border-b border-slate-100 mb-5">
               <h3 className="font-bold text-slate-900 text-lg">Dosen Pembimbing</h3>
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>

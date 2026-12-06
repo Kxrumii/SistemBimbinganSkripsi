@@ -44,7 +44,7 @@ export function CatatanTimeline({ notes, canWrite = false }: CatatanTimelineProp
               {index === 0 && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
             </div>
 
-            <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow">
+            <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm hover:shadow-md transition-shadow">
               <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center font-bold text-sm">
@@ -56,7 +56,7 @@ export function CatatanTimeline({ notes, canWrite = false }: CatatanTimelineProp
                       .join('')}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-slate-900">{note.authorName}</h3>
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-wider">
                         Pembimbing Utama
@@ -85,7 +85,7 @@ export function CatatanTimeline({ notes, canWrite = false }: CatatanTimelineProp
               </div>
 
               {reference && (
-                <div className="my-4 p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-sm">
+                <div className="my-4 p-3 rounded-xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2 text-slate-600">
                     <Link2 size={16} className="text-primary" />
                     <span>
