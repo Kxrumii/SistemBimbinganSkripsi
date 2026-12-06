@@ -126,6 +126,18 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Perbaikan `SBS-07`: catatan panjang di halaman judul mahasiswa (6 Desember 2026, lokal)
+
+- **Temuan:** catatan keputusan dibatasi 500 karakter (validasi zod dan `maxLength` textarea admin). Kolom "Catatan Admin" di tabel riwayat sempit, sehingga catatan 500 karakter membuat satu baris riwayat sangat tinggi. Di seluler, kartu status juga memanjang sekitar 25 baris.
+- **Perubahan (frontend saja):** komponen `ClampedNote` memotong catatan, dua baris di tabel riwayat dan empat baris di kartu status, dengan tombol "Selengkapnya"/"Sembunyikan" (`aria-expanded`). Tombol hanya muncul bila teks benar-benar terpotong, diukur dengan `ResizeObserver`. Kolom catatan diberi lebar minimum 14rem.
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** 71 pemeriksaan lulus 2 kali berturut-turut tanpa error JS. Pemeriksaan baru di desktop 1440 px dan seluler 390 px:
+  - catatan tepat 500 karakter diterima API, 501 karakter ditolak `400 VALIDATION_ERROR`;
+  - kartu status setinggi empat baris (80 px pada line-height 20 px) dan sel tabel setinggi dua baris (40 px), masing-masing dengan tombol "Selengkapnya";
+  - "Selengkapnya" membuka teks penuh dan "Sembunyikan" memotong kembali, di kartu maupun di tabel;
+  - halaman tanpa scroll horizontal;
+  - catatan pendek ("Ruang lingkup terlalu luas.") tampil tanpa tombol, di kartu maupun di tabel.
+
 ### Perbaikan `SBS-07`: catatan keputusan admin di halaman mahasiswa (6 Desember 2026, lokal)
 
 - **Temuan:** saat uji manual di staging, catatan penolakan admin tidak terlihat oleh mahasiswa. API sudah mengirim `decisions` beserta `note`, tetapi halaman judul mahasiswa tidak menampilkannya. UC-12 mewajibkan mahasiswa melihat keputusan dan catatan admin. Pemeriksaan UI sebelumnya hanya memeriksa catatan di detail admin.
