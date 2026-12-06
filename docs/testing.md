@@ -129,6 +129,23 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `bc4a0a4` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perapihan tampilan `SBS-12` (#48): layout responsif dengan menu hamburger di bawah `lg`, aksesibilitas drawer, label "Data contoh" di halaman jadwal, revisi, dan catatan, serta sinkronisasi dokumen. Perubahan server hanya dua komentar di `server/src/routes/`, tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
+
+| | `bc4a0a4` (#48) |
+|---|---|
+| Verifikasi sebelum merge (lokal) | `typecheck`, `lint`, `build` bersih; `npm test` 72/72; self-test Python `OK`; uji browser Chromium headless tiga role 60 PASS, 0 FAIL (mobile 375px, keyboard dan scroll lock drawer, label data contoh, tombol nonaktif, mode print kartu bimbingan); pembandingan piksel desktop 1280px dengan `main` hanya berbeda di warna inisial avatar dan banner data contoh. CI PR #48 hijau (4 job) |
+| Kondisi awal | `390486b`, repository bersih, `api`/`web`/`db` `healthy` |
+| Titik rollback | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-390486b` |
+| Server | `merge --ff-only`, `build`, `up -d --no-build`. Migration dan seed tidak dijalankan karena tidak ada migration baru |
+| Probe read-only | `/healthz` `200`, `/api/v1/health` `200`, bundle JS memuat `mobile-nav-drawer` dan "Data contoh", `_prisma_migrations` 2/2 selesai, data tetap 10 `User` dan 4 `Thesis`, `db` tanpa port published |
+| Log `api` | Tanpa `password`, `DATABASE_URL`, `JWT_SECRET`, connection string, maupun cookie sesi |
+| Smoke test domain | 15:54 UTC tanpa kredensial: 3 PASS, 0 FAIL, 10 SKIP. 15:58 UTC dengan kredensial (Project Owner): 13 PASS, 0 FAIL, 0 SKIP |
+| Pemeriksaan browser (Project Owner) | Tampilan di domain sesuai: menu hamburger dan banner data contoh tampil |
+
+- **Kebersihan server:** setelah `bc4a0a4` terverifikasi, tag image rollback `b3b6024` dan `cdb7a8e` dihapus dengan `docker image rm` per tag, tanpa `prune`. Tersisa `rollback-390486b`.
+
 ### Perbaikan `SBS-07`: teks panjang tanpa spasi di halaman judul (6 Desember 2026, lokal)
 
 - **Temuan:** uji manual Project Owner di staging memakai catatan penolakan 493 karakter tanpa spasi. Browser tidak dapat memotong teks seperti itu, sehingga kolom "Catatan Admin" melebar ke kanan dan tombol "Selengkapnya" tidak muncul di tabel (teks tetap satu baris), sementara di kartu tombolnya muncul. Reproduksi lokal dengan judul 255, abstrak 600, dan catatan 500 karakter tanpa spasi menunjukkan masalah yang sama di tempat lain:
