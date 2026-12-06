@@ -6,6 +6,7 @@ import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
 import { ApiClientError, apiFetch } from '../../lib/apiClient';
+import { fetchDashboardSummary, type SubmissionCounts } from '../../lib/monitoringApi';
 import { formatDate } from '../../lib/format';
 import { SUBMISSION_STATUS_LABEL } from '../../lib/labels';
 import type { TitleSubmissionStatus } from '../../types';
@@ -29,16 +30,6 @@ interface Submission {
     note: string | null;
     createdAt: string;
   }>;
-}
-
-interface SubmissionListResponse {
-  data: Submission[];
-  meta: {
-    page: number;
-    pageSize: number;
-    totalItems: number;
-    totalPages: number;
-  };
 }
 
 type ReviewDecision = 'APPROVED' | 'REJECTED';
@@ -65,7 +56,10 @@ const STATUS_OPTIONS: Array<{
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
-    return error.message;
+    // VALIDATION_ERROR membawa pesan per field yang lebih jelas bagi pengguna
+    return error.details.length > 0
+      ? error.details.map((detail) => detail.message).join('. ')
+      : error.message;
   }
 
   return 'Terjadi kesalahan. Silakan coba lagi.';
@@ -85,6 +79,7 @@ export function AdminJudulView() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [counts, setCounts] = useState<SubmissionCounts | null>(null);
 
   const [selectedSubmission, setSelectedSubmission] =
     useState<Submission | null>(null);
@@ -123,14 +118,14 @@ export function AdminJudulView() {
         params.set('pageSize', '20');
 
         const query = params.toString();
-        const response = await apiFetch<SubmissionListResponse>(
+        const response = await apiFetch<Submission[]>(
           `/title-submissions${query ? `?${query}` : ''}`,
         );
 
         if (!cancelled) {
-          setSubmissions(response.data.data);
-          setTotalItems(response.data.meta.totalItems);
-          setTotalPages(response.data.meta.totalPages);
+          setSubmissions(response.data);
+          setTotalItems(response.meta?.totalItems ?? response.data.length);
+          setTotalPages(response.meta?.totalPages ?? 1);
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -149,6 +144,25 @@ export function AdminJudulView() {
       cancelled = true;
     };
   }, [search, statusFilter, fromDate, toDate, page, refreshKey]);
+
+  // Ringkasan jumlah per status dihitung server dari seluruh pengajuan, bukan halaman aktif
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchDashboardSummary()
+      .then((summary) => {
+        if (!cancelled && summary.role === 'ADMIN') {
+          setCounts(summary.titleSubmissions);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCounts(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
 
   function refreshSubmissions() {
     setRefreshKey((current) => current + 1);
@@ -229,8 +243,7 @@ export function AdminJudulView() {
     }
   }
 
-  const countByStatus = (status: TitleSubmissionStatus) =>
-    submissions.filter((submission) => submission.status === status).length;
+  const countByStatus = (status: TitleSubmissionStatus) => counts?.[status] ?? 0;
 
   const summaryCards = [
     {
@@ -367,6 +380,7 @@ export function AdminJudulView() {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
+                maxLength={100}
                 placeholder="Cari nama atau judul..."
                 className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
               />
@@ -655,7 +669,7 @@ export function AdminJudulView() {
               <textarea
                 id="review-note"
                 rows={4}
-                maxLength={2000}
+                maxLength={500}
                 required={reviewDecision === 'REJECTED'}
                 value={reviewNote}
                 onChange={(event) => setReviewNote(event.target.value)}

@@ -30,16 +30,6 @@ interface Submission {
   } | null;
 }
 
-interface SubmissionListResponse {
-  data: Submission[];
-  meta: {
-    page: number;
-    pageSize: number;
-    totalItems: number;
-    totalPages: number;
-  };
-}
-
 const STATUS_TONE: Record<TitleSubmissionStatus, StatusTone> = {
   DRAFT: 'neutral',
   SUBMITTED: 'info',
@@ -51,7 +41,10 @@ const STATUS_TONE: Record<TitleSubmissionStatus, StatusTone> = {
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
-    return error.message;
+    // VALIDATION_ERROR membawa pesan per field yang lebih jelas bagi pengguna
+    return error.details.length > 0
+      ? error.details.map((detail) => detail.message).join('. ')
+      : error.message;
   }
 
   return 'Terjadi kesalahan. Silakan coba lagi.';
@@ -91,12 +84,12 @@ useEffect(() => {
         params.set('q', search.trim());
       }
 
-      const response = await apiFetch<SubmissionListResponse>(
+      const response = await apiFetch<Submission[]>(
         `/title-submissions?${params.toString()}`,
       );
 
       if (!cancelled) {
-        setSubmissions(response.data.data);
+        setSubmissions(response.data);
       }
     } catch (loadError) {
       if (!cancelled) {
@@ -139,14 +132,14 @@ useEffect(() => {
             pageSize: '1',
           });
 
-          return apiFetch<SubmissionListResponse>(
+          return apiFetch<Submission[]>(
             `/title-submissions?${params.toString()}`,
           );
         }),
       );
 
       const foundSubmissions = responses.flatMap(
-        (response) => response.data.data,
+        (response) => response.data,
       );
 
       const active =
@@ -383,6 +376,7 @@ useEffect(() => {
               type="text"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              maxLength={100}
               placeholder="Cari riwayat..."
               className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
             />
