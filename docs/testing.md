@@ -125,6 +125,35 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `9e99d11` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dipakai sementara sampai service `migrate` `SBS-21` tersedia.
+
+- **Kondisi awal:** server menjalankan `72dbde0` (`SBS-12`), dan database production masih kosong (belum ada tabel maupun `_prisma_migrations`). Backup `pg_dump -Fc` dan tag image rollback dibuat sebelum perubahan.
+- **Gladi lokal:** image tahap `builder` dijalankan terhadap PostgreSQL 16 sementara di network internal tanpa internet.
+  - `migrate deploy` menerapkan 2 migration.
+  - Seed dengan `NODE_ENV=production` dijalankan dua kali tanpa duplikasi (10 user, skripsi 3 `ACTIVE` + 1 `CANCELLED`).
+  - `migrate status` melaporkan *up to date*.
+- **Server:**
+  - Kedua migration (`20261130000000_init_baseline_v1_0`, `20261206000000_dcr001_thesis_cancellation`) ter-apply, dan `migrate status` melaporkan *up to date*.
+  - Seed sintetis: 1 ADMIN, 3 DOSEN, 6 MAHASISWA; skripsi 3 `ACTIVE` + 1 `CANCELLED`; `mhs1` 8 sesi `COMPLETED`.
+  - `api`, `web`, dan `db` `healthy` dengan image baru. `/healthz` `ok` dan `/api/v1/health` `success: true`.
+  - Login `admin`, `dosen1`, dan `mhs1` lewat listener loopback `web` dengan `Origin` domain: `200`, role sesuai.
+  - Service `db` tidak mem-publish port ke host.
+- **Smoke test domain tanpa kredensial (`infra/smoke_test.py`):** 3 PASS, 0 FAIL, 10 SKIP.
+  - `tls`: TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027.
+  - `redirect-https`: `301`.
+  - `akses-staging`: masih terkunci Basic Auth, sehingga sisa pemeriksaan SKIP.
+- **Smoke test domain dengan kredensial Basic Auth dan password demo (`--prompt-secrets`):** 13 PASS, 0 FAIL, 0 SKIP.
+  - `healthz`, `spa`, `spa-deep-link`, `header-keamanan` (CSP `script-src 'self'`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), dan `api-health` PASS.
+  - `api-tanpa-sesi` `401 UNAUTHENTICATED` dan `login-tanpa-origin` `403 CSRF_INVALID`.
+  - Login ADMIN, DOSEN, dan MAHASISWA lewat domain: `200` dengan cookie `HttpOnly`, `SameSite=Lax`, dan `Secure`; `/auth/me` `200` dengan role benar; logout `200`; cookie lama ditolak `401`.
+- **Perbaikan `infra/smoke_test.py`:** pada percobaan pertama, kredensial Basic Auth yang dimasukkan ditolak Nginx. Akibatnya `akses-staging` tetap PASS, sementara 10 pemeriksaan lain gagal dengan `401` yang membingungkan.
+  - Sekarang skrip memverifikasi kredensial sekali: bila ditolak, `akses-staging` FAIL dengan pesan "kredensial Basic Auth ditolak" dan pemeriksaan sisanya SKIP.
+  - Self-test baru `test_locked_staging_with_wrong_credentials_fails_clearly` gagal pada kode lama dan lulus pada kode baru (`10/10`).
+  - Dicoba ke domain dengan kredensial salah: 2 PASS, 1 FAIL (`akses-staging`), 10 SKIP.
+- **Catatan proses:** `docker compose exec` di dalam skrip heredoc SSH ikut membaca stdin, sehingga sisa skrip berhenti setelah backup. Server tidak berubah, dan langkah berikutnya diulang dengan `</dev/null`. Peringatan ini sudah dicatat di prosedur.
+
 ### Verifikasi `SBS-22` PR 2: indikator tanpa aktivitas, penghitung sesi, dan kartu bimbingan (6 Desember 2026, lokal)
 
 - **Perubahan:**
