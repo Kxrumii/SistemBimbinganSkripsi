@@ -69,6 +69,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | CLR-011 | 2026-12-06 | Asumsi domain dan batasan sistem | SBS-16, SBS-22 | juknis D, E, F | Project Owner |
 | CLR-012 | 2026-12-06 | Keputusan judul wajib melalui peninjauan (`UNDER_REVIEW`) | SBS-07 | ADR-006, CLR-005, UC-03 | Project Owner |
 | CLR-013 | 2026-12-06 | Penonaktifan akun yang masih terikat bimbingan aktif | SBS-06 | ADR-007, DCR-001, UC-02, UC-04 | Project Owner |
+| CLR-014 | 2026-12-07 | Slot jadwal terkonfirmasi selama usulan jadwal ulang | SBS-08 | ADR-008, ADR-017, CLR-004, CLR-006 | Project Owner |
 
 ### CLR-001 — Penanda skripsi selesai
 
@@ -107,7 +108,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 - **Celah baseline:** Proposal menjanjikan "mencegah jadwal dosen bentrok", tetapi `GuidanceSchedule` hanya memiliki `scheduledAt` tanpa waktu selesai.
 - **Opsi yang dipertimbangkan:** (a) menambah kolom durasi/waktu selesai, (b) bentrok hanya jika waktu sama persis, (c) slot reservasi tetap. Opsi (a) **ditolak** karena mengubah ERD, dan dalam praktik bimbingan lama sesi memang tidak diketahui di awal. Opsi (b) ditolak karena sesi masih bisa tumpang tindih.
 - **Klarifikasi:** Setiap jadwal dianggap memesan slot **60 menit** sejak `scheduledAt`. Nilai ini adalah konstanta backend (`GUIDANCE_SLOT_MINUTES = 60`), bukan kolom database. Slot hanya berfungsi sebagai pengaman, bukan durasi resmi. Sesi nyata boleh lebih lama.
-- **Definisi bentrok:** ada jadwal lain berstatus `CONFIRMED` milik dosen pembimbing aktif yang sama dengan selisih `scheduledAt` kurang dari 60 menit (sesuai ADR-008).
+- **Definisi bentrok:** ada jadwal lain berstatus `CONFIRMED` milik dosen pembimbing aktif yang sama dengan selisih `scheduledAt` kurang dari 60 menit (sesuai ADR-008). Diperluas oleh CLR-014: jadwal terkonfirmasi yang sedang menunggu jawaban usulan jadwal ulang tetap memesan slotnya.
 - **Titik pemeriksaan:** saat mahasiswa membuat permintaan, saat dosen mengonfirmasi, saat usulan reschedule diajukan, dan saat usulan reschedule diterima. Pemeriksaan dan penulisan dilakukan dalam satu transaksi dengan penguncian per dosen agar dua konfirmasi bersamaan tidak lolos.
 - **Waktu selesai aktual:** tercatat oleh `GuidanceScheduleEvent.createdAt` pada event `COMPLETED`.
 - **Privasi:** jika bentrok, mahasiswa hanya menerima `409 SCHEDULE_CONFLICT` ("slot tidak tersedia") tanpa identitas atau data mahasiswa lain.
@@ -230,3 +231,18 @@ Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Tekn
 - **Konsistensi:** pemeriksaan dan penonaktifan berjalan dalam satu transaksi, sehingga penetapan pembimbing atau persetujuan judul yang berlangsung bersamaan tidak lolos di antara keduanya. Sesi baru dicabut setelah penonaktifan berhasil.
 - **Dampak:** tidak ada struktur yang berubah. Enum, tabel, dan diagram Use Case tetap. Kontrak `DELETE /users/:id` dan UC-02 disesuaikan.
 - **Implementasi:** `SBS-06`.
+
+### CLR-014 — Slot jadwal terkonfirmasi selama usulan jadwal ulang
+
+- **Celah:** definisi bentrok CLR-004 hanya menghitung jadwal berstatus `CONFIRMED`, sedangkan ADR-008 mengembalikan jadwal ke `CONFIRMED` pada waktu lama bila usulan jadwal ulang ditolak. Akibatnya slot dapat terpakai dua kali:
+  1. jadwal A `CONFIRMED` pukul 10.00, lalu salah satu pihak mengusulkan waktu lain sehingga A menjadi `RESCHEDULE_PROPOSED`;
+  2. mahasiswa B mengajukan jadwal pukul 10.00 pada dosen yang sama dan dosen mengonfirmasinya, karena A tidak lagi `CONFIRMED`;
+  3. usulan A ditolak sehingga A kembali `CONFIRMED` pukul 10.00, dan dua jadwal `CONFIRMED` menempati slot yang sama.
+- **Klarifikasi:** jadwal `RESCHEDULE_PROPOSED` yang berasal dari `CONFIRMED` tetap memesan slot pada `scheduledAt` lamanya selama usulan belum dijawab. Asal status dibaca dari event `RESCHEDULE_PROPOSED` dengan `previousStatus = CONFIRMED` (CLR-006).
+- **Pelepasan slot:** slot lama dilepas saat usulan diterima (jadwal pindah ke waktu usulan dan cek bentrok berlaku untuk waktu baru) atau saat jadwal dibatalkan. Usulan yang berasal dari `PENDING` tidak memesan slot, karena jadwalnya belum pernah dikonfirmasi.
+- **Jadwal terlewat:** slot lama yang waktunya sudah lewat tetap diabaikan oleh cek bentrok (CLR-008).
+- **Dampak:**
+  - permintaan, konfirmasi, atau usulan jadwal lain pada slot tersebut ditolak `409 SCHEDULE_CONFLICT`, tetap tanpa identitas mahasiswa lain;
+  - menolak usulan selalu dapat mengembalikan jadwal ke slot lamanya tanpa bentrok;
+  - tidak ada struktur yang berubah: enum, tabel, dan kontrak API tetap.
+- **Implementasi:** `SBS-08`.

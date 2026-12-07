@@ -140,7 +140,7 @@ Penulisan pada Thesis yang tidak `ACTIVE` (jadwal baru dan aksi jadwal, upload r
 | `POST` | `/schedules/:id/cancel` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ reason }` (wajib) |
 | `POST` | `/schedules/:id/complete` | DOSEN (S) | UC-07 | `CONFIRMED → COMPLETED` |
 
-Validasi: `scheduledAt`/`proposedTime` harus di masa depan, `topic` 3–200 karakter, `reason` 3–500 karakter. Cek bentrok slot 60 menit: CLR-004. Jadwal terlewat (CLR-008): respons membawa `isOverdue`; `CONFIRM` dan `ACCEPT` atas waktu yang sudah lewat ditolak `409 INVALID_STATE_TRANSITION`. State machine: [`../../database/erd.md`](../../database/erd.md#guidanceschedule-adr-008).
+Validasi: `scheduledAt`/`proposedTime` harus di masa depan, `topic` 3–200 karakter, `reason` 3–500 karakter. Cek bentrok slot 60 menit: CLR-004 dan CLR-014. Jadwal terlewat (CLR-008): respons membawa `isOverdue`; `CONFIRM` dan `ACCEPT` atas waktu yang sudah lewat ditolak `409 INVALID_STATE_TRANSITION`. State machine: [`../../database/erd.md`](../../database/erd.md#guidanceschedule-adr-008).
 
 ## 6. Revisi
 

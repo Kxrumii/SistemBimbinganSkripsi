@@ -319,7 +319,7 @@ stateDiagram-v2
 | `CONFIRMED` | Batalkan (alasan wajib) | Mahasiswa pemilik atau dosen pembimbing aktif | `CANCELLED` | `CANCELLED` |
 | `CONFIRMED` | Tandai selesai | Dosen pembimbing aktif | `COMPLETED` | `COMPLETED` |
 
-`REJECTED`, `CANCELLED`, dan `COMPLETED` adalah status terminal. Cek bentrok slot 60 menit dijalankan sesuai CLR-004.
+`REJECTED`, `CANCELLED`, dan `COMPLETED` adalah status terminal. Cek bentrok slot 60 menit dijalankan sesuai CLR-004; jadwal `CONFIRMED` yang sedang menunggu jawaban usulan jadwal ulang tetap memesan slot lamanya (CLR-014).
 
 ### Tahap `Thesis` (ADR-009)
 
