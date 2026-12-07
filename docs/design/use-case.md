@@ -99,7 +99,7 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Aktor:** DOSEN.
 - **Alur utama:** dosen melihat permintaan jadwal → mengonfirmasi (`CONFIRMED`) atau menolak (`REJECTED`) → setelah sesi berlangsung, menandai `COMPLETED`.
 - **Extend (reschedule & batal):** dosen dapat mengusulkan waktu baru, merespons usulan mahasiswa, atau membatalkan jadwal `CONFIRMED` dengan alasan.
-- **Aturan:** cek bentrok slot 60 menit (CLR-004). Jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002). Permintaan yang waktunya sudah lewat tidak dapat dikonfirmasi; jadwal `CONFIRMED` yang lewat tetap dapat ditandai selesai (CLR-008).
+- **Aturan:** cek bentrok slot 60 menit (CLR-004, CLR-014). Jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002). Permintaan yang waktunya sudah lewat tidak dapat dikonfirmasi; jadwal `CONFIRMED` yang lewat tetap dapat ditandai selesai (CLR-008).
 - **Data:** `GuidanceSchedule`, `GuidanceScheduleEvent`, `ThesisStageHistory`. **ADR:** ADR-008.
 
 ### UC-08 — Unduh & Tinjau Berkas Revisi
@@ -145,7 +145,7 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 - **Aktor:** MAHASISWA.
 - **Alur utama:** mahasiswa mengajukan jadwal (waktu, topik, lokasi/tautan) untuk Thesis miliknya → status `PENDING` → memantau respons dosen.
 - **Extend (reschedule & batal):** mahasiswa dapat mengusulkan waktu baru, merespons usulan dosen, atau membatalkan dengan alasan.
-- **Aturan:** Thesis harus memiliki pembimbing aktif. Cek bentrok slot 60 menit (CLR-004). Pesan bentrok tidak menampilkan data mahasiswa lain. Jadwal yang waktunya lewat ditandai "Terlewat" (CLR-008).
+- **Aturan:** Thesis harus memiliki pembimbing aktif. Cek bentrok slot 60 menit (CLR-004, CLR-014). Pesan bentrok tidak menampilkan data mahasiswa lain. Jadwal yang waktunya lewat ditandai "Terlewat" (CLR-008).
 - **Data:** `GuidanceSchedule`, `GuidanceScheduleEvent`. **ADR:** ADR-008.
 
 ### UC-14 — Upload & Unduh Riwayat Revisi
