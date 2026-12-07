@@ -3,6 +3,8 @@ import type { AppEnv } from '../config/env.js';
 import { createAuthRouter } from '../modules/auth/auth.route.js';
 import { createMonitoringRouter } from '../modules/monitoring/route.js';
 import { createSubmissionRouter } from '../modules/submission/submission.route.js';
+import { createSupervisorsRouter } from '../modules/supervisors/supervisors.route.js';
+import { createUsersRouter } from '../modules/users/users.route.js';
 
 export function createFeatureRouter(config: AppEnv): Router {
   const router = Router();
@@ -11,6 +13,7 @@ export function createFeatureRouter(config: AppEnv): Router {
   router.use(createMonitoringRouter(config));
   // SBS-07: /title-submissions (pengajuan dan persetujuan judul)
   router.use(createSubmissionRouter(config));
-  // SBS-06 menambah /users dan PATCH /theses/:id/supervisor-assignment di sini
+  router.use(createUsersRouter(config));
+  router.use(createSupervisorsRouter(config));
   return router;
 }
