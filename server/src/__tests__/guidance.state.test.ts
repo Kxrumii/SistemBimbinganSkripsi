@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  canTransitionGuidanceStatus,
-  hasValidCancellationReason,
-} from '../modules/guidance/guidance.state.js';
+import { canTransitionGuidanceStatus } from '../modules/guidance/guidance.state.js';
 
 test('PENDING dapat dikonfirmasi', () => {
   assert.equal(
@@ -76,21 +73,6 @@ test('Status terminal tidak dapat berubah lagi', () => {
     canTransitionGuidanceStatus('CANCELLED', 'PENDING'),
     false,
   );
-});
-
-test('Alasan pembatalan yang valid diterima', () => {
-  assert.equal(
-    hasValidCancellationReason('Ada keperluan mendadak'),
-    true,
-  );
-});
-
-test('Alasan pembatalan kosong ditolak', () => {
-  assert.equal(hasValidCancellationReason(''), false);
-});
-
-test('Alasan pembatalan yang hanya berisi spasi ditolak', () => {
-  assert.equal(hasValidCancellationReason('   '), false);
 });
 
 test('RESCHEDULE_PROPOSED yang diterima menjadi CONFIRMED', () => {

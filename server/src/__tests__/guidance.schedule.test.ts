@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  GUIDANCE_SLOT_DURATION_MINUTES,
+  GUIDANCE_SLOT_MINUTES,
   hasScheduleOverlap,
   isGuidanceScheduleOverdue,
   getEffectiveScheduleTime,
@@ -26,7 +26,7 @@ const candidate: GuidanceScheduleSlot = {
 };
 
 test('durasi reservasi slot adalah 60 menit', () => {
-  assert.equal(GUIDANCE_SLOT_DURATION_MINUTES, 60);
+  assert.equal(GUIDANCE_SLOT_MINUTES, 60);
 });
 
 test('jadwal dosen yang bertumpang tindih ditolak', () => {

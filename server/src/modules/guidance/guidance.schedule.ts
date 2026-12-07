@@ -1,6 +1,6 @@
 import type { GuidanceStatus } from './guidance.state.js';
 
-export const GUIDANCE_SLOT_DURATION_MINUTES = 60;
+export const GUIDANCE_SLOT_MINUTES = 60;
 
 export type GuidanceScheduleSlot = {
   id: string;
@@ -72,7 +72,7 @@ export function hasScheduleOverlap(
   }
 
   const slotDuration =
-    GUIDANCE_SLOT_DURATION_MINUTES * 60 * 1000;
+    GUIDANCE_SLOT_MINUTES * 60 * 1000;
 
   const candidateEnd = candidateStart + slotDuration;
 

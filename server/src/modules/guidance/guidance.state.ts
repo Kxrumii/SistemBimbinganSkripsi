@@ -58,9 +58,3 @@ export function canTransitionGuidanceStatus(
 
   return ALLOWED_TRANSITIONS[from].includes(to);
 }
-
-export function hasValidCancellationReason(
-  reason: string,
-): boolean {
-  return reason.trim().length > 0;
-}

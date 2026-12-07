@@ -13,7 +13,10 @@ import type {
   GuidanceActor,
   GuidanceService,
 } from './guidance.service.js';
-import type { GuidanceStatus } from './guidance.state.js';
+import {
+  GUIDANCE_STATUSES,
+  type GuidanceStatus,
+} from './guidance.state.js';
 import {
   cancelBodySchema,
   decisionBodySchema,
@@ -31,14 +34,6 @@ type GuidanceRouterOptions = {
   getActor: (request: Request) => GuidanceActor | null;
 };
 
-const GUIDANCE_STATUSES = [
-  'PENDING',
-  'CONFIRMED',
-  'RESCHEDULE_PROPOSED',
-  'REJECTED',
-  'CANCELLED',
-  'COMPLETED',
-] as const satisfies readonly GuidanceStatus[];
 const GUIDANCE_LIST_QUERY_SPEC = {
   enums: {
     status: GUIDANCE_STATUSES,

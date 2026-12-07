@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { AppError } from '../utils/appError.js';
+import { parseInput } from '../utils/validate.js';
 import {
+  cancelBodySchema,
   validateGuidanceRescheduleInput,
   validateGuidanceScheduleInput,
 } from '../modules/guidance/guidance.validation.js';
@@ -155,4 +157,17 @@ test('waktu reschedule di masa lalu ditolak pada field proposedTime', () => {
     () => validateGuidanceRescheduleInput({ proposedTime: '2020-01-01T09:00:00+07:00' }),
     'proposedTime',
   );
+});
+
+test('alasan pembatalan yang valid diterima dan di-trim', () => {
+  assert.deepEqual(
+    parseInput(cancelBodySchema, { reason: '  Ada keperluan mendadak  ' }),
+    { reason: 'Ada keperluan mendadak' },
+  );
+});
+
+test('alasan pembatalan kosong, hanya spasi, atau tidak ada ditolak pada field reason', () => {
+  for (const body of [{ reason: '' }, { reason: '   ' }, {}]) {
+    assertFieldError(() => parseInput(cancelBodySchema, body), 'reason');
+  }
 });
