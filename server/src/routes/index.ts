@@ -4,6 +4,9 @@ import type { PrismaClient } from '../generated/prisma/client.js';
 import { createRevisionRouter } from '../modules/revisions/revision.routes.js';
 import { healthRouter } from './health.route.js';
 
+// Router health dan revisi dipasang di sini. Router fitur lain (auth, monitoring,
+// pengajuan judul, dst.) dipasang lewat createFeatureRouter di routes/features.ts,
+// di bawah prefix /api/v1 yang sama.
 export function createApiRouter(
   prismaClient: PrismaClient,
   uploadDir: string,

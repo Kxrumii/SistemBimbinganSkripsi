@@ -11,6 +11,6 @@ export function createFeatureRouter(config: AppEnv): Router {
   router.use(createMonitoringRouter(config));
   // SBS-07: /title-submissions (pengajuan dan persetujuan judul)
   router.use(createSubmissionRouter(config));
-  // SBS-06 menambah /users dan /supervisors di sini
+  // SBS-06 menambah /users dan PATCH /theses/:id/supervisor-assignment di sini
   return router;
 }

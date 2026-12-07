@@ -7,7 +7,7 @@ interface RolePlaceholderProps {
 
 export function RolePlaceholder({ issue, items }: RolePlaceholderProps) {
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 shadow-sm flex flex-col items-center justify-center text-center min-h-[400px]">
+    <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-8 lg:p-12 shadow-sm flex flex-col items-center justify-center text-center min-h-[400px]">
       <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-6">
         <Hammer size={32} className="text-primary" />
       </div>
@@ -20,7 +20,7 @@ export function RolePlaceholder({ issue, items }: RolePlaceholderProps) {
         Kerangka UI, rute, dan hak akses sudah disiapkan.
       </p>
 
-      <div className="w-full max-w-md bg-slate-50 rounded-2xl p-6 border border-slate-100 text-left">
+      <div className="w-full max-w-md bg-slate-50 rounded-2xl p-4 sm:p-6 border border-slate-100 text-left">
         <h4 className="text-sm font-bold text-slate-700 mb-4 uppercase tracking-wider">Rencana Fitur:</h4>
         <ul className="space-y-3">
           {items.map((item, index) => (

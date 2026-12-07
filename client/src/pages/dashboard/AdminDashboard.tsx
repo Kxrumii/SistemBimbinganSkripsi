@@ -123,19 +123,19 @@ export function AdminDashboard() {
   })).filter((item) => item.count > 0);
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Ringkasan Administrasi"
         title="Dashboard Administrator"
         description="Ringkasan pengajuan judul, tahapan skripsi, dan pengguna sistem."
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
+      <section className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
             <Card key={card.label}>
-              <div className="flex justify-between items-center mb-4">
+              <div className="flex justify-between items-start sm:items-center gap-2 sm:gap-0 mb-4">
                 <span className="text-sm font-semibold text-slate-500">{card.label}</span>
                 <Icon size={20} className="text-primary" />
               </div>
@@ -146,7 +146,7 @@ export function AdminDashboard() {
         })}
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <Card title="Pengajuan Judul per Status" actions={<FileText size={18} className="text-slate-400" />}>
           <ul className="divide-y divide-slate-100">
             {submissionSummary.map((item) => (
