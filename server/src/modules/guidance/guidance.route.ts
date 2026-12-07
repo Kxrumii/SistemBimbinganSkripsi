@@ -20,7 +20,7 @@ import {
 } from './guidance.validation.js';
 
 type GuidanceRouterOptions = {
-  service: GuidanceService;
+  service: GuidanceService | (() => GuidanceService);
   authenticate: RequestHandler;
   originCheck: RequestHandler;
   csrfProtect: RequestHandler;
@@ -112,11 +112,21 @@ export function createGuidanceRouter(
 ): Router {
   const router = Router();
   const {
-    service,
     authenticate,
     originCheck,
     csrfProtect,
   } = options;
+
+  let resolvedService: GuidanceService | undefined;
+
+  const getService = (): GuidanceService => {
+    resolvedService ??=
+      typeof options.service === 'function'
+        ? options.service()
+        : options.service;
+
+    return resolvedService;
+  };
 
   router.get(
     '/theses/:thesisId/schedules',
@@ -127,7 +137,7 @@ asyncHandler(async (req, res) => {
 
         const query = parseListQuery(req.query, GUIDANCE_LIST_QUERY_SPEC);
 
-      const result = await service.list(actor, {
+      const result = await getService().list(actor, {
         thesisId: getThesisId(req),
         status: query.filters['status'] as GuidanceStatus | undefined,
         from: query.dates['from'],
@@ -158,7 +168,7 @@ asyncHandler(async (req, res) => {
 
       const query = parseListQuery(req.query, GUIDANCE_LIST_QUERY_SPEC);
 
-      const result = await service.list(actor, {
+      const result = await getService().list(actor, {
         status: query.filters['status'] as GuidanceStatus | undefined,
         from: query.dates['from'],
         to: query.dates['to'],
@@ -188,7 +198,7 @@ asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
 
-      const data = await service.request(
+      const data = await getService().request(
         actor,
         getThesisId(req),
         req.body,
@@ -210,7 +220,7 @@ asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
 
-      const data = await service.getDetail(
+      const data = await getService().getDetail(
         actor,
         getScheduleId(req),
       );
@@ -235,7 +245,7 @@ asyncHandler(async (req, res) => {
       const body = requestBody(req.body);
 
       if (body.action === 'CONFIRM') {
-        const data = await service.confirm(actor, getScheduleId(req));
+        const data = await getService().confirm(actor, getScheduleId(req));
 
         res.status(200).json({
           success: true,
@@ -246,7 +256,7 @@ asyncHandler(async (req, res) => {
       }
 
       if (body.action === 'REJECT') {
-        const data = await service.reject(
+        const data = await getService().reject(
           actor,
           getScheduleId(req),
           body.reason as string | undefined,
@@ -281,7 +291,7 @@ asyncHandler(async (req, res) => {
 
       // Kontrak API memakai proposedTime.
       // Service internal tetap memakai proposedAt.
-      const data = await service.proposeReschedule(
+      const data = await getService().proposeReschedule(
         actor,
         getScheduleId(req),
         {
@@ -325,7 +335,7 @@ asyncHandler(async (req, res) => {
         );
       }
 
-      const data = await service.resolveReschedule(
+      const data = await getService().resolveReschedule(
         actor,
         getScheduleId(req),
         decision,
@@ -350,7 +360,7 @@ asyncHandler(async (req, res) => {
       const actor = getActor(req, options.getActor);
       const body = requestBody(req.body);
 
-      const data = await service.cancel(
+      const data = await getService().cancel(
         actor,
         getScheduleId(req),
         body.reason as string,
@@ -373,7 +383,7 @@ asyncHandler(async (req, res) => {
     asyncHandler(async (req, res) => {
       const actor = getActor(req, options.getActor);
 
-      const data = await service.complete(
+      const data = await getService().complete(
         actor,
         getScheduleId(req),
       );

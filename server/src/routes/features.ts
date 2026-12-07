@@ -29,13 +29,12 @@ export function createFeatureRouter(config: AppEnv): Router {
 
   // SBS-08: jadwal bimbingan
   const auth = createAuthMiddlewares(config);
-  const guidanceService = new GuidanceService(
-    new PrismaGuidanceRepository(getPrismaClient()),
-  );
-
   router.use(
     createGuidanceRouter({
-      service: guidanceService,
+      service: () =>
+        new GuidanceService(
+          new PrismaGuidanceRepository(getPrismaClient()),
+        ),
       authenticate: auth.authenticate,
       originCheck: auth.originCheck,
       csrfProtect: auth.csrfProtect,
