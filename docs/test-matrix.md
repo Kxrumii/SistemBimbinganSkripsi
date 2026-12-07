@@ -46,9 +46,9 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | RBAC-03 | Dosen membuka Thesis yang bukan bimbingan aktifnya | N | `404` | `database/rbac-scope.test.ts` (mekanisme) | Lulus (otomatis) |
 | RBAC-04 | Mantan pembimbing setelah assignment ditutup | N | `404` | `database/rbac-scope.test.ts` (mekanisme) | Lulus (otomatis) |
 | RBAC-05 | Dosen membuka `TitleSubmission` | N | `403` | `SBS-07`: `database/title-submission.api.test.ts` (daftar, detail, buat, mulai tinjau) | Lulus (otomatis) |
-| RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body | N | Diabaikan, data milik user sesi | `SBS-07`: `database/title-submission.api.test.ts` (`studentId` dan `status` di body pengajuan). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-07` lulus) |
-| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-11`: `database/monitoring.test.ts` (`/theses/:id`, `stage-history`, `complete`). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
-| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` atau `CANCELLED` (DCR-001) | N | `409 THESIS_COMPLETED` / `409 THESIS_CANCELLED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-22`: `complete`/`cancel` pada Thesis `CANCELLED`, `cancel` pada Thesis `COMPLETED`. `SBS-08`–`SBS-10` menyusul lewat `assertThesisWritable` | Belum diuji (bagian `SBS-11` lulus) |
+| RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body | N | Diabaikan, data milik user sesi | `SBS-07`: `database/title-submission.api.test.ts` (`studentId` dan `status` di body pengajuan). `SBS-08`: `database/guidance.http.test.ts` (`createdById`, `thesisId`, dan `status` di body pengajuan jadwal). `SBS-09`–`SBS-10` menyusul | Belum diuji (bagian `SBS-07` dan `SBS-08` lulus) |
+| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-11`: `database/monitoring.test.ts` (`/theses/:id`, `stage-history`, `complete`). `SBS-08`: `database/guidance.http.test.ts` (`GET /theses/:id/schedules`, detail, `decision`, `cancel`, `reschedule-response`, `complete` oleh mahasiswa atau dosen lain dan mantan pembimbing). `SBS-09`–`SBS-10` menyusul | Belum diuji (bagian `SBS-08` dan `SBS-11` lulus) |
+| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` atau `CANCELLED` (DCR-001) | N | `409 THESIS_COMPLETED` / `409 THESIS_CANCELLED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-22`: `complete`/`cancel` pada Thesis `CANCELLED`, `cancel` pada Thesis `COMPLETED`. `SBS-08`: `database/guidance.http.test.ts` (ajukan dan konfirmasi pada Thesis `CANCELLED`, batalkan pada Thesis `COMPLETED`). `SBS-09`–`SBS-10` menyusul lewat `assertThesisWritable` | Belum diuji (bagian `SBS-08`, `SBS-11`, dan `SBS-22` lulus) |
 | RBAC-09 | Response tidak memuat `passwordHash`, `tokenId`, `storedFileName`, atau path file | N | Field tidak ada | `database/auth.test.ts` (auth); fitur per PR | Belum diuji |
 
 ## 4. Fitur wajib A4
@@ -68,10 +68,10 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F3-02 | Penetapan pembimbing | Ganti pembimbing tanpa `endReason` | A | N | `400` | SBS-06 | Belum diuji |
 | F3-03 | Penetapan pembimbing | Ganti pembimbing | A | P | Assignment lama ditutup, dosen lama kehilangan akses (`404`) | SBS-06 | Belum diuji |
 | F3-04 | Penetapan pembimbing | Dua penetapan bersamaan pada skripsi yang sama | A | N | Tepat satu assignment aktif, request lain `409` | SBS-06 | Belum diuji |
-| F4-01 | Jadwal bimbingan | Ajukan, konfirmasi, selesai | M, D | P | `PENDING` → `CONFIRMED` → `COMPLETED`, event tercatat | SBS-08 | Belum diuji |
-| F4-02 | Jadwal bimbingan | Slot 60 menit dosen bentrok | M | N | `409 SCHEDULE_CONFLICT` tanpa identitas mahasiswa lain | SBS-08 | Belum diuji |
-| F4-03 | Jadwal bimbingan | Reschedule ditolak penerima | D, M | P | Status kembali ke asal (ADR-008) | SBS-08 | Belum diuji |
-| F4-04 | Jadwal bimbingan | Transisi tidak sah (mis. selesai dari `PENDING`) | D | N | `409 INVALID_STATE_TRANSITION` | SBS-08 | Belum diuji |
+| F4-01 | Jadwal bimbingan | Ajukan, konfirmasi, selesai | M, D | P | `PENDING` → `CONFIRMED` → `COMPLETED`, event tercatat | SBS-08, `database/guidance.http.test.ts`; alur UI di `testing.md` "Verifikasi `SBS-08`" | Lulus (otomatis) |
+| F4-02 | Jadwal bimbingan | Slot 60 menit dosen bentrok | M | N | `409 SCHEDULE_CONFLICT` tanpa identitas mahasiswa lain | SBS-08, `database/guidance.http.test.ts` (dua konfirmasi bersamaan, usulan reschedule dari `PENDING`, slot jadwal terkonfirmasi yang sedang diusulkan ulang tetap dipesan sesuai CLR-014), `database/guidance.repository.test.ts` | Lulus (otomatis) |
+| F4-03 | Jadwal bimbingan | Reschedule ditolak penerima | D, M | P | Status kembali ke asal (ADR-008) | SBS-08, `database/guidance.http.test.ts` (termasuk usulan dari dosen yang sudah diganti) | Lulus (otomatis) |
+| F4-04 | Jadwal bimbingan | Transisi tidak sah (mis. selesai dari `PENDING`) | D | N | `409 INVALID_STATE_TRANSITION` | SBS-08, `database/guidance.http.test.ts` (selesai dari `PENDING`, selesai ulang), `guidance.service.test.ts` | Lulus (otomatis) |
 | F5-01 | Upload revisi | PDF dan DOCX valid | M | P | Versi bertambah, metadata tanpa `storedFileName` | SBS-09 | Belum diuji |
 | F5-02 | Upload revisi | Tepat 10.485.760 byte | M | P | Diterima | SBS-09 | Belum diuji |
 | F5-03 | Upload revisi | 10.485.761 byte | M | N | `413 FILE_TOO_LARGE` | SBS-09 | Belum diuji |
@@ -120,7 +120,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | SEC-04 | IP klien di belakang rantai proxy production | IP publik klien, prefix `X-Forwarded-For` palsu diabaikan | `health.test.ts` | Lulus (otomatis) |
 | SEC-05 | Data seed | Hanya data sintetis `seed.example.test` | `database/integrity.test.ts` | Lulus (otomatis) |
 | SEC-06 | XSS tersimpan: judul, abstrak, catatan, topik jadwal, dan nama file berisi `<script>`/`<img onerror>` | Ditampilkan sebagai teks, tidak dieksekusi | Per PR fitur `SBS-07`–`SBS-10`, E2E. `SBS-07`: `database/title-submission.api.test.ts` (judul tersimpan dan dikembalikan apa adanya sebagai JSON). UI dirender React sebagai teks (SEC-01) | Belum diuji (bagian API `SBS-07` lulus) |
-| SEC-07 | Link dari user (`locationOrLink` jadwal) | Tidak bisa menjadi `javascript:`: backend hanya menerima `http(s)`, atau frontend menampilkannya sebagai teks | `SBS-08` | Belum diuji |
+| SEC-07 | Link dari user (`locationOrLink` jadwal) | Tidak bisa menjadi `javascript:`: backend hanya menerima `http(s)`, atau frontend menampilkannya sebagai teks | `SBS-08`: `ScheduleCard.tsx` menampilkan `locationOrLink` sebagai teks, bukan tautan; dicek di browser (`testing.md` "Verifikasi `SBS-08`") | Lulus (manual, lokal) |
 | SEC-08 | Content-Security-Policy di container `web` | SPA tiga role berjalan tanpa pelanggaran CSP; script inline dan `<img onerror>` yang disuntikkan diblokir | `testing.md` Audit `SBS-13` (XSS dan rate limit) | Lulus (manual, lokal) |
 
 ## 6. Kebersihan repository

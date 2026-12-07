@@ -5,7 +5,7 @@ Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), serta monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`). Manajemen pengguna dan pembimbing (`SBS-06`), jadwal bimbingan (`SBS-08`), revisi (`SBS-09`), dan catatan dosen (`SBS-10`) masih dikerjakan pada Issue masing-masing. Aplikasi berjalan di domain sebagai staging (`SBS-14`), backup/restore menyusul di `SBS-15`.
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), serta jadwal bimbingan (`SBS-08`). Manajemen pengguna dan pembimbing (`SBS-06`), revisi (`SBS-09`), dan catatan dosen (`SBS-10`) masih dikerjakan pada Issue masing-masing. Aplikasi berjalan di domain sebagai staging (`SBS-14`), backup/restore menyusul di `SBS-15`.
 
 ---
 
@@ -82,7 +82,7 @@ SistemBimbinganSkripsi/
 │       ├── config/navigation.ts   # Menu sidebar per role
 │       ├── contexts/              # AuthContext (sesi, CSRF, pemulihan lewat /auth/me)
 │       ├── hooks/                 # Hook bersama, mis. useApiData
-│       ├── mocks/demoData.ts      # Data contoh halaman yang belum terhubung API (jadwal, revisi, catatan)
+│       ├── mocks/demoData.ts      # Data contoh halaman yang belum terhubung API (revisi, catatan)
 │       ├── pages/                 # Halaman fitur per menu (judul, progres, jadwal, dll.)
 │       ├── types/                 # Tipe data bersama
 │       └── lib/                   # apiClient (prefix /api/v1), API monitoring, label, format
