@@ -244,13 +244,29 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
     `;
   }
 
-  async findConfirmedSchedulesByLecturer(
+  // Slot yang dipesan dosen: jadwal CONFIRMED (CLR-004) dan jadwal
+  // RESCHEDULE_PROPOSED yang berasal dari CONFIRMED (CLR-014), karena usulan
+  // yang ditolak mengembalikannya ke waktu lama. Jadwal yang pernah CONFIRMED
+  // tidak dapat kembali ke PENDING, sehingga satu event usulan dari CONFIRMED
+  // sudah cukup menandai usulan yang sedang berjalan juga berasal dari sana.
+  async findReservedSlotsByLecturer(
     lecturerId: string,
     excludeScheduleId?: string,
   ): Promise<GuidanceScheduleSlot[]> {
     const schedules = await this.db.guidanceSchedule.findMany({
       where: {
-        status: 'CONFIRMED',
+        OR: [
+          { status: 'CONFIRMED' },
+          {
+            status: 'RESCHEDULE_PROPOSED',
+            events: {
+              some: {
+                eventType: 'RESCHEDULE_PROPOSED',
+                previousStatus: 'CONFIRMED',
+              },
+            },
+          },
+        ],
         ...(excludeScheduleId
           ? { id: { not: excludeScheduleId } }
           : {}),
@@ -273,6 +289,9 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
       },
     });
 
+    // Slot dihitung pada scheduledAt (waktu lama, bukan proposedAt) dan
+    // diperlakukan sebagai CONFIRMED agar aturan bentrok dan jadwal terlewat
+    // (CLR-008) berlaku sama.
     return schedules.map((schedule) => ({
       id: schedule.id,
       lecturerId,

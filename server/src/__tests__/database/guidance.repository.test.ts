@@ -381,19 +381,89 @@ describe('PrismaGuidanceRepository', () => {
     );
 
     const schedules =
-      await repository.findConfirmedSchedulesByLecturer(dosen.id);
+      await repository.findReservedSlotsByLecturer(dosen.id);
 
     assert.equal(schedules.length, 2);
     assert.ok(schedules.every((item) => item.status === 'CONFIRMED'));
 
     const withoutA =
-      await repository.findConfirmedSchedulesByLecturer(
+      await repository.findReservedSlotsByLecturer(
         dosen.id,
         scheduleA.id,
       );
 
     assert.equal(withoutA.length, 1);
     assert.equal(withoutA[0]?.id, scheduleB.id);
+  });
+
+  it('tetap memesan slot jadwal CONFIRMED yang sedang diusulkan ulang (CLR-014)', async () => {
+    const { dosen, student, thesis } = await createAssignedThesis();
+
+    const fromConfirmed = await repository.createSchedule({
+      thesisId: thesis.id,
+      createdById: student.id,
+      topic: 'Usulan dari CONFIRMED',
+      scheduledAt: new Date('2030-06-10T09:00:00.000Z'),
+      locationOrLink: null,
+      status: 'PENDING',
+    });
+
+    await repository.updateSchedule(fromConfirmed.id, 'PENDING', {
+      status: 'CONFIRMED',
+    });
+    await repository.updateSchedule(fromConfirmed.id, 'CONFIRMED', {
+      status: 'RESCHEDULE_PROPOSED',
+      proposedAt: new Date('2030-06-11T09:00:00.000Z'),
+    });
+    await repository.createEvent({
+      scheduleId: fromConfirmed.id,
+      actorId: dosen.id,
+      eventType: 'RESCHEDULE_PROPOSED',
+      previousStatus: 'CONFIRMED',
+      newStatus: 'RESCHEDULE_PROPOSED',
+      reason: null,
+      oldTime: fromConfirmed.scheduledAt,
+      proposedTime: new Date('2030-06-11T09:00:00.000Z'),
+      createdAt: new Date('2030-06-01T09:00:00.000Z'),
+    });
+
+    const fromPending = await repository.createSchedule({
+      thesisId: thesis.id,
+      createdById: student.id,
+      topic: 'Usulan dari PENDING',
+      scheduledAt: new Date('2030-06-12T09:00:00.000Z'),
+      locationOrLink: null,
+      status: 'PENDING',
+    });
+
+    await repository.updateSchedule(fromPending.id, 'PENDING', {
+      status: 'RESCHEDULE_PROPOSED',
+      proposedAt: new Date('2030-06-13T09:00:00.000Z'),
+    });
+    await repository.createEvent({
+      scheduleId: fromPending.id,
+      actorId: dosen.id,
+      eventType: 'RESCHEDULE_PROPOSED',
+      previousStatus: 'PENDING',
+      newStatus: 'RESCHEDULE_PROPOSED',
+      reason: null,
+      oldTime: fromPending.scheduledAt,
+      proposedTime: new Date('2030-06-13T09:00:00.000Z'),
+      createdAt: new Date('2030-06-01T09:00:00.000Z'),
+    });
+
+    const slots = await repository.findReservedSlotsByLecturer(dosen.id);
+
+    assert.deepEqual(
+      slots.map((slot) => slot.id),
+      [fromConfirmed.id],
+    );
+    // Slot dihitung pada waktu lama, bukan waktu usulan.
+    assert.equal(
+      slots[0]?.scheduledAt.toISOString(),
+      '2030-06-10T09:00:00.000Z',
+    );
+    assert.equal(slots[0]?.status, 'CONFIRMED');
   });
 
   it('mengambil event usulan reschedule paling baru', async () => {

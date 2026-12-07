@@ -167,7 +167,7 @@ export type GuidanceRepository = {
 
   lockLecturerSchedule(lecturerId: string): Promise<void>;
 
-  findConfirmedSchedulesByLecturer(
+  findReservedSlotsByLecturer(
     lecturerId: string,
     excludeScheduleId?: string,
   ): Promise<GuidanceScheduleSlot[]>;
@@ -319,7 +319,7 @@ async function ensureNoLecturerCollision(
 
   await tx.lockLecturerSchedule(lecturerId);
 
-  const existing = await tx.findConfirmedSchedulesByLecturer(
+  const existing = await tx.findReservedSlotsByLecturer(
     lecturerId,
     schedule.id,
   );
@@ -596,6 +596,8 @@ export class GuidanceService {
       );
 
       // CLR-004: cek bentrok saat usulan diajukan, dari PENDING maupun CONFIRMED.
+      // Slot lama jadwal ini dikecualikan; slot itu tetap dipesan bagi jadwal
+      // lain selama usulan belum dijawab (CLR-014).
       await ensureNoLecturerCollision(
         tx,
         schedule,

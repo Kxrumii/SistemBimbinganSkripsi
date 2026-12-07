@@ -184,7 +184,7 @@ function createRepository(
 
     async lockLecturerSchedule() {},
 
-    async findConfirmedSchedulesByLecturer() {
+    async findReservedSlotsByLecturer() {
       return confirmedSchedules;
     },
 

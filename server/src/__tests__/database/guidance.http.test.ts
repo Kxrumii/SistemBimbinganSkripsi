@@ -1042,6 +1042,68 @@ describe('HTTP integration Guidance Scheduling', () => {
     assert.equal(byStudent.body.data.proposedAt, null);
   });
 
+  it('slot jadwal CONFIRMED tetap dipesan selama usulan jadwal ulang belum dijawab (CLR-014)', async () => {
+    const studentA = await makeSupervisedStudent('guidance-slot-a', dosen.id);
+    const studentB = await makeSupervisedStudent('guidance-slot-b', dosen.id);
+    const slot = inDays(50);
+    const proposedTime = inDays(51);
+
+    const createdA = await postAs(studentA.login, `/theses/${studentA.thesis.id}/schedules`, {
+      topic: 'Slot A sebelum usulan',
+      scheduledAt: slot,
+    });
+    const createdB = await postAs(studentB.login, `/theses/${studentB.thesis.id}/schedules`, {
+      topic: 'Slot B pada waktu yang sama',
+      scheduledAt: slot,
+    });
+    assert.equal(createdA.status, 201);
+    assert.equal(createdB.status, 201);
+    const idA = createdA.body.data.id as string;
+    const idB = createdB.body.data.id as string;
+
+    assert.equal((await postAs(dosenLogin, `/schedules/${idA}/decision`, { action: 'CONFIRM' })).status, 200);
+    const proposal = await postAs(dosenLogin, `/schedules/${idA}/reschedule`, { proposedTime });
+    assert.equal(proposal.status, 200);
+    assert.equal(proposal.body.data.status, 'RESCHEDULE_PROPOSED');
+
+    // Selama usulan belum dijawab, slot lama A tidak boleh dipakai jadwal lain.
+    const confirmB = await postAs(dosenLogin, `/schedules/${idB}/decision`, { action: 'CONFIRM' });
+    assert.equal(confirmB.status, 409);
+    assert.equal(confirmB.body.error.code, 'SCHEDULE_CONFLICT');
+
+    const requestB = await postAs(studentB.login, `/theses/${studentB.thesis.id}/schedules`, {
+      topic: 'Slot B tiga puluh menit kemudian',
+      scheduledAt: new Date(new Date(slot).getTime() + 30 * 60 * 1000).toISOString(),
+    });
+    assert.equal(requestB.status, 409);
+    assert.equal(requestB.body.error.code, 'SCHEDULE_CONFLICT');
+
+    // Usulan ditolak: A kembali ke slot lama tanpa jadwal ganda.
+    const decline = await postAs(studentA.login, `/schedules/${idA}/reschedule-response`, { action: 'DECLINE' });
+    assert.equal(decline.status, 200);
+    assert.equal(decline.body.data.status, 'CONFIRMED');
+    assert.equal(new Date(decline.body.data.scheduledAt).toISOString(), slot);
+
+    const confirmedAtSlot = await prisma.guidanceSchedule.count({
+      where: {
+        status: 'CONFIRMED',
+        scheduledAt: new Date(slot),
+        thesisId: { in: [studentA.thesis.id, studentB.thesis.id] },
+      },
+    });
+    assert.equal(confirmedAtSlot, 1);
+
+    // Usulan berikutnya diterima: A pindah dan slot lama dilepas.
+    assert.equal((await postAs(dosenLogin, `/schedules/${idA}/reschedule`, { proposedTime })).status, 200);
+    const accept = await postAs(studentA.login, `/schedules/${idA}/reschedule-response`, { action: 'ACCEPT' });
+    assert.equal(accept.status, 200);
+    assert.equal(new Date(accept.body.data.scheduledAt).toISOString(), proposedTime);
+
+    const confirmBAfter = await postAs(dosenLogin, `/schedules/${idB}/decision`, { action: 'CONFIRM' });
+    assert.equal(confirmBAfter.status, 200);
+    assert.equal(confirmBAfter.body.data.status, 'CONFIRMED');
+  });
+
   it('mencabut akses dosen lama dan memberikan akses kepada dosen pengganti', async () => {
     const id = await createPendingSchedule('Test pergantian pembimbing', 32);
 
