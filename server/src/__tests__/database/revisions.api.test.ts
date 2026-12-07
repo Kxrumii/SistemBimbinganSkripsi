@@ -16,7 +16,7 @@ import {
 
 const prisma = getPrismaClient();
 const suffix = `.sbs09-${randomUUID()}@test.example.test`;
-const ORIGIN = 'http://127.0.0.1:5173';
+const ORIGIN = loadEnv().clientOrigin;
 const BASE = '/api/v1';
 
 const PDF = Buffer.concat([
