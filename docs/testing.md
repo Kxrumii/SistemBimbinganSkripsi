@@ -135,16 +135,17 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Modul `server/src/modules/guidance/` mengikuti ADR-008 (`database/erd.md`): `updateMany` dijaga status asal, cek bentrok slot 60 menit dengan kunci per dosen (CLR-004), aturan jadwal terlewat (CLR-008), `assertThesisWritable` (DCR-001), dan jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002).
   - Scope diperiksa paling awal memakai helper `thesisScope`: jadwal atau skripsi di luar scope dibalas `404` sebelum aturan role atau status. ADMIN dapat membaca daftar dan detail jadwal sesuai `rbac-matrix.md`.
   - Penerima usulan reschedule ditentukan dari pengusul, sehingga usulan dari dosen yang sudah diganti tetap dapat dijawab mahasiswa.
+  - Jadwal `CONFIRMED` yang sedang menunggu jawaban usulan reschedule tetap memesan slot lamanya (CLR-014). Sebelumnya slot itu bisa dikonfirmasi untuk mahasiswa lain, lalu usulan ditolak dan dua jadwal `CONFIRMED` menempati slot yang sama.
   - Body divalidasi zod + `parseInput`, jadi `VALIDATION_ERROR` membawa `details` dengan nama field kontrak (`proposedTime`, `action`, `reason`).
   - Halaman jadwal mahasiswa dan dosen tersambung ke API: banner data contoh dihapus, pencarian dan filter status di server, `Pagination`, panel aksi inline menggantikan `window.prompt`, dan waktu usulan reschedule ditampilkan. Tombol aksi mengikuti tabel transisi ADR-008 per role.
   - Sembilan file di luar fitur yang tersimpan ulang dengan BOM dan karakter rusak (mis. "Â·" di kartu bimbingan) dikembalikan ke versi `main`.
 - **Gate aplikasi:**
   - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
-  - `npm test --workspace=server` lulus `195/195`, juga tanpa `DATABASE_URL`.
-  - `npm run test:db --workspace=server` lulus `210/210`, termasuk `guidance.http.test.ts` `34/34` dan `guidance.repository.test.ts` `15/15`.
+  - `npm test --workspace=server` lulus `194/194`, juga tanpa `DATABASE_URL`.
+  - `npm run test:db --workspace=server` lulus `212/212`, termasuk `guidance.http.test.ts` `35/35` dan `guidance.repository.test.ts` `16/16`. Test CLR-014 di kedua file gagal bila perbaikannya dilepas.
   - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host: bersih.
   - Tidak ada perubahan schema atau migration.
-- **Cakupan test HTTP jadwal** (`guidance.http.test.ts`, PostgreSQL): autentikasi, Origin dan CSRF, ID bukan UUID, `details` pada body tidak valid, `meta` pagination, batas `q` dan allowlist query, IDOR baca dan tulis (`404`), ADMIN baca saja, field kepemilikan di body diabaikan, seluruh transisi utama, dua konfirmasi bersamaan pada slot yang sama, konfirmasi dan penolakan bersamaan pada jadwal yang sama, usulan reschedule bentrok, skripsi `CANCELLED`/`COMPLETED`, serta pergantian pembimbing.
+- **Cakupan test HTTP jadwal** (`guidance.http.test.ts`, PostgreSQL): autentikasi, Origin dan CSRF, ID bukan UUID, `details` pada body tidak valid, `meta` pagination, batas `q` dan allowlist query, IDOR baca dan tulis (`404`), ADMIN baca saja, field kepemilikan di body diabaikan, seluruh transisi utama, dua konfirmasi bersamaan pada slot yang sama, konfirmasi dan penolakan bersamaan pada jadwal yang sama, usulan reschedule bentrok, slot jadwal terkonfirmasi yang sedang diusulkan ulang (CLR-014), skripsi `CANCELLED`/`COMPLETED`, serta pergantian pembimbing.
 - **UI (Playwright + Brave headless, 26 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `dosen1`).
 
   | Alur | Yang diperiksa |
