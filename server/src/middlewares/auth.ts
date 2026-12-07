@@ -28,7 +28,12 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
   };
 }
 
-export function createAuthMiddlewares(config: AppEnv, prisma: PrismaClient = getPrismaClient()) {
+/**
+ * `prisma` opsional untuk injeksi client tiruan di test. Tanpa injeksi, Prisma Client
+ * bersama diambil saat request, bukan saat middleware dibuat, agar router dapat
+ * dibuat tanpa `DATABASE_URL` (unit test).
+ */
+export function createAuthMiddlewares(config: AppEnv, prisma?: PrismaClient) {
   // Validasi JWT lalu cek sesi aktif di database
   const authenticate = asyncHandler(async (req, _res, next) => {
     const token: unknown = req.cookies?.[COOKIE_NAME];
@@ -43,7 +48,7 @@ export function createAuthMiddlewares(config: AppEnv, prisma: PrismaClient = get
       throw new AppError(401, 'UNAUTHENTICATED', 'Sesi tidak valid');
     }
 
-    const session = await prisma.authSession.findUnique({
+    const session = await (prisma ?? getPrismaClient()).authSession.findUnique({
       where: { tokenId: payload.jti },
       include: { user: true },
     });

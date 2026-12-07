@@ -5,7 +5,6 @@ import helmet from 'helmet';
 import type { AppEnv } from './config/env.js';
 import { createErrorHandler } from './middlewares/errorHandler.js';
 import { notFoundHandler } from './middlewares/notFound.js';
-import { getPrismaClient } from './database/prisma.js';
 import { createFeatureRouter } from './routes/features.js';
 import { createApiRouter } from './routes/index.js';
 
@@ -29,7 +28,7 @@ export function createApp(config: AppEnv): express.Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.use('/api/v1', createApiRouter(getPrismaClient(), config.uploadDir, config));
+  app.use('/api/v1', createApiRouter(config.uploadDir, config));
   app.use('/api/v1', createFeatureRouter(config));
 
   app.use(notFoundHandler);

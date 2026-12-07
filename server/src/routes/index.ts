@@ -8,9 +8,9 @@ import { healthRouter } from './health.route.js';
 // pengajuan judul, dst.) dipasang lewat createFeatureRouter di routes/features.ts,
 // di bawah prefix /api/v1 yang sama.
 export function createApiRouter(
-  prismaClient: PrismaClient,
   uploadDir: string,
   config: AppEnv,
+  prismaClient?: PrismaClient,
 ): Router {
   const router = Router();
 

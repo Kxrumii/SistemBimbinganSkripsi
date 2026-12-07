@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { AppEnv } from '../../config/env.js';
+import { getPrismaClient } from '../../database/prisma.js';
 import { asyncHandler, createAuthMiddlewares, requireRole } from '../../middlewares/auth.js';
 import { AppError } from '../../utils/appError.js';
 import { sendOk } from '../../utils/response.js';
@@ -196,12 +197,17 @@ export function revisionUploadMiddleware(req: Request, _res: Response, next: Nex
 }
 
 export function createRevisionRouter(
-  prisma: PrismaClient,
+  prisma: PrismaClient | undefined,
   uploadDir: string,
   config: AppEnv,
 ): Router {
   const router = Router();
-  const controller = createRevisionController(prisma, uploadDir);
+  // Prisma Client diambil saat request, bukan saat router dibuat, agar createApp
+  // tetap bisa dipakai tanpa DATABASE_URL (unit test). Test dapat menginjeksi
+  // client tiruan lewat parameter `prisma`.
+  const db = (): PrismaClient => prisma ?? getPrismaClient();
+  let controllerInstance: ReturnType<typeof createRevisionController> | undefined;
+  const controller = () => (controllerInstance ??= createRevisionController(db(), uploadDir));
   const { authenticate, originCheck, csrfProtect } = createAuthMiddlewares(config, prisma);
 
   router.get(
@@ -209,7 +215,7 @@ export function createRevisionRouter(
     authenticate,
     requireRole('MAHASISWA'),
     asyncHandler(async (req, res) => {
-      const theses = await prisma.thesis.findMany({
+      const theses = await db().thesis.findMany({
         where: {
           studentId: req.auth!.user.id,
         },
@@ -224,7 +230,7 @@ export function createRevisionRouter(
     }),
   );
   router.get('/theses/:id/revisions', authenticate, (req, res, next) => {
-    void controller.listByThesis(req, res, next);
+    void controller().listByThesis(req, res, next);
   });
 
   router.post(
@@ -235,12 +241,12 @@ export function createRevisionRouter(
     requireRole('MAHASISWA'),
     revisionUploadMiddleware,
     (req, res, next) => {
-      void controller.upload(req, res, next);
+      void controller().upload(req, res, next);
     },
   );
 
   router.get('/revisions/:id/download', authenticate, (req, res, next) => {
-    void controller.download(req, res, next);
+    void controller().download(req, res, next);
   });
 
   return router;
