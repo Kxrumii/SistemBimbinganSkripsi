@@ -604,14 +604,15 @@ describe('PrismaGuidanceRepository', () => {
     assert.equal(halamanPertama.totalItems, 5);
     assert.equal(halamanKedua.totalItems, 5);
 
+    // Urutan terbaru lebih dulu (scheduledAt menurun).
     assert.deepEqual(
       halamanPertama.items.map((item) => item.id),
-      [jadwal[0]?.id, jadwal[1]?.id],
+      [jadwal[4]?.id, jadwal[3]?.id],
     );
 
     assert.deepEqual(
       halamanKedua.items.map((item) => item.id),
-      [jadwal[2]?.id, jadwal[3]?.id],
+      [jadwal[2]?.id, jadwal[1]?.id],
     );
 
     assert.equal(halamanPertama.items.length, 2);

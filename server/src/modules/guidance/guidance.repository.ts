@@ -369,8 +369,9 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
     const [schedules, totalItems] = await Promise.all([
       this.db.guidanceSchedule.findMany({
         where,
+        // Terbaru lebih dulu agar halaman pertama memuat jadwal yang relevan.
         orderBy: [
-          { scheduledAt: 'asc' },
+          { scheduledAt: 'desc' },
           { id: 'asc' },
         ],
         skip: query.skip,

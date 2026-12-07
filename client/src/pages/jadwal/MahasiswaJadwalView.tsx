@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Calendar, ExternalLink, MapPin, Plus, Search, Send, User } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Calendar, Plus, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { FilterSelect } from '../../components/ui/FilterSelect';
 import { Input, Textarea } from '../../components/ui/FormField';
-import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
-import { formatDateTime } from '../../lib/format';
-import { SCHEDULE_STATUS_LABEL } from '../../lib/labels';
+import { LoadingState } from '../../components/ui/LoadingState';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Pagination } from '../../components/ui/Pagination';
+import { SearchInput } from '../../components/ui/SearchInput';
+import { useAuth } from '../../contexts/useAuth';
+import { useApiData } from '../../hooks/useApiData';
 import {
   cancelGuidanceSchedule,
-  fetchGuidanceScheduleDetail,
   fetchThesisGuidanceSchedules,
   proposeGuidanceReschedule,
   requestGuidanceSchedule,
@@ -18,152 +22,151 @@ import {
   type GuidanceScheduleListItem,
 } from '../../lib/guidanceApi';
 import { fetchDashboardSummary } from '../../lib/monitoringApi';
-import { useAuth } from '../../contexts/useAuth';
 import type { GuidanceScheduleStatus } from '../../types';
+import { ScheduleActionPanel, ScheduleCard } from './ScheduleCard';
+import {
+  nowWibInputValue,
+  SCHEDULE_PAGE_SIZE,
+  SCHEDULE_STATUS_OPTIONS,
+  withProposers,
+  type ActionKind,
+  type ActionValues,
+  type OpenAction,
+} from './scheduleShared';
 
-const STATUS_TONE: Record<GuidanceScheduleStatus, StatusTone> = {
-  PENDING: 'warning',
-  RESCHEDULE_PROPOSED: 'info',
-  CONFIRMED: 'success',
-  REJECTED: 'danger',
-  CANCELLED: 'danger',
-  COMPLETED: 'neutral',
-};
+const TOPIC_MAX = 200;
+const LOCATION_MAX = 255;
 
-const FILTERS: { label: string; status: GuidanceScheduleStatus | null }[] = [
-  { label: 'Semua Jadwal', status: null },
-  { label: SCHEDULE_STATUS_LABEL.PENDING, status: 'PENDING' },
-  { label: SCHEDULE_STATUS_LABEL.CONFIRMED, status: 'CONFIRMED' },
-  { label: SCHEDULE_STATUS_LABEL.COMPLETED, status: 'COMPLETED' },
-];
-
-function getTomorrowDate(): string {
-  const date = new Date();
-  date.setDate(date.getDate() + 1);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function toLocalDateTimeInput(value: string): string {
-  const date = new Date(value);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
+function tomorrowWib(): string {
+  return new Date(Date.now() + 31 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 export function MahasiswaJadwalView() {
   const { user } = useAuth();
-
-  const [schedules, setSchedules] = useState<GuidanceScheduleListItem[]>([]);
-  const [supervisorName, setSupervisorName] = useState<string | null>(null);
-  const [proposalFromLecturer, setProposalFromLecturer] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [activeFilter, setActiveFilter] = useState<GuidanceScheduleStatus | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | GuidanceScheduleStatus>('all');
+  const [page, setPage] = useState(1);
+  const [openAction, setOpenAction] = useState<OpenAction | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formNotice, setFormNotice] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // Pencarian ke server diberi jeda agar tidak mengirim permintaan tiap ketikan
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
-    let cancelled = false;
+    setPage(1);
+  }, [debouncedQuery, statusFilter]);
 
-    async function loadSchedules() {
-      setLoading(true);
-      setError(null);
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+  const thesis = summaryHook.data?.role === 'MAHASISWA' ? summaryHook.data.thesis : null;
+  const thesisId = thesis?.id ?? null;
 
-      try {
-        const summary = await fetchDashboardSummary();
+  const listHook = useApiData(
+    () =>
+      thesisId
+        ? withProposers(
+            fetchThesisGuidanceSchedules(thesisId, {
+              q: debouncedQuery || undefined,
+              status: statusFilter === 'all' ? undefined : statusFilter,
+              page,
+              pageSize: SCHEDULE_PAGE_SIZE,
+            }),
+          )
+        : Promise.resolve(null),
+    [thesisId, debouncedQuery, statusFilter, page],
+  );
 
-        if (summary.role !== 'MAHASISWA' || !summary.thesis) {
-          if (!cancelled) {
-            setSchedules([]);
-            setSupervisorName(null);
-            setProposalFromLecturer({});
-          }
-          return;
-        }
+  if (summaryHook.loading) return <LoadingState label="Memuat jadwal bimbingan..." />;
+  if (summaryHook.error) return <ErrorState message={summaryHook.error} onRetry={summaryHook.reload} />;
 
-        const thesis = summary.thesis;
-        const result = await fetchThesisGuidanceSchedules(thesis.id, {
-          page: 1,
-          pageSize: 100,
+  const writable = thesis?.status === 'ACTIVE';
+  const hasSupervisor = Boolean(thesis?.supervisorName);
+  const canCreate = writable && hasSupervisor;
+
+  const runAction = async (schedule: GuidanceScheduleListItem, kind: ActionKind, values: ActionValues) => {
+    switch (kind) {
+      case 'reschedule':
+        await proposeGuidanceReschedule(schedule.id, {
+          proposedTime: values.proposedTime ?? '',
+          ...(values.reason ? { reason: values.reason } : {}),
         });
-
-        const proposedSchedules = result.data.filter(
-          (schedule) => schedule.status === 'RESCHEDULE_PROPOSED',
-        );
-
-        const proposalEntries = await Promise.all(
-          proposedSchedules.map(async (schedule) => {
-            const detail = await fetchGuidanceScheduleDetail(schedule.id);
-            const proposal = [...detail.events]
-              .reverse()
-              .find((event) => event.eventType === 'RESCHEDULE_PROPOSED');
-
-            return [
-              schedule.id,
-              Boolean(proposal && proposal.actorId !== user?.id),
-            ] as const;
-          }),
-        );
-
-        if (!cancelled) {
-          setSchedules(
-            [...result.data].sort(
-              (a, b) =>
-                new Date(b.scheduledAt).getTime() -
-                new Date(a.scheduledAt).getTime(),
-            ),
-          );
-          setSupervisorName(thesis.supervisorName);
-          setProposalFromLecturer(Object.fromEntries(proposalEntries));
-        }
-      } catch (loadError) {
-        if (!cancelled) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : 'Gagal memuat jadwal bimbingan.',
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+        break;
+      case 'cancel':
+        await cancelGuidanceSchedule(schedule.id, values.reason ?? '');
+        break;
+      case 'accept':
+      case 'decline':
+        await respondGuidanceReschedule(schedule.id, { action: kind === 'accept' ? 'ACCEPT' : 'DECLINE' });
+        break;
+      default:
+        return;
     }
+    setOpenAction(null);
+    listHook.reload();
+  };
 
-    void loadSchedules();
+  const actionButton = (schedule: GuidanceScheduleListItem, kind: ActionKind, label: string, primary = false) => (
+    <Button
+      key={kind}
+      variant={primary ? 'primary' : 'outline'}
+      size="sm"
+      aria-expanded={openAction?.scheduleId === schedule.id && openAction.kind === kind}
+      onClick={() => setOpenAction({ scheduleId: schedule.id, kind })}
+    >
+      {label}
+    </Button>
+  );
 
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey, user?.id]);
+  // Tombol mengikuti tabel transisi ADR-008 (`database/erd.md`) untuk mahasiswa pemilik.
+  const actionsFor = (schedule: GuidanceScheduleListItem, proposerId: string | undefined) => {
+    if (schedule.status === 'COMPLETED') {
+      return [
+        <Link
+          key="notes"
+          to="/app/catatan"
+          className="text-sm font-semibold text-primary hover:text-primary-hover transition-colors"
+        >
+          Lihat Catatan Sesi →
+        </Link>,
+      ];
+    }
+    if (!writable) return [];
 
-  const visibleSchedules = useMemo(() => {
-    const query = searchTerm.trim().toLocaleLowerCase('id');
+    switch (schedule.status) {
+      case 'PENDING':
+        return [actionButton(schedule, 'reschedule', 'Usulkan Waktu Lain'), actionButton(schedule, 'cancel', 'Batalkan')];
+      case 'CONFIRMED':
+        return [
+          !schedule.isOverdue && actionButton(schedule, 'reschedule', 'Usulkan Waktu Lain'),
+          actionButton(schedule, 'cancel', 'Batalkan'),
+        ];
+      case 'RESCHEDULE_PROPOSED':
+        if (proposerId && proposerId !== user?.id) {
+          return [
+            actionButton(schedule, 'decline', 'Tolak Usulan'),
+            !schedule.isOverdue && actionButton(schedule, 'accept', 'Terima Usulan', true),
+          ];
+        }
+        return [
+          <span key="waiting" className="text-xs text-slate-500">
+            Menunggu respons dosen atas usulan waktu Anda.
+          </span>,
+        ];
+      default:
+        return [];
+    }
+  };
 
-    return schedules.filter((schedule) => {
-      const matchesStatus = !activeFilter || schedule.status === activeFilter;
-      const matchesSearch =
-        !query || schedule.topic.toLocaleLowerCase('id').includes(query);
-
-      return matchesStatus && matchesSearch;
-    });
-  }, [schedules, searchTerm, activeFilter]);
-
-  function countByStatus(status: GuidanceScheduleStatus | null): number {
-    if (!status) return schedules.length;
-    return schedules.filter((schedule) => schedule.status === status).length;
-  }
-
-  async function handleCreateSchedule(event: FormEvent<HTMLFormElement>) {
+  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!thesisId || creating) return;
     setFormError(null);
+    setFormNotice(null);
 
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
@@ -172,382 +175,178 @@ export function MahasiswaJadwalView() {
     const topic = String(form.get('topic') ?? '').trim();
     const locationOrLink = String(form.get('locationOrLink') ?? '').trim();
 
-    if (!date || !time || !topic) {
-      setFormError('Tanggal, waktu, dan topik wajib diisi.');
+    if (!date || !time || topic.length < 3) {
+      setFormError('Tanggal, waktu, dan topik (minimal 3 karakter) wajib diisi.');
       return;
     }
 
-    const scheduledAt = new Date(`${date}T${time}`);
-
-    if (Number.isNaN(scheduledAt.getTime())) {
-      setFormError('Tanggal atau waktu yang dimasukkan tidak valid.');
+    // Input dibaca sebagai WIB, sama dengan zona waktu tampilan jadwal.
+    const scheduledAt = `${date}T${time}:00+07:00`;
+    if (new Date(scheduledAt).getTime() <= Date.now()) {
+      setFormError('Waktu bimbingan harus di masa depan.');
       return;
     }
 
-    setActionLoading('create');
-
+    setCreating(true);
     try {
-      const summary = await fetchDashboardSummary();
-
-      if (summary.role !== 'MAHASISWA' || !summary.thesis) {
-        throw new Error('Kamu belum memiliki skripsi aktif untuk mengajukan jadwal.');
-      }
-
-      await requestGuidanceSchedule(summary.thesis.id, {
+      await requestGuidanceSchedule(thesisId, {
         topic,
-        scheduledAt: scheduledAt.toISOString(),
+        scheduledAt,
         ...(locationOrLink ? { locationOrLink } : {}),
       });
-
       formElement.reset();
-      setRefreshKey((value) => value + 1);
-    } catch (submitError) {
-      setFormError(
-        submitError instanceof Error
-          ? submitError.message
-          : 'Pengajuan jadwal gagal dikirim.',
-      );
+      setFormNotice('Pengajuan jadwal terkirim dan menunggu konfirmasi dosen.');
+      listHook.reload();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Pengajuan jadwal gagal dikirim.');
     } finally {
-      setActionLoading(null);
+      setCreating(false);
     }
-  }
+  };
 
-  async function handleCancel(scheduleId: string) {
-    const reason = window.prompt('Masukkan alasan pembatalan jadwal:');
-
-    if (reason === null) return;
-    if (reason.trim().length < 3) {
-      window.alert('Alasan pembatalan minimal 3 karakter.');
-      return;
-    }
-
-    setActionLoading(scheduleId);
-
-    try {
-      await cancelGuidanceSchedule(scheduleId, reason.trim());
-      setRefreshKey((value) => value + 1);
-    } catch (actionError) {
-      window.alert(
-        actionError instanceof Error
-          ? actionError.message
-          : 'Jadwal gagal dibatalkan.',
-      );
-    } finally {
-      setActionLoading(null);
-    }
-  }
-
-  async function handleProposeReschedule(schedule: GuidanceScheduleListItem) {
-    const currentTime = toLocalDateTimeInput(schedule.scheduledAt);
-    const proposedTime = window.prompt(
-      'Masukkan waktu baru (format: YYYY-MM-DDTHH:mm):',
-      currentTime,
-    );
-
-    if (proposedTime === null) return;
-
-    const parsedTime = new Date(proposedTime);
-
-    if (
-      !proposedTime.trim() ||
-      Number.isNaN(parsedTime.getTime()) ||
-      parsedTime.getTime() <= Date.now()
-    ) {
-      window.alert('Masukkan waktu baru yang valid dan belum berlalu.');
-      return;
-    }
-
-    const reason = window.prompt('Alasan perubahan waktu (opsional):');
-
-    if (reason === null) return;
-
-    setActionLoading(schedule.id);
-
-    try {
-      await proposeGuidanceReschedule(schedule.id, {
-        proposedTime: parsedTime.toISOString(),
-        ...(reason.trim() ? { reason: reason.trim() } : {}),
-      });
-      setRefreshKey((value) => value + 1);
-    } catch (actionError) {
-      window.alert(
-        actionError instanceof Error
-          ? actionError.message
-          : 'Usulan perubahan waktu gagal dikirim.',
-      );
-    } finally {
-      setActionLoading(null);
-    }
-  }
-
-  async function handleRescheduleResponse(
-    scheduleId: string,
-    action: 'ACCEPT' | 'DECLINE',
-  ) {
-    const confirmation =
-      action === 'ACCEPT'
-        ? 'Terima usulan waktu baru ini?'
-        : 'Tolak usulan waktu baru ini?';
-
-    if (!window.confirm(confirmation)) return;
-
-    setActionLoading(scheduleId);
-
-    try {
-      await respondGuidanceReschedule(scheduleId, { action });
-      setRefreshKey((value) => value + 1);
-    } catch (actionError) {
-      window.alert(
-        actionError instanceof Error
-          ? actionError.message
-          : 'Respons usulan perubahan waktu gagal disimpan.',
-      );
-    } finally {
-      setActionLoading(null);
-    }
-  }
+  const list = listHook.data;
+  const filtered = Boolean(debouncedQuery) || statusFilter !== 'all';
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2 h-2 rounded-full bg-primary"></span>
-            <span className="text-xs font-bold tracking-wider uppercase text-primary">Penjadwalan & Anti-Bentrok</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Jadwal Bimbingan</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Kelola sesi konsultasi Anda, konfirmasi usulan dosen, atau ajukan waktu baru.
-          </p>
-        </div>
+      <PageHeader
+        eyebrow="Penjadwalan & Anti-Bentrok"
+        title="Jadwal Bimbingan"
+        description="Ajukan sesi bimbingan, tanggapi usulan waktu dari dosen, atau batalkan jadwal dengan alasan."
+        actions={
+          canCreate && (
+            <Button
+              className="rounded-full whitespace-nowrap"
+              onClick={() =>
+                document.getElementById('form-ajukan-jadwal')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              <Plus size={16} /> Ajukan Jadwal
+            </Button>
+          )
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Cari agenda..."
-              className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-            />
-          </div>
+      {!thesis ? (
+        <EmptyState
+          title="Belum ada skripsi aktif"
+          description="Jadwal bimbingan dapat diajukan setelah judul disetujui dan pembimbing ditetapkan."
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
+          <div className="lg:col-span-8 flex flex-col gap-4 sm:gap-6 min-w-0">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <SearchInput value={query} onChange={setQuery} placeholder="Cari topik..." className="md:w-72" />
+              <FilterSelect
+                value={statusFilter}
+                onChange={(value) => setStatusFilter(value as 'all' | GuidanceScheduleStatus)}
+                options={SCHEDULE_STATUS_OPTIONS}
+              />
+            </div>
 
-          <Button
-            className="rounded-full whitespace-nowrap"
-            onClick={() =>
-              document.getElementById('form-ajukan-jadwal')?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-              })
-            }
-          >
-            <Plus size={16} /> Ajukan Jadwal
-          </Button>
-        </div>
-      </header>
-
-      <DemoDataNotice issue="SBS-08" />
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.label}
-            type="button"
-            onClick={() => setActiveFilter(filter.status)}
-            aria-pressed={activeFilter === filter.status}
-            className={
-              activeFilter === filter.status
-                ? 'px-4 py-2 rounded-full bg-primary text-white text-sm font-medium shadow-sm whitespace-nowrap'
-                : 'px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-medium transition whitespace-nowrap'
-            }
-          >
-            {filter.label} ({countByStatus(filter.status)})
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-start">
-        <div className="lg:col-span-8 flex flex-col gap-4 sm:gap-6">
-          {loading && (
-            <Card>
-              <p className="text-sm text-slate-500">Memuat jadwal bimbingan...</p>
-            </Card>
-          )}
-
-          {!loading && error && (
-            <Card>
-              <p role="alert" className="text-sm text-rose-600">{error}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                onClick={() => setRefreshKey((value) => value + 1)}
-              >
-                Coba Lagi
-              </Button>
-            </Card>
-          )}
-
-          {!loading && !error && visibleSchedules.map((schedule) => {
-            const isOnline = schedule.locationOrLink?.startsWith('http');
-            const isBusy = actionLoading === schedule.id;
-
-            return (
-              <Card key={schedule.id} className="relative overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold">
-                    <Calendar size={14} className="text-primary" />
-                    {formatDateTime(schedule.scheduledAt)} WIB
-                  </div>
-                  <StatusBadge
-                    label={schedule.isOverdue && schedule.status === "CONFIRMED" ? "Menunggu ditandai selesai" : schedule.isOverdue && (schedule.status === "PENDING" || schedule.status === "RESCHEDULE_PROPOSED") ? "Terlewat" : SCHEDULE_STATUS_LABEL[schedule.status]}
-                    tone={STATUS_TONE[schedule.status]}
-                  />
-                </div>
-
-                <div className="mt-5">
-                  <h3 className="text-lg font-bold text-slate-900 leading-snug">{schedule.topic}</h3>
-                  <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-slate-500">
-                    <span className="flex items-center gap-1.5">
-                      {isOnline ? (
-                        <ExternalLink size={16} className="text-slate-400" />
-                      ) : (
-                        <MapPin size={16} className="text-slate-400" />
-                      )}
-                      {schedule.locationOrLink ?? 'Lokasi menyusul'}
-                    </span>
-                    <span className="flex items-center gap-1.5 font-medium text-slate-700">
-                      <User size={16} className="text-slate-400" /> {supervisorName ?? 'Pembimbing belum ditetapkan'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3">
-                  {schedule.status === 'COMPLETED' && (
-                    <Link
-                      to="/app/catatan"
-                      className="text-sm font-semibold text-primary hover:text-primary-hover transition-colors"
-                    >
-                      Lihat Catatan Sesi →
-                    </Link>
-                  )}
-
-                  {schedule.status === 'CONFIRMED' && !schedule.isOverdue && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={Boolean(actionLoading)}
-                      onClick={() => void handleProposeReschedule(schedule)}
-                    >
-                      Ajukan Waktu Lain
-                    </Button>
-                  )}
-
-                  {schedule.status === 'CONFIRMED' && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={Boolean(actionLoading)}
-                      onClick={() => void handleCancel(schedule.id)}
-                    >
-                      Batalkan
-                    </Button>
-                  )}
-
-                  {schedule.status === 'PENDING' && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={Boolean(actionLoading)}
-                      onClick={() => void handleCancel(schedule.id)}
-                    >
-                      Batalkan
-                    </Button>
-                  )}
-
-                  {schedule.status === 'RESCHEDULE_PROPOSED' &&
-                    proposalFromLecturer[schedule.id] && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={Boolean(actionLoading)}
-                          onClick={() => void handleRescheduleResponse(schedule.id, 'DECLINE')}
-                        >
-                          Tolak Usulan
-                        </Button>
-                        {!schedule.isOverdue && (
-                          <Button
-                            size="sm"
-                            disabled={Boolean(actionLoading)}
-                            onClick={() => void handleRescheduleResponse(schedule.id, 'ACCEPT')}
-                          >
-                            Terima Usulan Waktu
-                          </Button>
-                        )}
-                      </>
-                    )}
-
-                  {isBusy && (
-                    <span className="text-xs text-slate-500">Memproses...</span>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-
-          {!loading && !error && visibleSchedules.length === 0 && (
-            <Card>
-              <p className="text-sm text-slate-500">
-                {schedules.length === 0
-                  ? 'Belum ada jadwal bimbingan.'
-                  : 'Tidak ada jadwal yang sesuai dengan pencarian atau filter.'}
+            {!writable && (
+              <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                Skripsi sudah {thesis.status === 'COMPLETED' ? 'selesai' : 'dihentikan'}, jadi jadwal hanya dapat dilihat.
               </p>
-            </Card>
-          )}
-        </div>
+            )}
 
-        <div className="lg:col-span-4 lg:sticky lg:top-8" id="form-ajukan-jadwal">
-          <Card title="Ajukan Sesi Baru">
-            <p className="text-xs text-slate-500 -mt-1">Sistem akan memvalidasi bentrok dengan jadwal dosen.</p>
-
-            <form className="mt-5 space-y-4" onSubmit={handleCreateSchedule}>
-              <Input label="Tanggal Bimbingan" name="date" type="date" defaultValue={getTomorrowDate()} required />
-              <Input label="Waktu Mulai" name="time" type="time" defaultValue="10:00" required />
-              <Textarea
-                label="Topik / Agenda"
-                name="topic"
-                rows={3}
-                required
-                placeholder="Pembahasan rancangan metode penelitian..."
+            {listHook.loading && <LoadingState label="Memuat jadwal bimbingan..." />}
+            {!listHook.loading && listHook.error && <ErrorState message={listHook.error} onRetry={listHook.reload} />}
+            {!listHook.loading && !listHook.error && list && list.data.length === 0 && (
+              <EmptyState
+                title={filtered ? 'Tidak ada jadwal yang cocok' : 'Belum ada jadwal bimbingan'}
+                description={filtered ? 'Ubah kata kunci atau filter status.' : 'Jadwal yang Anda ajukan akan tampil di sini.'}
               />
-              <Input
-                label="Lokasi atau Tautan"
-                name="locationOrLink"
-                hint="Opsional"
-                placeholder="Ruang dosen atau URL pertemuan"
+            )}
+            {!listHook.loading &&
+              !listHook.error &&
+              list?.data.map((schedule) => {
+                const proposerId = list.proposers[schedule.id];
+                const active = openAction?.scheduleId === schedule.id ? openAction : null;
+                return (
+                  <ScheduleCard
+                    key={schedule.id}
+                    schedule={schedule}
+                    counterpart={thesis.supervisorName ?? 'Pembimbing belum ditetapkan'}
+                    proposerText={proposerId ? (proposerId === user?.id ? 'oleh Anda' : 'oleh dosen pembimbing') : undefined}
+                    actions={actionsFor(schedule, proposerId)}
+                    panel={
+                      active && (
+                        <ScheduleActionPanel
+                          key={active.kind}
+                          kind={active.kind}
+                          onSubmit={(values) => runAction(schedule, active.kind, values)}
+                          onClose={() => setOpenAction(null)}
+                        />
+                      )
+                    }
+                  />
+                );
+              })}
+            {list && (
+              <Pagination
+                page={list.meta.page}
+                totalPages={list.meta.totalPages}
+                totalItems={list.meta.totalItems}
+                onChange={setPage}
               />
+            )}
+          </div>
 
-              <div className="p-3 bg-emerald-50 text-emerald-800 rounded-xl text-xs flex items-start gap-2 border border-emerald-100">
-                <Calendar size={16} className="shrink-0 mt-0.5" />
-                <p>Slot yang diajukan akan diperiksa terhadap jadwal pembimbing sebelum disimpan.</p>
-              </div>
+          <div className="lg:col-span-4 lg:sticky lg:top-8 min-w-0" id="form-ajukan-jadwal">
+            <Card title="Ajukan Sesi Baru">
+              {canCreate ? (
+                <form className="mt-1 space-y-4" onSubmit={(event) => void handleCreate(event)}>
+                  <Input label="Tanggal Bimbingan" name="date" type="date" defaultValue={tomorrowWib()} min={nowWibInputValue().slice(0, 10)} required />
+                  <Input label="Waktu Mulai (WIB)" name="time" type="time" defaultValue="10:00" required />
+                  <Textarea
+                    label="Topik / Agenda"
+                    name="topic"
+                    rows={3}
+                    required
+                    maxLength={TOPIC_MAX}
+                    hint={`3–${TOPIC_MAX} karakter.`}
+                    placeholder="Pembahasan rancangan metode penelitian..."
+                  />
+                  <Input
+                    label="Lokasi atau Tautan"
+                    name="locationOrLink"
+                    maxLength={LOCATION_MAX}
+                    hint="Opsional"
+                    placeholder="Ruang dosen atau URL pertemuan"
+                  />
 
-              {formError && (
-                <p role="alert" className="text-xs font-medium text-rose-600">
-                  {formError}
+                  <div className="p-3 bg-emerald-50 text-emerald-800 rounded-xl text-xs flex items-start gap-2 border border-emerald-100">
+                    <Calendar size={16} className="shrink-0 mt-0.5" />
+                    <p>Slot 60 menit diperiksa terhadap jadwal terkonfirmasi dosen pembimbing sebelum disimpan.</p>
+                  </div>
+
+                  {formError && (
+                    <p role="alert" className="text-xs font-medium text-rose-600 wrap-anywhere">
+                      {formError}
+                    </p>
+                  )}
+                  {formNotice && (
+                    <p role="status" className="text-xs font-medium text-emerald-700">
+                      {formNotice}
+                    </p>
+                  )}
+
+                  <Button type="submit" className="w-full" disabled={creating}>
+                    <Send size={16} /> {creating ? 'Mengirim...' : 'Kirim Pengajuan'}
+                  </Button>
+                </form>
+              ) : (
+                <p className="text-sm text-slate-500">
+                  {writable
+                    ? 'Pembimbing belum ditetapkan. Jadwal dapat diajukan setelah admin menetapkan pembimbing.'
+                    : 'Pengajuan jadwal baru tidak tersedia untuk skripsi yang sudah selesai atau dihentikan.'}
                 </p>
               )}
-
-              <Button type="submit" className="w-full" disabled={actionLoading !== null}>
-                <Send size={16} /> {actionLoading === 'create' ? 'Mengirim...' : 'Kirim Pengajuan'}
-              </Button>
-            </form>
-          </Card>
+            </Card>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
-
