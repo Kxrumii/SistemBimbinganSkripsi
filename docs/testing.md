@@ -129,6 +129,20 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `616ddbf` ke server (7 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa jadwal bimbingan `SBS-08` (#51): modul `guidance` (state machine ADR-008, cek bentrok CLR-004 dan CLR-014, jadwal terlewat CLR-008) dan halaman jadwal mahasiswa serta dosen yang tersambung ke API. Tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
+
+| | `616ddbf` (#51) |
+|---|---|
+| Verifikasi sebelum merge (lokal) | Lihat "Verifikasi `SBS-08`" di bawah: `typecheck`, `lint`, `build` bersih; `npm test` 194/194; `test:db` 212/212; self-test Python dan hygiene scan bersih; uji browser 26 PASS, 0 FAIL. CI PR #51 dan CI `main` hijau (4 job) |
+| Kondisi awal | `bc4a0a4`, repository bersih, `api`/`web`/`db` `healthy` |
+| Titik rollback | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-bc4a0a4` |
+| Server | `merge --ff-only`, `build api web`, `up -d --no-build --wait`. `db` tidak dibuat ulang. Migration dan seed tidak dijalankan karena tidak ada migration baru |
+| Probe read-only | `/healthz` `200`, `/api/v1/health` `200`, `GET /api/v1/schedules` tanpa sesi `401`, bundle JS memuat teks halaman jadwal ("Kirim Pengajuan", "Usulkan Waktu Lain"), `_prisma_migrations` 2/2 selesai, data tetap 10 `User`, 4 `Thesis`, dan 9 `GuidanceSchedule` dari seed |
+| Log `api` | Tanpa `password`, `DATABASE_URL`, `JWT_SECRET`, maupun cookie sesi |
+| Smoke test domain | 16:35 UTC dengan kredensial (Project Owner): 13 PASS, 0 FAIL, 0 SKIP |
+
 ### Verifikasi `SBS-08`: jadwal bimbingan (7 Desember 2026, lokal)
 
 - **Perubahan (PR #51):**
