@@ -1,4 +1,4 @@
-﻿import type { GuidanceStatus } from './guidance.state.js';
+import type { GuidanceStatus } from './guidance.state.js';
 
 export const GUIDANCE_SLOT_DURATION_MINUTES = 60;
 

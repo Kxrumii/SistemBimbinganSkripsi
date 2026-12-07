@@ -1,4 +1,4 @@
-﻿import {
+import {
   Calendar,
   CheckCircle2,
   Clock,
@@ -113,7 +113,7 @@ function buildActivities(
       title: `Jadwal bimbingan ${SCHEDULE_STATUS_LABEL[schedule.status].toLowerCase()}`,
       actorName: detail.studentName,
       occurredAt: schedule.createdAt,
-      description: `${schedule.topic} â€” ${formatDateTime(schedule.scheduledAt)} WIB.`,
+      description: `${schedule.topic} — ${formatDateTime(schedule.scheduledAt)} WIB.`,
     });
   }
 
@@ -233,14 +233,14 @@ export function MahasiswaProgresView() {
       unit: 'Sesi',
       hint:
         upcomingSchedules.length > 0
-          ? `Minimal ${MIN_GUIDANCE_SESSIONS} sesi â€¢ ${upcomingSchedules.length} terjadwal berikutnya`
-          : `Minimal ${MIN_GUIDANCE_SESSIONS} sesi â€¢ belum ada jadwal berikutnya`,
+          ? `Minimal ${MIN_GUIDANCE_SESSIONS} sesi • ${upcomingSchedules.length} terjadwal berikutnya`
+          : `Minimal ${MIN_GUIDANCE_SESSIONS} sesi • belum ada jadwal berikutnya`,
       icon: Calendar,
       iconClassName: 'text-primary',
     },
     {
       label: 'Terakhir Diperbarui',
-      value: latestActivity ? formatDate(latestActivity.occurredAt) : 'â€”',
+      value: latestActivity ? formatDate(latestActivity.occurredAt) : '—',
       unit: '',
       hint: latestActivity ? `Oleh: ${latestActivity.actorName} (${latestActivity.title})` : 'Belum ada aktivitas',
       icon: Clock,
@@ -430,4 +430,3 @@ export function MahasiswaProgresView() {
     </div>
   );
 }
-

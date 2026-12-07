@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Calendar, ExternalLink, MapPin, Plus, Search, Send, User } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DemoDataNotice } from '../../components/ui/DemoDataNotice';

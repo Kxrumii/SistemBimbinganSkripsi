@@ -1,4 +1,4 @@
-﻿import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Printer } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { buttonClassName } from '../../lib/buttonStyles';
@@ -38,7 +38,7 @@ export function GuidanceCardPage() {
         ? `${card.supervisor.name}${card.supervisor.identityNumber ? ` (${card.supervisor.identityNumber})` : ''}`
         : 'Belum ditetapkan',
     ],
-    ['Status / tahap', `${THESIS_STATUS_LABEL[card.thesis.status]} Â· ${stageLabel(card.thesis.currentStage)}`],
+    ['Status / tahap', `${THESIS_STATUS_LABEL[card.thesis.status]} · ${stageLabel(card.thesis.currentStage)}`],
   ];
 
   return (
@@ -142,4 +142,3 @@ export function GuidanceCardPage() {
     </div>
   );
 }
-

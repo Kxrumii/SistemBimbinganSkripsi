@@ -1,4 +1,4 @@
-﻿import { BookOpen, Clock, FileText, Hourglass, Layers, UserCheck } from 'lucide-react';
+import { BookOpen, Clock, FileText, Hourglass, Layers, UserCheck } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -178,4 +178,3 @@ export function AdminDashboard() {
     </div>
   );
 }
-

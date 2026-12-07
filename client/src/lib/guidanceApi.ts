@@ -1,4 +1,4 @@
-﻿import { apiFetch, type ApiListMeta } from './apiClient';
+import { apiFetch, type ApiListMeta } from './apiClient';
 import type { GuidanceScheduleStatus } from '../types';
 
 export interface GuidanceSchedule {

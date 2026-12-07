@@ -1,4 +1,4 @@
-﻿import {
+import {
   AppError,
   type ErrorCode,
   type ErrorStatus,
