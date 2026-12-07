@@ -129,6 +129,36 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-08`: jadwal bimbingan (7 Desember 2026, lokal)
+
+- **Perubahan (PR #51):**
+  - Modul `server/src/modules/guidance/` mengikuti ADR-008 (`database/erd.md`): `updateMany` dijaga status asal, cek bentrok slot 60 menit dengan kunci per dosen (CLR-004), aturan jadwal terlewat (CLR-008), `assertThesisWritable` (DCR-001), dan jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002).
+  - Scope diperiksa paling awal memakai helper `thesisScope`: jadwal atau skripsi di luar scope dibalas `404` sebelum aturan role atau status. ADMIN dapat membaca daftar dan detail jadwal sesuai `rbac-matrix.md`.
+  - Penerima usulan reschedule ditentukan dari pengusul, sehingga usulan dari dosen yang sudah diganti tetap dapat dijawab mahasiswa.
+  - Body divalidasi zod + `parseInput`, jadi `VALIDATION_ERROR` membawa `details` dengan nama field kontrak (`proposedTime`, `action`, `reason`).
+  - Halaman jadwal mahasiswa dan dosen tersambung ke API: banner data contoh dihapus, pencarian dan filter status di server, `Pagination`, panel aksi inline menggantikan `window.prompt`, dan waktu usulan reschedule ditampilkan. Tombol aksi mengikuti tabel transisi ADR-008 per role.
+  - Sembilan file di luar fitur yang tersimpan ulang dengan BOM dan karakter rusak (mis. "Â·" di kartu bimbingan) dikembalikan ke versi `main`.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `195/195`, juga tanpa `DATABASE_URL`.
+  - `npm run test:db --workspace=server` lulus `209/209`, termasuk `guidance.http.test.ts` `33/33` dan `guidance.repository.test.ts` `15/15`.
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **Cakupan test HTTP jadwal** (`guidance.http.test.ts`, PostgreSQL): autentikasi, Origin dan CSRF, ID bukan UUID, `details` pada body tidak valid, IDOR baca dan tulis (`404`), ADMIN baca saja, field kepemilikan di body diabaikan, seluruh transisi utama, dua konfirmasi bersamaan pada slot yang sama, konfirmasi dan penolakan bersamaan pada jadwal yang sama, usulan reschedule bentrok, skripsi `CANCELLED`/`COMPLETED`, serta pergantian pembimbing.
+- **UI (Playwright + Brave headless, 26 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `dosen1`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Tampilan 375 px dan 1280 px, mahasiswa dan dosen | Tanpa banner data contoh, tanpa scroll horizontal |
+  | Mahasiswa mengajukan, dosen mengusulkan waktu lain | Dosen tidak melihat tombol Batalkan pada `PENDING` maupun `RESCHEDULE_PROPOSED`; waktu usulan dan pengusul tampil di kedua sisi |
+  | Mahasiswa menerima usulan | Status menjadi Terkonfirmasi |
+  | Pengajuan pada slot yang bentrok | Ditolak dengan pesan "Jadwal dosen bertabrakan dengan jadwal bimbingan lain" |
+  | Pembatalan oleh mahasiswa | Tombol kirim nonaktif sampai alasan diisi, lalu status Dibatalkan |
+  | Dosen menandai selesai | Status Selesai |
+  | Halaman progres dan kartu bimbingan | Tanpa karakter rusak; kartu menampilkan "Aktif · Bimbingan Berjalan" |
+
+  Jadwal uji ("Uji PR51 …") dihapus dari database dev setelahnya, karena jadwal selesai milik `mhs1` mengubah hitungan sesi yang diperiksa `integrity.test.ts`. Screenshot dilampirkan di PR #51, tidak disimpan di repository.
+
 ### Deploy manual `SBS-14`: `main` `bc4a0a4` ke server (6 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perapihan tampilan `SBS-12` (#48): layout responsif dengan menu hamburger di bawah `lg`, aksesibilitas drawer, label "Data contoh" di halaman jadwal, revisi, dan catatan, serta sinkronisasi dokumen. Perubahan server hanya dua komentar di `server/src/routes/`, tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.

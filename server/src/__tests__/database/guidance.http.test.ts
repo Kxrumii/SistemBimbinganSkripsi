@@ -778,6 +778,9 @@ describe('HTTP integration Guidance Scheduling', () => {
     assert.equal(successResponses.length, 1);
     assert.equal(conflictResponses.length, 1);
     assert.equal(conflictResponses[0].body.error.code, 'SCHEDULE_CONFLICT');
+    // Pesan bentrok tidak memuat identitas mahasiswa lain (rbac-matrix aturan 9).
+    const conflictMessage = String(conflictResponses[0].body.error.message);
+    assert.ok(!conflictMessage.includes(mahasiswaA.name) && !conflictMessage.includes(mahasiswaB.name));
 
     const schedules = await prisma.guidanceSchedule.findMany({
       where: { id: { in: [scheduleAId, scheduleBId] } },
@@ -950,6 +953,7 @@ describe('HTTP integration Guidance Scheduling', () => {
     assert.equal(created.status, 201);
 
     await prisma.thesis.update({ where: { id: owner.thesis.id }, data: { status: 'CANCELLED' } });
+    const cancelledThesisId = owner.thesis.id;
 
     const confirm = await postAs(dosenLogin, `/schedules/${created.body.data.id}/decision`, { action: 'CONFIRM' });
     assert.equal(confirm.status, 409);
@@ -961,6 +965,29 @@ describe('HTTP integration Guidance Scheduling', () => {
     });
     assert.equal(createAgain.status, 409);
     assert.equal(createAgain.body.error.code, 'THESIS_CANCELLED');
+
+    await prisma.thesis.update({ where: { id: cancelledThesisId }, data: { status: 'COMPLETED' } });
+    const onCompleted = await postAs(owner.login, `/schedules/${created.body.data.id}/cancel`, { reason: 'Skripsi sudah selesai' });
+    assert.equal(onCompleted.status, 409);
+    assert.equal(onCompleted.body.error.code, 'THESIS_COMPLETED');
+  });
+
+  it('field kepemilikan di body diabaikan dan selesai dari PENDING ditolak', async () => {
+    const res = await postAs(mahasiswaLogin, `/theses/${thesis.id}/schedules`, {
+      topic: 'Test field asing di body',
+      scheduledAt: inDays(49),
+      createdById: mahasiswaLain.id,
+      thesisId: thesisLain.id,
+      status: 'CONFIRMED',
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.data.createdById, mahasiswa.id);
+    assert.equal(res.body.data.thesisId, thesis.id);
+    assert.equal(res.body.data.status, 'PENDING');
+
+    const complete = await postAs(dosenLogin, `/schedules/${res.body.data.id}/complete`, {});
+    assert.equal(complete.status, 409);
+    assert.equal(complete.body.error.code, 'INVALID_STATE_TRANSITION');
   });
 
   it('usulan dari dosen yang sudah diganti tetap dapat dijawab mahasiswa', async () => {
