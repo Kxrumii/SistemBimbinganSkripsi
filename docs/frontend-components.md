@@ -168,8 +168,8 @@ Dipakai untuk halaman yang kerangkanya disiapkan SBS-12 tetapi isinya dikerjakan
 
 ```tsx
 <RolePlaceholder
-  issue="SBS-08 (Package 4)"
-  items={['Daftar permintaan jadwal', 'Aksi konfirmasi dan tolak']}
+  issue="SBS-09 (Package 5)"
+  items={['Daftar revisi mahasiswa bimbingan', 'Unduh berkas revisi']}
 />
 ```
 
@@ -227,7 +227,7 @@ Dipakai bersama di halaman daftar (monitoring progres, pengajuan judul). Nilai p
 Pasang satu kali di bawah header halaman yang datanya masih dari `client/src/mocks/demoData.ts`. Tombol yang belum menyimpan apa pun diberi `disabled`.
 
 ```tsx
-<DemoDataNotice issue="SBS-08" />
+<DemoDataNotice issue="SBS-10" />
 ```
 
 Saat halaman sudah terhubung ke API, hapus `DemoDataNotice`, impor `mocks/demoData`, dan atribut `disabled` tersebut.
