@@ -141,10 +141,10 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 - **Gate aplikasi:**
   - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
   - `npm test --workspace=server` lulus `195/195`, juga tanpa `DATABASE_URL`.
-  - `npm run test:db --workspace=server` lulus `209/209`, termasuk `guidance.http.test.ts` `33/33` dan `guidance.repository.test.ts` `15/15`.
+  - `npm run test:db --workspace=server` lulus `210/210`, termasuk `guidance.http.test.ts` `34/34` dan `guidance.repository.test.ts` `15/15`.
   - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host: bersih.
   - Tidak ada perubahan schema atau migration.
-- **Cakupan test HTTP jadwal** (`guidance.http.test.ts`, PostgreSQL): autentikasi, Origin dan CSRF, ID bukan UUID, `details` pada body tidak valid, IDOR baca dan tulis (`404`), ADMIN baca saja, field kepemilikan di body diabaikan, seluruh transisi utama, dua konfirmasi bersamaan pada slot yang sama, konfirmasi dan penolakan bersamaan pada jadwal yang sama, usulan reschedule bentrok, skripsi `CANCELLED`/`COMPLETED`, serta pergantian pembimbing.
+- **Cakupan test HTTP jadwal** (`guidance.http.test.ts`, PostgreSQL): autentikasi, Origin dan CSRF, ID bukan UUID, `details` pada body tidak valid, `meta` pagination, batas `q` dan allowlist query, IDOR baca dan tulis (`404`), ADMIN baca saja, field kepemilikan di body diabaikan, seluruh transisi utama, dua konfirmasi bersamaan pada slot yang sama, konfirmasi dan penolakan bersamaan pada jadwal yang sama, usulan reschedule bentrok, skripsi `CANCELLED`/`COMPLETED`, serta pergantian pembimbing.
 - **UI (Playwright + Brave headless, 26 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `dosen1`).
 
   | Alur | Yang diperiksa |

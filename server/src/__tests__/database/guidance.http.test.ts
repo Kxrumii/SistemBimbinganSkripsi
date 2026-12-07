@@ -972,6 +972,22 @@ describe('HTTP integration Guidance Scheduling', () => {
     assert.equal(onCompleted.body.error.code, 'THESIS_COMPLETED');
   });
 
+  it('daftar jadwal memakai meta pagination, membatasi q, dan menolak query di luar allowlist', async () => {
+    const list = await mahasiswaLogin.agent.get(`${BASE}/schedules?page=1&pageSize=2`);
+    assert.equal(list.status, 200);
+    assert.equal(list.body.meta.page, 1);
+    assert.equal(list.body.meta.pageSize, 2);
+    assert.ok(list.body.data.length <= 2);
+
+    const unknownParam = await mahasiswaLogin.agent.get(`${BASE}/theses/${thesis.id}/schedules?foo=1`);
+    assert.equal(unknownParam.status, 400);
+    assert.equal(unknownParam.body.error.details[0].field, 'foo');
+
+    const longQuery = await mahasiswaLogin.agent.get(`${BASE}/schedules?q=${'a'.repeat(101)}`);
+    assert.equal(longQuery.status, 400);
+    assert.equal(longQuery.body.error.code, 'VALIDATION_ERROR');
+  });
+
   it('field kepemilikan di body diabaikan dan selesai dari PENDING ditolak', async () => {
     const res = await postAs(mahasiswaLogin, `/theses/${thesis.id}/schedules`, {
       topic: 'Test field asing di body',
