@@ -28,7 +28,7 @@ export function createApp(config: AppEnv): express.Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.use('/api/v1', createApiRouter(config.uploadDir, config));
+  app.use('/api/v1', createApiRouter());
   app.use('/api/v1', createFeatureRouter(config));
 
   app.use(notFoundHandler);

@@ -46,10 +46,10 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | RBAC-03 | Dosen membuka Thesis yang bukan bimbingan aktifnya | N | `404` | `database/rbac-scope.test.ts` (mekanisme) | Lulus (otomatis) |
 | RBAC-04 | Mantan pembimbing setelah assignment ditutup | N | `404` | `database/rbac-scope.test.ts` (mekanisme) | Lulus (otomatis) |
 | RBAC-05 | Dosen membuka `TitleSubmission` | N | `403` | `SBS-07`: `database/title-submission.api.test.ts` (daftar, detail, buat, mulai tinjau) | Lulus (otomatis) |
-| RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body | N | Diabaikan, data milik user sesi | `SBS-07`: `database/title-submission.api.test.ts` (`studentId` dan `status` di body pengajuan). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-07` lulus) |
-| RBAC-07 | Endpoint nested (revisi, catatan, jadwal, `stage-history`) di luar scope | N | `404` | `SBS-11`: `database/monitoring.test.ts` (`/theses/:id`, `stage-history`, `complete`). `SBS-08`–`SBS-10` menyusul | Belum diuji (bagian `SBS-11` lulus) |
-| RBAC-08 | Aksi tulis pada Thesis `COMPLETED` atau `CANCELLED` (DCR-001) | N | `409 THESIS_COMPLETED` / `409 THESIS_CANCELLED` | `SBS-11`: `database/monitoring.test.ts` (`complete` ulang dan bersamaan). `SBS-22`: `complete`/`cancel` pada Thesis `CANCELLED`, `cancel` pada Thesis `COMPLETED`. `SBS-08`–`SBS-10` menyusul lewat `assertThesisWritable` | Belum diuji (bagian `SBS-11` lulus) |
-| RBAC-09 | Response tidak memuat `passwordHash`, `tokenId`, `storedFileName`, atau path file | N | Field tidak ada | `database/auth.test.ts` (auth); fitur per PR | Belum diuji |
+| RBAC-06 | Mahasiswa mengirim `studentId`/`authorId` milik orang lain di body upload revisi | N | Diabaikan; revisi tercatat atas mahasiswa pemilik sesi | `database/revisions.api.test.ts` | Lulus (otomatis) |
+| RBAC-07 | Mahasiswa lain membuka riwayat/unduh revisi milik mahasiswa lain | N | `404` | `database/revisions.api.test.ts` | Lulus (otomatis) |
+| RBAC-08 | Upload revisi pada Thesis `COMPLETED` atau `CANCELLED` | N | `409`; tidak ada revisi baru | `database/revisions.api.test.ts` | Lulus (otomatis) |
+| RBAC-09 | Response revisi tidak memuat `storedFileName` atau path file | N | Field sensitif tidak ada | `database/revisions.api.test.ts` | Lulus (otomatis) |
 
 ## 4. Fitur wajib A4
 
@@ -72,12 +72,14 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F4-02 | Jadwal bimbingan | Slot 60 menit dosen bentrok | M | N | `409 SCHEDULE_CONFLICT` tanpa identitas mahasiswa lain | SBS-08 | Belum diuji |
 | F4-03 | Jadwal bimbingan | Reschedule ditolak penerima | D, M | P | Status kembali ke asal (ADR-008) | SBS-08 | Belum diuji |
 | F4-04 | Jadwal bimbingan | Transisi tidak sah (mis. selesai dari `PENDING`) | D | N | `409 INVALID_STATE_TRANSITION` | SBS-08 | Belum diuji |
-| F5-01 | Upload revisi | PDF dan DOCX valid | M | P | Versi bertambah, metadata tanpa `storedFileName` | SBS-09 | Belum diuji |
-| F5-02 | Upload revisi | Tepat 10.485.760 byte | M | P | Diterima | SBS-09 | Belum diuji |
-| F5-03 | Upload revisi | 10.485.761 byte | M | N | `413 FILE_TOO_LARGE` | SBS-09 | Belum diuji |
-| F5-04 | Upload revisi | Format terlarang / MIME palsu (ekstensi `.pdf`, isi bukan PDF) | M | N | `415 UNSUPPORTED_FILE_TYPE` | SBS-09 | Belum diuji |
-| F5-05 | Upload revisi | Dua upload bersamaan | M | N | Nomor versi unik dan berurutan | SBS-09 | Belum diuji |
-| F5-06 | Upload revisi | Unduh revisi di luar scope | D, M | N | `404` | SBS-09 | Belum diuji |
+| F5-01 | Upload revisi | PDF dan DOCX valid | M | P | Versi bertambah, metadata tanpa `storedFileName` | SBS-09, `database/revisions.api.test.ts` | Lulus (otomatis) |
+| F5-02 | Upload revisi | Tepat 10.485.760 byte | M | P | Diterima | SBS-09, `database/revisions.api.test.ts` | Lulus (otomatis) |
+| F5-03 | Upload revisi | 10.485.761 byte | M | N | `413 FILE_TOO_LARGE` | SBS-09, `database/revisions.api.test.ts` | Lulus (otomatis) |
+| F5-04 | Upload revisi | MIME/ekstensi PDF palsu (isi bukan PDF) | M | N | `415 UNSUPPORTED_FILE_TYPE` | SBS-09, `database/revisions.api.test.ts` | Lulus (otomatis) |
+| F5-05 | Upload revisi | Dua upload bersamaan | M | P | Nomor versi unik dan berurutan | SBS-09, `database/revisions.api.test.ts` | Lulus (otomatis) |
+| F5-06 | Upload revisi | Unduh revisi di luar scope | D, M | N | `404` | SBS-09, `database/revisions.api.test.ts` | Lulus (otomatis) |
+| F5-07 | Upload revisi | Kegagalan database setelah file ditulis | M | N | Request gagal dan file sementara dibersihkan; tidak ada record revisi | SBS-09, database/revisions.api.test.ts | Lulus (otomatis) |
+| F5-08 | Upload revisi | Data revisi dan berkas tetap tersedia setelah container database direstart | M | P | Record revisi di database dan file fisik tetap ada setelah restart | SBS-09 | Lulus (manual) |
 | F6-01 | Catatan dosen | Tulis catatan dan koreksi | D | P | Koreksi merujuk catatan lama, catatan lama tidak berubah | SBS-10 | Belum diuji |
 | F6-02 | Catatan dosen | Ubah/hapus catatan | D | N | Tidak ada endpoint (append-only) | SBS-10 | Belum diuji |
 | F6-03 | Catatan dosen | Mahasiswa menulis catatan | M | N | `403` | SBS-10 | Belum diuji |

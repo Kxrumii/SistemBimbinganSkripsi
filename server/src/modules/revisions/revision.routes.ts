@@ -3,9 +3,15 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { AppEnv } from '../../config/env.js';
 import { getPrismaClient } from '../../database/prisma.js';
 import { asyncHandler, createAuthMiddlewares, requireRole } from '../../middlewares/auth.js';
+import { sendList } from '../../utils/response.js';
+import { parseInput } from '../../utils/validate.js';
 import { AppError } from '../../utils/appError.js';
-import { sendOk } from '../../utils/response.js';
 import { createRevisionController } from './revision.controller.js';
+import { listRevisionsByThesis } from './revision.service.js';
+import {
+  parseRevisionListQuery,
+  revisionIdParamSchema,
+} from './revision.validation.js';
 import { MAX_REVISION_FILE_SIZE_BYTES } from './revision.types.js';
 
 function parseMultipartFieldHeader(headerBlock: string): {
@@ -210,28 +216,17 @@ export function createRevisionRouter(
   const controller = () => (controllerInstance ??= createRevisionController(db(), uploadDir));
   const { authenticate, originCheck, csrfProtect } = createAuthMiddlewares(config, prisma);
 
-  router.get(
-    '/theses/mine',
-    authenticate,
-    requireRole('MAHASISWA'),
-    asyncHandler(async (req, res) => {
-      const theses = await db().thesis.findMany({
-        where: {
-          studentId: req.auth!.user.id,
-        },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-        },
-      });
+  router.get('/theses/:id/revisions', authenticate, asyncHandler(async (req, res) => {
+    const { id } = parseInput(revisionIdParamSchema, req.params);
+    const query = parseRevisionListQuery(req.query);
+    const actor = req.auth!.user;
+    const result = await listRevisionsByThesis(db(), id, query, {
+      userId: actor.id,
+      role: actor.role,
+    });
 
-      sendOk(res, theses, 'Data skripsi mahasiswa berhasil diambil');
-    }),
-  );
-  router.get('/theses/:id/revisions', authenticate, (req, res, next) => {
-    void controller().listByThesis(req, res, next);
-  });
+    sendList(res, result.items, result.meta, 'Riwayat revisi berhasil diambil');
+  }));
 
   router.post(
     '/theses/:id/revisions',

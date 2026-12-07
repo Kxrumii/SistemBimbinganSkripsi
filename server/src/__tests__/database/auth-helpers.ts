@@ -1,4 +1,4 @@
-import type { Express } from 'express';
+﻿import type { Express } from 'express';
 import request from 'supertest';
 import { getPrismaClient } from '../../database/prisma.js';
 import type { UserRole, UserStatus } from '../../generated/prisma/enums.js';
@@ -48,6 +48,7 @@ export async function cleanup(suffix: string) {
   await prisma.thesisStageHistory.deleteMany({
     where: { OR: [{ actorId: { in: ids } }, { thesis: { studentId: { in: ids } } }] },
   });
+  await prisma.revision.deleteMany({ where: { thesis: { studentId: { in: ids } } } });
   await prisma.thesis.deleteMany({ where: { studentId: { in: ids } } });
   await prisma.submissionDecision.deleteMany({
     where: { OR: [{ actorId: { in: ids } }, { submission: { studentId: { in: ids } } }] },

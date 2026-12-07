@@ -1,5 +1,8 @@
 import path from 'node:path';
+import { z } from 'zod';
 import { AppError } from '../../utils/appError.js';
+import { parseInput } from '../../utils/validate.js';
+import { parseListQuery, type ListQuery } from '../../utils/query.js';
 import {
   ALLOWED_REVISION_EXTENSIONS,
   ALLOWED_REVISION_MIME_TYPES,
@@ -7,15 +10,54 @@ import {
   type RevisionUploadInputFile,
 } from './revision.types.js';
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function parseRevisionListQuery(raw: unknown): ListQuery {
+  const query = parseListQuery(raw, {
+    dates: ['from', 'to'],
+  });
+
+  const from = query.dates.from;
+  const to = query.dates.to;
+
+  if (from && to && from > to) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Parameter from tidak boleh lebih besar dari to',
+      [
+        {
+          field: 'from',
+          message: 'Tanggal from tidak boleh lebih besar dari to',
+        },
+      ],
+    );
+  }
+
+  return query;
+}
+export const revisionIdParamSchema = z.object({
+  id: z.uuid({ error: 'Harus berupa UUID yang valid' }),
+});
+
+const uuidValueSchema = z.string().trim().pipe(
+  z.uuid({ error: 'Harus berupa UUID yang valid' }),
+);
 
 export function assertValidUuid(value: string, fieldName = 'id'): string {
-  const trimmed = value.trim();
-  if (!UUID_REGEX.test(trimmed)) {
-    throw new AppError(400, 'VALIDATION_ERROR', `${fieldName} harus berupa UUID yang valid`);
+  try {
+    return parseInput(
+      z.object({
+        value: uuidValueSchema,
+      }),
+      { value },
+    ).value;
+  } catch {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      `${fieldName} harus berupa UUID yang valid`,
+    );
   }
-  return trimmed;
 }
 
 export function parseDateRangeFilter(query: {
@@ -101,6 +143,15 @@ export function validateRevisionFile(file: RevisionUploadInputFile | undefined):
   }
 
   const baseName = path.basename(file.originalname.trim());
+
+  if ([...baseName].length > 255) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Nama berkas maksimal 255 karakter',
+    );
+  }
+
   const ext = path.extname(baseName).toLowerCase();
 
   if (!ALLOWED_REVISION_EXTENSIONS.includes(ext as (typeof ALLOWED_REVISION_EXTENSIONS)[number])) {

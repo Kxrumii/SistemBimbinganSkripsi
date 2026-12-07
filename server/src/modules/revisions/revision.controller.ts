@@ -4,7 +4,6 @@ import { AppError } from '../../utils/appError.js';
 import { createRevisionReadStream } from './revision.storage.js';
 import {
   getRevisionDownloadMeta,
-  listRevisionsByThesis,
   uploadThesisRevision,
   type ActorContext,
 } from './revision.service.js';
@@ -29,26 +28,6 @@ function sanitizeContentDispositionFilename(fileName: string): string {
 
 export function createRevisionController(prisma: PrismaClient, uploadDir: string) {
   return {
-    async listByThesis(req: Request, res: Response, next: NextFunction): Promise<void> {
-      try {
-        const actor = extractActor(req);
-        const thesisId = String(req.params.id ?? '');
-        const items = await listRevisionsByThesis(
-          prisma,
-          thesisId,
-          { from: req.query.from, to: req.query.to },
-          actor,
-        );
-
-        res.status(200).json({
-          success: true,
-          message: 'Riwayat revisi berhasil diambil',
-          data: items,
-        });
-      } catch (error) {
-        next(error);
-      }
-    },
 
     async upload(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {

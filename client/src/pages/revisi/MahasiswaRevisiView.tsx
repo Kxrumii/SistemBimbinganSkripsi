@@ -64,7 +64,7 @@ export function MahasiswaRevisiView() {
       setErrorMessage('');
 
       try {
-        const response = await apiFetch<ThesisSummary[]>('/theses/mine');
+        const response = await apiFetch<ThesisSummary[]>('/theses');
         if (!active) return;
 
         const studentThesis = response.data[0] ?? null;

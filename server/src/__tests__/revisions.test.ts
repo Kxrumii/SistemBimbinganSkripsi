@@ -13,6 +13,7 @@ import {
 import {
   assertValidUuid,
   parseDateRangeFilter,
+  parseRevisionListQuery,
   parseSummaryOfChanges,
   validateRevisionFile,
 } from '../modules/revisions/revision.validation.js';
@@ -135,6 +136,8 @@ describe('Revisions service (SBS-09)', () => {
         uploadedAt: Date;
       }> = [];
 
+      const stageHistory: Array<{ stage: string; sourceEvent: string }> = [];
+
       const mockPrisma = {
         thesis: {
           findUnique: async () => ({
@@ -146,12 +149,25 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
         },
         $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
           const tx = {
+            $queryRaw: async () => [],
             thesis: {
               findUnique: async () => ({
                 id: VALID_THESIS_ID,
                 studentId: STUDENT_ID,
                 status: 'ACTIVE',
+                currentStage: 'GUIDANCE_IN_PROGRESS',
+                supervisorAssignments: [{ id: 'active-assignment' }],
               }),
+              update: async () => ({ id: VALID_THESIS_ID }),
+            },
+            thesisStageHistory: {
+              create: async ({ data }: { data: Record<string, unknown> }) => {
+                stageHistory.push({
+                  stage: String(data.stage),
+                  sourceEvent: String(data.sourceEvent),
+                });
+                return data;
+              },
             },
             revision: {
               findFirst: async () => {
@@ -211,6 +227,9 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
       assert.equal(first.versionNumber, 1);
       assert.equal(first.summaryOfChanges, 'Revisi pertama');
       assert.equal('storedFileName' in first, false);
+      assert.equal(stageHistory.length, 1);
+      assert.equal(stageHistory[0]?.stage, 'REVISION_IN_PROGRESS');
+      assert.equal(stageHistory[0]?.sourceEvent, 'FIRST_REVISION_UPLOADED');
 
       const second = await uploadThesisRevision(
         mockPrisma,
@@ -227,6 +246,7 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
       );
 
       assert.equal(second.versionNumber, 2);
+      assert.equal(stageHistory.length, 1);
       const filesInDir = await fs.readdir(tempUploadDir);
       assert.equal(filesInDir.length, 2);
     } finally {
@@ -259,6 +279,7 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
       },
       $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
+          $queryRaw: async () => [],
           thesis: {
             findUnique: async () => ({
               id: VALID_THESIS_ID,
@@ -269,6 +290,7 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
         }),
       revision: {
         findMany: async () => [oldRevision],
+        count: async () => 1,
         findUnique: async () => oldRevision,
       },
     } as unknown as PrismaClient;
@@ -296,12 +318,13 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
     const list = await listRevisionsByThesis(
       mockPrisma,
       VALID_THESIS_ID,
-      {},
+      parseRevisionListQuery({}),
       { userId: SUPERVISOR_ID, role: 'DOSEN' },
     );
-    assert.equal(list.length, 1);
-    assert.equal(list[0]?.versionNumber, 1);
-    assert.equal(list[0]?.originalFileName, 'bab-1.pdf');
+    assert.equal(list.items.length, 1);
+    assert.equal(list.items[0]?.versionNumber, 1);
+    assert.equal(list.items[0]?.originalFileName, 'bab-1.pdf');
+    assert.equal(list.meta.totalItems, 1);
 
     const meta = await getRevisionDownloadMeta(
       mockPrisma,
@@ -309,6 +332,88 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
       { userId: SUPERVISOR_ID, role: 'DOSEN' },
     );
     assert.equal(meta.originalFileName, 'bab-1.pdf');
+    await assert.rejects(
+      () =>
+        getRevisionDownloadMeta(
+          mockPrisma,
+          VALID_REVISION_ID,
+          { userId: OTHER_USER_ID, role: 'MAHASISWA' },
+        ),
+      (err: unknown) => err instanceof AppError && err.statusCode === 404,
+    );
+
+    const inactiveSupervisorPrisma = {
+      ...mockPrisma,
+      thesis: {
+        findUnique: async () => ({
+          id: VALID_THESIS_ID,
+          studentId: STUDENT_ID,
+          status: 'CANCELLED',
+          supervisorAssignments: [],
+        }),
+      },
+    } as unknown as PrismaClient;
+
+    await assert.rejects(
+      () =>
+        getRevisionDownloadMeta(
+          inactiveSupervisorPrisma,
+          VALID_REVISION_ID,
+          { userId: OTHER_USER_ID, role: 'DOSEN' },
+        ),
+      (err: unknown) => err instanceof AppError && err.statusCode === 404,
+    );
+  });
+  it('rejects upload when thesis has no active supervisor', async () => {
+    const tempUploadDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'sbs-revisions-no-supervisor-test-'),
+    );
+
+    try {
+      const mockPrisma = {
+        $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+          fn({
+            $queryRaw: async () => [],
+            thesis: {
+              findUnique: async () => ({
+                id: VALID_THESIS_ID,
+                studentId: STUDENT_ID,
+                status: 'ACTIVE',
+                currentStage: 'GUIDANCE_IN_PROGRESS',
+                supervisorAssignments: [],
+              }),
+            },
+          }),
+      } as unknown as PrismaClient;
+
+      const pdfBuf = createPdfBuffer();
+
+      await assert.rejects(
+        () =>
+          uploadThesisRevision(
+            mockPrisma,
+            tempUploadDir,
+            VALID_THESIS_ID,
+            'Pengujian tanpa pembimbing aktif',
+            {
+              originalname: 'revisi.pdf',
+              mimetype: 'application/pdf',
+              size: pdfBuf.length,
+              buffer: pdfBuf,
+            },
+            { userId: STUDENT_ID, role: 'MAHASISWA' },
+          ),
+        (err: unknown) =>
+          err instanceof AppError &&
+          err.statusCode === 409 &&
+          err.code === 'SUPERVISOR_REQUIRED',
+      );
+
+      const filesInDir = await fs.readdir(tempUploadDir);
+      assert.equal(filesInDir.length, 0);
+    } finally {
+      await fs.rm(tempUploadDir, { recursive: true, force: true });
+    }
   });
   it('rejects upload when thesis is completed', async () => {
     const tempUploadDir = await fs.mkdtemp(
@@ -319,6 +424,7 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
       const mockPrisma = {
         $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
           fn({
+            $queryRaw: async () => [],
             thesis: {
               findUnique: async () => ({
                 id: VALID_THESIS_ID,
@@ -367,6 +473,7 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
       const mockPrisma = {
         $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
           fn({
+            $queryRaw: async () => [],
             thesis: {
               findUnique: async () => ({
                 id: VALID_THESIS_ID,
@@ -413,6 +520,7 @@ supervisorAssignments: [{ supervisorId: SUPERVISOR_ID }],
     const transactionError = new Error('database failure');
 
     try {
+
       const mockPrisma = {
         thesis: {
           findUnique: async () => ({
