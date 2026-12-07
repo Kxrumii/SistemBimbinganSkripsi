@@ -1,4 +1,10 @@
-import { AppError } from '../../utils/appError.js';
+﻿import {
+  AppError,
+  type ErrorCode,
+  type ErrorStatus,
+} from '../../utils/appError.js';
+import type { ThesisStatus } from '../../generated/prisma/enums.js';
+import { assertThesisWritable } from '../../utils/thesisGuard.js';
 import {
   createGuidanceEvent,
   type GuidanceEventInput,
@@ -9,6 +15,7 @@ import {
 } from './guidance.reschedule.js';
 import {
   hasScheduleOverlap,
+  isGuidanceScheduleOverdue,
   type GuidanceScheduleSlot,
 } from './guidance.schedule.js';
 import {
@@ -20,6 +27,11 @@ import {
   canTransitionGuidanceStatus,
   type GuidanceStatus,
 } from './guidance.state.js';
+import {
+  listMeta,
+  type ListMeta,
+  type ListQuery,
+} from '../../utils/query.js';
 
 export type GuidanceActor = {
   id: string;
@@ -37,7 +49,10 @@ export type GuidanceScheduleRecord = {
   status: GuidanceStatus;
 };
 
-export type GuidanceScheduleListQuery = {
+export type GuidanceScheduleListQuery = Pick<
+  ListQuery,
+  'page' | 'pageSize' | 'skip' | 'take'
+> & {
   actor: GuidanceActor;
   thesisId?: string;
   status?: GuidanceStatus;
@@ -52,6 +67,26 @@ export type GuidanceScheduleListRecord =
       id: string;
       name: string;
     };
+  };
+
+export type GuidanceScheduleListResult = {
+  items: GuidanceScheduleListRecord[];
+  totalItems: number;
+};
+
+export type GuidanceScheduleListResponse =
+  GuidanceScheduleListRecord & {
+    isOverdue: boolean;
+  };
+
+export type GuidanceScheduleResponse =
+  GuidanceScheduleRecord & {
+    isOverdue: boolean;
+  };
+
+export type GuidanceScheduleDetailResponse =
+  GuidanceScheduleDetailRecord & {
+    isOverdue: boolean;
   };
 
 export type GuidanceScheduleDetailRecord =
@@ -97,8 +132,9 @@ export type GuidanceRepository = {
 
   updateSchedule(
     scheduleId: string,
+    expectedStatus: GuidanceStatus,
     patch: GuidanceSchedulePatch,
-  ): Promise<GuidanceScheduleRecord>;
+  ): Promise<GuidanceScheduleRecord | null>;
 
   createEvent(
     event: ReturnType<typeof createGuidanceEvent>,
@@ -109,9 +145,9 @@ export type GuidanceRepository = {
     studentId: string,
   ): Promise<boolean>;
 
-  isThesisActive(
+  getThesisStatus(
     thesisId: string,
-  ): Promise<boolean>;
+  ): Promise<ThesisStatus | null>;
 
   isActiveSupervisor(
     thesisId: string,
@@ -121,6 +157,8 @@ export type GuidanceRepository = {
   getActiveSupervisorId(
     thesisId: string,
   ): Promise<string | null>;
+
+  lockLecturerSchedule(lecturerId: string): Promise<void>;
 
   findConfirmedSchedulesByLecturer(
     lecturerId: string,
@@ -136,7 +174,7 @@ export type GuidanceRepository = {
 
   listSchedules(
     query: GuidanceScheduleListQuery,
-  ): Promise<GuidanceScheduleListRecord[]>;
+  ): Promise<GuidanceScheduleListResult>;
 
   findScheduleDetail(
     scheduleId: string,
@@ -149,9 +187,9 @@ export type GuidanceRepository = {
   ): Promise<boolean>;
 };
 
-function fail(
-  statusCode: number,
-  code: string,
+function fail<C extends ErrorCode>(
+  statusCode: ErrorStatus<C>,
+  code: C,
   message: string,
 ): never {
   throw new AppError(statusCode, code, message);
@@ -173,20 +211,50 @@ async function getSchedule(
   const schedule = await tx.findScheduleById(scheduleId);
 
   if (!schedule) {
-    fail(404, 'GUIDANCE_NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
+    fail(404, 'NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
   }
 
   return schedule;
 }
 
-async function requireActiveThesis(
+async function updateScheduleOrFail(
+  tx: GuidanceRepository,
+  scheduleId: string,
+  expectedStatus: GuidanceStatus,
+  patch: GuidanceSchedulePatch,
+): Promise<GuidanceScheduleRecord> {
+  const updated = await tx.updateSchedule(
+    scheduleId,
+    expectedStatus,
+    patch,
+  );
+
+  if (!updated) {
+    fail(
+      409,
+      'INVALID_STATE_TRANSITION',
+      'Status jadwal sudah berubah. Muat ulang data sebelum mencoba lagi',
+    );
+  }
+
+  return updated;
+}
+async function requireWritableActiveThesis(
   tx: GuidanceRepository,
   thesisId: string,
 ): Promise<void> {
-  if (!(await tx.isThesisActive(thesisId))) {
+  const status = await tx.getThesisStatus(thesisId);
+
+  if (status === null) {
+    fail(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
+  }
+
+  assertThesisWritable({ status });
+
+  if (status !== 'ACTIVE') {
     fail(
       409,
-      'THESIS_NOT_ACTIVE',
+      'INVALID_STATE_TRANSITION',
       'Jadwal bimbingan hanya dapat dikelola untuk skripsi yang masih aktif',
     );
   }
@@ -200,10 +268,10 @@ async function requireStudentOwner(
   requireRole(actor, 'MAHASISWA');
 
   if (!(await tx.isStudentOwner(schedule.thesisId, actor.id))) {
-    fail(403, 'FORBIDDEN', 'Jadwal bukan milik skripsimu');
+    fail(404, 'NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
   }
 
-  await requireActiveThesis(tx, schedule.thesisId);
+  await requireWritableActiveThesis(tx, schedule.thesisId);
 }
 
 async function requireActiveSupervisor(
@@ -214,10 +282,10 @@ async function requireActiveSupervisor(
   requireRole(actor, 'DOSEN');
 
   if (!(await tx.isActiveSupervisor(schedule.thesisId, actor.id))) {
-    fail(403, 'FORBIDDEN', 'Kamu bukan dosen pembimbing aktif');
+    fail(404, 'NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
   }
 
-  await requireActiveThesis(tx, schedule.thesisId);
+  await requireWritableActiveThesis(tx, schedule.thesisId);
 }
 
 async function recordEvent(
@@ -231,12 +299,15 @@ async function ensureNoLecturerCollision(
   tx: GuidanceRepository,
   schedule: GuidanceScheduleRecord,
   scheduledAt: Date,
+  now: Date,
 ): Promise<void> {
   const lecturerId = await tx.getActiveSupervisorId(schedule.thesisId);
 
   if (!lecturerId) {
-    fail(409, 'SUPERVISOR_NOT_FOUND', 'Dosen pembimbing aktif tidak ditemukan');
+    fail(409, 'SUPERVISOR_REQUIRED', 'Dosen pembimbing aktif tidak ditemukan');
   }
+
+  await tx.lockLecturerSchedule(lecturerId);
 
   const existing = await tx.findConfirmedSchedulesByLecturer(
     lecturerId,
@@ -250,34 +321,53 @@ async function ensureNoLecturerCollision(
     status: 'CONFIRMED',
   };
 
-  if (hasScheduleOverlap(candidate, existing)) {
+  if (hasScheduleOverlap(candidate, existing, now)) {
     fail(
       409,
-      'GUIDANCE_SCHEDULE_CONFLICT',
+      'SCHEDULE_CONFLICT',
       'Jadwal dosen bertabrakan dengan jadwal bimbingan lain',
     );
   }
 }
 
 export class GuidanceService {
-  constructor(private readonly repository: GuidanceRepository) {}
+  constructor(
+    private readonly repository: GuidanceRepository,
+    private readonly clock: () => Date = () => new Date(),
+  ) {}
+
+  private toScheduleResponse<T extends GuidanceScheduleRecord>(
+    schedule: T,
+  ): T & { isOverdue: boolean } {
+    return {
+      ...schedule,
+      isOverdue: isGuidanceScheduleOverdue(schedule, this.clock()),
+    };
+  }
 
   async list(
     actor: GuidanceActor,
     filters: {
+      page: number;
+      pageSize: number;
+      skip: number;
+      take: number;
       thesisId?: string;
       status?: GuidanceStatus;
       from?: Date;
       to?: Date;
       q?: string;
-    } = {},
-  ): Promise<GuidanceScheduleListRecord[]> {
+    },
+  ): Promise<{
+    data: GuidanceScheduleListResponse[];
+    meta: ListMeta;
+  }> {
     if (filters.from && Number.isNaN(filters.from.getTime())) {
-      fail(400, 'INVALID_GUIDANCE_INPUT', 'Filter tanggal mulai tidak valid');
+      fail(400, 'VALIDATION_ERROR', 'Filter tanggal mulai tidak valid');
     }
 
     if (filters.to && Number.isNaN(filters.to.getTime())) {
-      fail(400, 'INVALID_GUIDANCE_INPUT', 'Filter tanggal akhir tidak valid');
+      fail(400, 'VALIDATION_ERROR', 'Filter tanggal akhir tidak valid');
     }
 
     if (
@@ -287,23 +377,30 @@ export class GuidanceService {
     ) {
       fail(
         400,
-        'INVALID_GUIDANCE_INPUT',
+        'VALIDATION_ERROR',
         'Tanggal mulai tidak boleh melewati tanggal akhir',
       );
     }
 
-    return this.repository.listSchedules({
+    const result = await this.repository.listSchedules({
       actor,
       ...filters,
     });
+
+    return {
+      data: result.items.map((schedule) =>
+        this.toScheduleResponse(schedule),
+      ),
+      meta: listMeta(filters, result.totalItems),
+    };
   }
 
   async getDetail(
     actor: GuidanceActor,
     scheduleId: string,
-  ): Promise<GuidanceScheduleDetailRecord> {
+  ): Promise<GuidanceScheduleDetailResponse> {
     if (!scheduleId.trim()) {
-      fail(400, 'INVALID_GUIDANCE_INPUT', 'ID jadwal tidak valid');
+      fail(400, 'VALIDATION_ERROR', 'ID jadwal tidak valid');
     }
 
     const detail = await this.repository.findScheduleDetail(
@@ -312,31 +409,27 @@ export class GuidanceService {
     );
 
     if (!detail) {
-      fail(404, 'GUIDANCE_NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
+      fail(404, 'NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
     }
 
-    return detail;
+    return this.toScheduleResponse(detail);
   }
 
   async request(
     actor: GuidanceActor,
     thesisId: string,
     rawInput: unknown,
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     requireRole(actor, 'MAHASISWA');
 
     const input = validateGuidanceScheduleInput(rawInput);
 
     return this.repository.transaction(async (tx) => {
       if (!(await tx.isStudentOwner(thesisId, actor.id))) {
-        fail(
-          403,
-          'FORBIDDEN',
-          'Kamu hanya dapat mengajukan jadwal untuk skripsimu sendiri',
-        );
+        fail(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
       }
 
-      await requireActiveThesis(tx, thesisId);
+      await requireWritableActiveThesis(tx, thesisId);
 
       const schedule = await tx.createSchedule({
         thesisId,
@@ -347,6 +440,13 @@ export class GuidanceService {
         status: 'PENDING',
       });
 
+      await ensureNoLecturerCollision(
+        tx,
+        schedule,
+        input.scheduledAt,
+        this.clock(),
+      );
+
       await recordEvent(tx, {
         scheduleId: schedule.id,
         actorId: actor.id,
@@ -355,31 +455,47 @@ export class GuidanceService {
         newStatus: 'PENDING',
       });
 
-      return schedule;
+      return this.toScheduleResponse(schedule);
     });
   }
 
   async confirm(
     actor: GuidanceActor,
     scheduleId: string,
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     requireRole(actor, 'DOSEN');
 
     return this.repository.transaction(async (tx) => {
       const schedule = await getSchedule(tx, scheduleId);
       await requireActiveSupervisor(tx, schedule, actor);
 
+      if (
+        schedule.status === 'PENDING' &&
+        isGuidanceScheduleOverdue(schedule, this.clock())
+      ) {
+        fail(
+          409,
+          'INVALID_STATE_TRANSITION',
+          'Jadwal yang sudah lewat tidak dapat dikonfirmasi',
+        );
+      }
+
       if (!canTransitionGuidanceStatus(schedule.status, 'CONFIRMED')) {
         fail(
           409,
-          'INVALID_GUIDANCE_TRANSITION',
+          'INVALID_STATE_TRANSITION',
           'Jadwal tidak dapat dikonfirmasi dari status saat ini',
         );
       }
 
-      await ensureNoLecturerCollision(tx, schedule, schedule.scheduledAt);
+      await ensureNoLecturerCollision(
+        tx,
+        schedule,
+        schedule.scheduledAt,
+        this.clock(),
+      );
 
-      const updated = await tx.updateSchedule(schedule.id, {
+      const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: 'CONFIRMED',
       });
 
@@ -391,7 +507,7 @@ export class GuidanceService {
         newStatus: 'CONFIRMED',
       });
 
-      return updated;
+      return this.toScheduleResponse(updated);
     });
   }
 
@@ -399,7 +515,7 @@ export class GuidanceService {
     actor: GuidanceActor,
     scheduleId: string,
     reason?: string,
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     requireRole(actor, 'DOSEN');
 
     const validatedReason =
@@ -411,15 +527,16 @@ export class GuidanceService {
       const schedule = await getSchedule(tx, scheduleId);
       await requireActiveSupervisor(tx, schedule, actor);
 
+
       if (!canTransitionGuidanceStatus(schedule.status, 'REJECTED')) {
         fail(
           409,
-          'INVALID_GUIDANCE_TRANSITION',
+          'INVALID_STATE_TRANSITION',
           'Jadwal tidak dapat ditolak dari status saat ini',
         );
       }
 
-      const updated = await tx.updateSchedule(schedule.id, {
+      const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: 'REJECTED',
       });
 
@@ -432,7 +549,7 @@ export class GuidanceService {
         reason: validatedReason,
       });
 
-      return updated;
+      return this.toScheduleResponse(updated);
     });
   }
 
@@ -440,7 +557,7 @@ export class GuidanceService {
     actor: GuidanceActor,
     scheduleId: string,
     rawInput: unknown,
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     if (actor.role !== 'MAHASISWA' && actor.role !== 'DOSEN') {
       fail(403, 'FORBIDDEN', 'Kamu tidak memiliki akses untuk tindakan ini');
     }
@@ -461,7 +578,16 @@ export class GuidanceService {
         input.proposedAt,
       );
 
-      const updated = await tx.updateSchedule(schedule.id, {
+      if (schedule.status === 'CONFIRMED') {
+        await ensureNoLecturerCollision(
+          tx,
+          schedule,
+          input.proposedAt,
+          this.clock(),
+        );
+      }
+
+      const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: result.status,
         proposedAt: result.proposedAt,
       });
@@ -477,7 +603,7 @@ export class GuidanceService {
         reason: input.reason,
       });
 
-      return updated;
+      return this.toScheduleResponse(updated);
     });
   }
 
@@ -485,11 +611,11 @@ export class GuidanceService {
     actor: GuidanceActor,
     scheduleId: string,
     decision: 'ACCEPTED' | 'REJECTED',
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     if (decision !== 'ACCEPTED' && decision !== 'REJECTED') {
       fail(
         400,
-        'INVALID_GUIDANCE_INPUT',
+        'VALIDATION_ERROR',
         'Keputusan reschedule tidak valid',
       );
     }
@@ -500,8 +626,19 @@ export class GuidanceService {
       if (schedule.status !== 'RESCHEDULE_PROPOSED') {
         fail(
           409,
-          'INVALID_GUIDANCE_TRANSITION',
+          'INVALID_STATE_TRANSITION',
           'Tidak ada usulan reschedule yang menunggu keputusan',
+        );
+      }
+
+      if (
+        decision === 'ACCEPTED' &&
+        isGuidanceScheduleOverdue(schedule, this.clock())
+      ) {
+        fail(
+          409,
+          'INVALID_STATE_TRANSITION',
+          'Usulan jadwal yang sudah lewat tidak dapat diterima',
         );
       }
 
@@ -512,7 +649,7 @@ export class GuidanceService {
         (proposal.previousStatus !== 'PENDING' &&
           proposal.previousStatus !== 'CONFIRMED')
       ) {
-        fail(409, 'INVALID_RESCHEDULE_STATE', 'Riwayat usulan reschedule tidak valid');
+        fail(409, 'INVALID_STATE_TRANSITION', 'Riwayat usulan reschedule tidak valid');
       }
 
       const proposerIsStudent = await tx.isStudentOwner(
@@ -544,10 +681,15 @@ export class GuidanceService {
       );
 
       if (decision === 'ACCEPTED') {
-        await ensureNoLecturerCollision(tx, schedule, result.scheduledAt);
+        await ensureNoLecturerCollision(
+          tx,
+          schedule,
+          result.scheduledAt,
+          this.clock(),
+        );
       }
 
-      const updated = await tx.updateSchedule(schedule.id, {
+      const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: result.status,
         scheduledAt: result.scheduledAt,
         proposedAt: null,
@@ -565,7 +707,7 @@ export class GuidanceService {
         proposedTime: schedule.proposedAt ?? undefined,
       });
 
-      return updated;
+      return this.toScheduleResponse(updated);
     });
   }
 
@@ -573,7 +715,7 @@ export class GuidanceService {
     actor: GuidanceActor,
     scheduleId: string,
     reason: string,
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     if (actor.role !== 'MAHASISWA' && actor.role !== 'DOSEN') {
       fail(403, 'FORBIDDEN', 'Kamu tidak memiliki akses untuk tindakan ini');
     }
@@ -603,12 +745,12 @@ export class GuidanceService {
       if (!canTransitionGuidanceStatus(schedule.status, 'CANCELLED')) {
         fail(
           409,
-          'INVALID_GUIDANCE_TRANSITION',
+          'INVALID_STATE_TRANSITION',
           'Jadwal tidak dapat dibatalkan dari status saat ini',
         );
       }
 
-      const updated = await tx.updateSchedule(schedule.id, {
+      const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: 'CANCELLED',
         proposedAt: null,
       });
@@ -622,14 +764,14 @@ export class GuidanceService {
         reason: validatedReason,
       });
 
-      return updated;
+      return this.toScheduleResponse(updated);
     });
   }
 
   async complete(
     actor: GuidanceActor,
     scheduleId: string,
-  ): Promise<GuidanceScheduleRecord> {
+  ): Promise<GuidanceScheduleResponse> {
     requireRole(actor, 'DOSEN');
 
     return this.repository.transaction(async (tx) => {
@@ -639,12 +781,12 @@ export class GuidanceService {
       if (!canTransitionGuidanceStatus(schedule.status, 'COMPLETED')) {
         fail(
           409,
-          'INVALID_GUIDANCE_TRANSITION',
+          'INVALID_STATE_TRANSITION',
           'Hanya jadwal CONFIRMED yang dapat diselesaikan',
         );
       }
 
-      const updated = await tx.updateSchedule(schedule.id, {
+      const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: 'COMPLETED',
       });
 
@@ -661,7 +803,8 @@ export class GuidanceService {
         actor.id,
       );
 
-      return updated;
+      return this.toScheduleResponse(updated);
     });
   }
 }
+

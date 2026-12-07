@@ -6,6 +6,7 @@ export type GuidanceScheduleSlot = {
   id: string;
   lecturerId: string;
   scheduledAt: Date;
+  proposedAt?: Date | null;
   status: GuidanceStatus;
 };
 
@@ -20,15 +21,53 @@ function getValidTimestamp(date: Date): number {
   return date.getTime();
 }
 
+type GuidanceScheduleTime = Pick<
+  GuidanceScheduleSlot,
+  'scheduledAt' | 'proposedAt' | 'status'
+>;
+
+export function getEffectiveScheduleTime(
+  schedule: GuidanceScheduleTime,
+): Date {
+  if (schedule.status === 'RESCHEDULE_PROPOSED') {
+    if (schedule.proposedAt == null) {
+      throw new Error(
+        'Jadwal RESCHEDULE_PROPOSED harus memiliki proposedAt',
+      );
+    }
+
+    return schedule.proposedAt;
+  }
+
+  return schedule.scheduledAt;
+}
+
+export function isGuidanceScheduleOverdue(
+  schedule: GuidanceScheduleTime,
+  now: Date = new Date(),
+): boolean {
+  const effectiveTime = getValidTimestamp(
+    getEffectiveScheduleTime(schedule),
+  );
+  const currentTime = getValidTimestamp(now);
+
+  return effectiveTime < currentTime;
+}
+
 export function hasScheduleOverlap(
   candidate: GuidanceScheduleSlot,
   existingSchedules: readonly GuidanceScheduleSlot[],
+  now: Date = new Date(),
 ): boolean {
   const candidateStart = getValidTimestamp(
-    candidate.scheduledAt,
+    getEffectiveScheduleTime(candidate),
   );
+  const currentTime = getValidTimestamp(now);
 
-  if (candidate.status !== 'CONFIRMED') {
+  if (
+    candidate.status !== 'CONFIRMED' ||
+    candidateStart < currentTime
+  ) {
     return false;
   }
 
@@ -41,13 +80,14 @@ export function hasScheduleOverlap(
     if (
       schedule.id === candidate.id ||
       schedule.lecturerId !== candidate.lecturerId ||
-      schedule.status !== 'CONFIRMED'
+      schedule.status !== 'CONFIRMED' ||
+      isGuidanceScheduleOverdue(schedule, now)
     ) {
       return false;
     }
 
     const existingStart = getValidTimestamp(
-      schedule.scheduledAt,
+      getEffectiveScheduleTime(schedule),
     );
 
     const existingEnd = existingStart + slotDuration;

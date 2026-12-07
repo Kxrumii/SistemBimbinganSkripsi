@@ -1,4 +1,8 @@
+import { z } from 'zod';
 import { AppError } from '../../utils/appError.js';
+
+export const guidanceThesisIdParamSchema = z.object({ thesisId: z.uuid() });
+export const guidanceScheduleIdParamSchema = z.object({ id: z.uuid() });
 
 export type GuidanceScheduleInput = {
   topic: string;
@@ -22,7 +26,7 @@ const ISO_DATETIME_WITH_TIMEZONE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
 function invalidInput(message: string): never {
-  throw new AppError(400, 'INVALID_GUIDANCE_INPUT', message);
+  throw new AppError(400, 'VALIDATION_ERROR', message);
 }
 
 function parseDateTime(value: unknown, fieldName: string): Date {
@@ -119,7 +123,7 @@ export function validateGuidanceReason(
     trimmedReason.length > MAX_REASON_LENGTH
   ) {
     invalidInput(
-      `${fieldName} harus terdiri dari ${MIN_REASON_LENGTH}–${MAX_REASON_LENGTH} karakter`,
+      `${fieldName} harus terdiri dari ${MIN_REASON_LENGTH}-${MAX_REASON_LENGTH} karakter`,
     );
   }
 

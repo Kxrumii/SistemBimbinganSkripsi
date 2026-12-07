@@ -4,22 +4,26 @@ import type {
   RequestHandler,
   Response,
 } from 'express';
-
+import { requireRole } from '../../middlewares/auth.js';
 import { AppError } from '../../utils/appError.js';
+import { parseInput } from '../../utils/validate.js';
+import { parseListQuery, type ListQuerySpec } from '../../utils/query.js';
+import { sendList } from '../../utils/response.js';
 import type {
   GuidanceActor,
   GuidanceService,
 } from './guidance.service.js';
 import type { GuidanceStatus } from './guidance.state.js';
+import {
+  guidanceScheduleIdParamSchema,
+  guidanceThesisIdParamSchema,
+} from './guidance.validation.js';
 
 type GuidanceRouterOptions = {
   service: GuidanceService;
-
-  // Harus berasal dari middleware autentikasi tepercaya.
   authenticate: RequestHandler;
-
-  // Mengambil identitas pengguna dari konteks autentikasi,
-  // bukan dari body, query, atau parameter URL.
+  originCheck: RequestHandler;
+  csrfProtect: RequestHandler;
   getActor: (request: Request) => GuidanceActor | null;
 };
 
@@ -31,6 +35,12 @@ const GUIDANCE_STATUSES = [
   'CANCELLED',
   'COMPLETED',
 ] as const satisfies readonly GuidanceStatus[];
+const GUIDANCE_LIST_QUERY_SPEC = {
+  enums: {
+    status: GUIDANCE_STATUSES,
+  },
+  dates: ['from', 'to'],
+} satisfies ListQuerySpec;
 
 function getActor(
   request: Request,
@@ -54,64 +64,6 @@ function getActor(
   return actor;
 }
 
-function queryString(
-  value: unknown,
-  field: string,
-): string | undefined {
-  if (value === undefined) return undefined;
-
-  if (typeof value !== 'string') {
-    throw new AppError(
-      400,
-      'INVALID_GUIDANCE_INPUT',
-      `Filter ${field} tidak valid`,
-    );
-  }
-
-  return value;
-}
-
-function queryDate(
-  value: unknown,
-  field: string,
-): Date | undefined {
-  const text = queryString(value, field);
-
-  if (text === undefined) return undefined;
-
-  const date = new Date(text);
-
-  if (!Number.isFinite(date.getTime())) {
-    throw new AppError(
-      400,
-      'INVALID_GUIDANCE_INPUT',
-      `Filter ${field} tidak valid`,
-    );
-  }
-
-  return date;
-}
-
-function queryStatus(
-  value: unknown,
-): GuidanceStatus | undefined {
-  const status = queryString(value, 'status');
-
-  if (status === undefined) return undefined;
-
-  if (
-    !GUIDANCE_STATUSES.includes(status as GuidanceStatus)
-  ) {
-    throw new AppError(
-      400,
-      'INVALID_GUIDANCE_INPUT',
-      'Filter status tidak valid',
-    );
-  }
-
-  return status as GuidanceStatus;
-}
-
 function requestBody(
   value: unknown,
 ): Record<string, unknown> {
@@ -122,7 +74,7 @@ function requestBody(
   ) {
     throw new AppError(
       400,
-      'INVALID_GUIDANCE_INPUT',
+      'VALIDATION_ERROR',
       'Body request harus berupa object',
     );
   }
@@ -130,6 +82,20 @@ function requestBody(
   return value as Record<string, unknown>;
 }
 
+
+function getThesisId(request: Request): string {
+  return parseInput(
+    guidanceThesisIdParamSchema,
+    request.params,
+  ).thesisId;
+}
+
+function getScheduleId(request: Request): string {
+  return parseInput(
+    guidanceScheduleIdParamSchema,
+    request.params,
+  ).id;
+}
 function asyncHandler(
   handler: (
     request: Request,
@@ -145,60 +111,86 @@ export function createGuidanceRouter(
   options: GuidanceRouterOptions,
 ): Router {
   const router = Router();
-  const { service, authenticate } = options;
-
-  // Seluruh endpoint wajib melewati autentikasi.
-  router.use(authenticate);
+  const {
+    service,
+    authenticate,
+    originCheck,
+    csrfProtect,
+  } = options;
 
   router.get(
     '/theses/:thesisId/schedules',
-    asyncHandler(async (req, res) => {
-      const actor = getActor(req, options.getActor);
+    authenticate,
+    requireRole('MAHASISWA', 'DOSEN'),
+asyncHandler(async (req, res) => {
+        const actor = getActor(req, options.getActor);
 
-      const data = await service.list(actor, {
-        thesisId: req.params['thesisId'],
-        status: queryStatus(req.query['status']),
-        from: queryDate(req.query['from'], 'from'),
-        to: queryDate(req.query['to'], 'to'),
-        q: queryString(req.query['q'], 'q'),
+        const query = parseListQuery(req.query, GUIDANCE_LIST_QUERY_SPEC);
+
+      const result = await service.list(actor, {
+        thesisId: getThesisId(req),
+        status: query.filters['status'] as GuidanceStatus | undefined,
+        from: query.dates['from'],
+        to: query.dates['to'],
+        q: query.q,
+        page: query.page,
+        pageSize: query.pageSize,
+        skip: query.skip,
+        take: query.take,
       });
 
-      res.status(200).json({
-        success: true,
-        message: 'Daftar jadwal bimbingan berhasil diambil',
-        data,
-      });
+      sendList(
+        res,
+        result.data,
+        result.meta,
+        'Daftar jadwal bimbingan berhasil diambil',
+      );
     }),
   );
 
   router.get(
     '/schedules',
+    authenticate,
+    requireRole('MAHASISWA', 'DOSEN'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
 
-      const data = await service.list(actor, {
-        status: queryStatus(req.query['status']),
-        from: queryDate(req.query['from'], 'from'),
-        to: queryDate(req.query['to'], 'to'),
-        q: queryString(req.query['q'], 'q'),
+      const query = parseListQuery(req.query, GUIDANCE_LIST_QUERY_SPEC);
+
+      const result = await service.list(actor, {
+        status: query.filters['status'] as GuidanceStatus | undefined,
+        from: query.dates['from'],
+        to: query.dates['to'],
+        q: query.q,
+        page: query.page,
+        pageSize: query.pageSize,
+        skip: query.skip,
+        take: query.take,
       });
 
-      res.status(200).json({
-        success: true,
-        message: 'Daftar jadwal bimbingan berhasil diambil',
-        data,
-      });
+      sendList(
+        res,
+        result.data,
+        result.meta,
+        'Daftar jadwal bimbingan berhasil diambil',
+      );
     }),
   );
 
   router.post(
     '/theses/:thesisId/schedules',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('MAHASISWA'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
 
       const data = await service.request(
         actor,
-        req.params['thesisId'],
+        getThesisId(req),
         req.body,
       );
 
@@ -212,12 +204,15 @@ export function createGuidanceRouter(
 
   router.get(
     '/schedules/:id',
+    authenticate,
+    requireRole('MAHASISWA', 'DOSEN'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
 
       const data = await service.getDetail(
         actor,
-        req.params['id'],
+        getScheduleId(req),
       );
 
       res.status(200).json({
@@ -230,12 +225,17 @@ export function createGuidanceRouter(
 
   router.post(
     '/schedules/:id/decision',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('DOSEN'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
       const body = requestBody(req.body);
 
       if (body.action === 'CONFIRM') {
-        const data = await service.confirm(actor, req.params['id']);
+        const data = await service.confirm(actor, getScheduleId(req));
 
         res.status(200).json({
           success: true,
@@ -248,7 +248,7 @@ export function createGuidanceRouter(
       if (body.action === 'REJECT') {
         const data = await service.reject(
           actor,
-          req.params['id'],
+          getScheduleId(req),
           body.reason as string | undefined,
         );
 
@@ -262,7 +262,7 @@ export function createGuidanceRouter(
 
       throw new AppError(
         400,
-        'INVALID_GUIDANCE_INPUT',
+        'VALIDATION_ERROR',
         'Action harus CONFIRM atau REJECT',
       );
     }),
@@ -270,7 +270,12 @@ export function createGuidanceRouter(
 
   router.post(
     '/schedules/:id/reschedule',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('MAHASISWA', 'DOSEN'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
       const body = requestBody(req.body);
 
@@ -278,7 +283,7 @@ export function createGuidanceRouter(
       // Service internal tetap memakai proposedAt.
       const data = await service.proposeReschedule(
         actor,
-        req.params['id'],
+        getScheduleId(req),
         {
           proposedAt: body.proposedTime,
           ...(body.reason !== undefined
@@ -297,7 +302,12 @@ export function createGuidanceRouter(
 
   router.post(
     '/schedules/:id/reschedule-response',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('MAHASISWA', 'DOSEN'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
       const body = requestBody(req.body);
 
@@ -310,14 +320,14 @@ export function createGuidanceRouter(
       } else {
         throw new AppError(
           400,
-          'INVALID_GUIDANCE_INPUT',
+          'VALIDATION_ERROR',
           'Action harus ACCEPT atau DECLINE',
         );
       }
 
       const data = await service.resolveReschedule(
         actor,
-        req.params['id'],
+        getScheduleId(req),
         decision,
       );
 
@@ -331,13 +341,18 @@ export function createGuidanceRouter(
 
   router.post(
     '/schedules/:id/cancel',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('MAHASISWA', 'DOSEN'),
     asyncHandler(async (req, res) => {
+
       const actor = getActor(req, options.getActor);
       const body = requestBody(req.body);
 
       const data = await service.cancel(
         actor,
-        req.params['id'],
+        getScheduleId(req),
         body.reason as string,
       );
 
@@ -351,12 +366,16 @@ export function createGuidanceRouter(
 
   router.post(
     '/schedules/:id/complete',
+    originCheck,
+    authenticate,
+    csrfProtect,
+    requireRole('DOSEN'),
     asyncHandler(async (req, res) => {
       const actor = getActor(req, options.getActor);
 
       const data = await service.complete(
         actor,
-        req.params['id'],
+        getScheduleId(req),
       );
 
       res.status(200).json({
@@ -369,3 +388,4 @@ export function createGuidanceRouter(
 
   return router;
 }
+

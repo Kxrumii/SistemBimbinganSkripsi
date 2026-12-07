@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-
+import { AppError } from '../../utils/appError.js';
+import { GuidanceService } from '../../modules/guidance/guidance.service.js';
 import { PrismaGuidanceRepository } from '../../modules/guidance/guidance.repository.js';
 import { newPrismaClient, TestDataFactory } from './helpers.js';
 
@@ -64,12 +65,158 @@ describe('PrismaGuidanceRepository', () => {
       status: 'PENDING',
     });
 
-    const updated = await repository.updateSchedule(created.id, {
-        status: 'CONFIRMED',
-    });
+    const updated = await repository.updateSchedule(
+      created.id,
+      'PENDING',
+      { status: 'CONFIRMED' },
+    );
 
+    assert.ok(updated);
     assert.equal(updated.id, created.id);
     assert.equal(updated.status, 'CONFIRMED');
+  });
+
+  it('dua konfirmasi jadwal bertabrakan bersamaan -> hanya satu berhasil', async () => {
+      const admin = await factory.createUser('ADMIN');
+      const dosen = await factory.createUser('DOSEN');
+
+      const thesisA = await factory.createThesis();
+      const thesisB = await factory.createThesis();
+
+      // Kedua skripsi memiliki dosen pembimbing aktif yang sama.
+      await prisma.supervisorAssignment.create({
+        data: {
+          thesisId: thesisA.thesis.id,
+          supervisorId: dosen.id,
+          assignedById: admin.id,
+        },
+      });
+
+      await prisma.supervisorAssignment.create({
+        data: {
+          thesisId: thesisB.thesis.id,
+          supervisorId: dosen.id,
+          assignedById: admin.id,
+        },
+      });
+
+      // Dua jadwal memiliki waktu yang sama dan masih berada di masa depan.
+      const scheduledAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+      const scheduleA = await repository.createSchedule({
+        thesisId: thesisA.thesis.id,
+        createdById: thesisA.student.id,
+        topic: 'Bimbingan mahasiswa A',
+        scheduledAt,
+        locationOrLink: null,
+        status: 'PENDING',
+      });
+
+      const scheduleB = await repository.createSchedule({
+        thesisId: thesisB.thesis.id,
+        createdById: thesisB.student.id,
+        topic: 'Bimbingan mahasiswa B',
+        scheduledAt,
+        locationOrLink: null,
+        status: 'PENDING',
+      });
+
+      const service = new GuidanceService(repository);
+      const actor = {
+        id: dosen.id,
+        role: 'DOSEN' as const,
+      };
+
+      // Kedua konfirmasi berjalan bersamaan melalui transaksi PostgreSQL.
+      const results = await Promise.allSettled([
+        service.confirm(actor, scheduleA.id),
+        service.confirm(actor, scheduleB.id),
+      ]);
+
+
+      const succeeded = results.filter(
+        (result) => result.status === 'fulfilled',
+      );
+
+      const failed = results.filter(
+        (result) => result.status === 'rejected',
+      );
+
+      assert.equal(succeeded.length, 1);
+      assert.equal(failed.length, 1);
+
+      const error = failed[0];
+
+      assert.ok(error?.status === 'rejected');
+      assert.ok(error.reason instanceof AppError);
+      assert.equal(error.reason.statusCode, 409);
+      assert.equal(error.reason.code, 'SCHEDULE_CONFLICT');
+
+      // Pastikan hanya satu jadwal yang benar-benar CONFIRMED.
+      const schedules = await prisma.guidanceSchedule.findMany({
+        where: {
+          id: {
+            in: [scheduleA.id, scheduleB.id],
+          },
+        },
+      });
+
+      assert.equal(
+        schedules.filter((schedule) => schedule.status === 'CONFIRMED').length,
+        1,
+      );
+
+      assert.equal(
+        schedules.filter((schedule) => schedule.status === 'PENDING').length,
+        1,
+      );
+
+      // Pastikan hanya satu event CONFIRMED yang tersimpan.
+      const confirmedEvents = await prisma.guidanceScheduleEvent.count({
+        where: {
+          scheduleId: {
+            in: [scheduleA.id, scheduleB.id],
+          },
+          eventType: 'CONFIRMED',
+        },
+      });
+
+      assert.equal(confirmedEvents, 1);
+  });
+
+  it('menolak update jika status jadwal sudah berubah', async () => {
+    const { student, thesis } = await createAssignedThesis();
+
+    const created = await repository.createSchedule({
+      thesisId: thesis.id,
+      createdById: student.id,
+      topic: 'Pembahasan Bab 1',
+      scheduledAt: new Date('2030-05-10T09:00:00.000Z'),
+      locationOrLink: null,
+      status: 'PENDING',
+    });
+
+    const firstUpdate = await repository.updateSchedule(
+      created.id,
+      'PENDING',
+      { status: 'CONFIRMED' },
+    );
+
+    assert.ok(firstUpdate);
+    assert.equal(firstUpdate.status, 'CONFIRMED');
+
+    const staleUpdate = await repository.updateSchedule(
+      created.id,
+      'PENDING',
+      { status: 'REJECTED' },
+    );
+
+    assert.equal(staleUpdate, null);
+
+    const current = await repository.findScheduleById(created.id);
+
+    assert.ok(current);
+    assert.equal(current.status, 'CONFIRMED');
   });
 
   it('menyimpan event jadwal bimbingan', async () => {
@@ -119,7 +266,7 @@ describe('PrismaGuidanceRepository', () => {
       false,
     );
 
-    assert.equal(await repository.isThesisActive(thesis.id), true);
+    assert.equal(await repository.getThesisStatus(thesis.id), 'ACTIVE');
   });
 
   it('memeriksa pembimbing aktif pada Thesis', async () => {
@@ -221,13 +368,17 @@ describe('PrismaGuidanceRepository', () => {
       status: 'PENDING',
     });
 
-    await repository.updateSchedule(scheduleA.id, {
-      status: 'CONFIRMED',
-    });
+    await repository.updateSchedule(
+      scheduleA.id,
+      'PENDING',
+      { status: 'CONFIRMED' },
+    );
 
-    await repository.updateSchedule(scheduleB.id, {
-      status: 'CONFIRMED',
-    });
+    await repository.updateSchedule(
+      scheduleB.id,
+      'PENDING',
+      { status: 'CONFIRMED' },
+    );
 
     const schedules =
       await repository.findConfirmedSchedulesByLecturer(dosen.id);
@@ -342,24 +493,40 @@ describe('PrismaGuidanceRepository', () => {
 
     const daftarMahasiswa = await repository.listSchedules({
       actor: { id: pertama.student.id, role: 'MAHASISWA' },
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      take: 20,
     });
-    assert.deepEqual(daftarMahasiswa.map((item) => item.id), [jadwalPertama.id]);
+    assert.deepEqual(daftarMahasiswa.items.map((item) => item.id), [jadwalPertama.id]);
 
     const daftarDosen = await repository.listSchedules({
       actor: { id: pertama.dosen.id, role: 'DOSEN' },
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      take: 20,
     });
-    assert.deepEqual(daftarDosen.map((item) => item.id), [jadwalPertama.id]);
+    assert.deepEqual(daftarDosen.items.map((item) => item.id), [jadwalPertama.id]);
 
     const mahasiswaLain = await factory.createUser('MAHASISWA');
     const dosenLain = await factory.createUser('DOSEN');
 
     assert.equal((await repository.listSchedules({
       actor: { id: mahasiswaLain.id, role: 'MAHASISWA' },
-    })).length, 0);
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      take: 20,
+    })).items.length, 0);
 
     assert.equal((await repository.listSchedules({
       actor: { id: dosenLain.id, role: 'DOSEN' },
-    })).length, 0);
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      take: 20,
+    })).items.length, 0);
   });
 
   it('menerapkan filter status, tanggal, dan pencarian daftar jadwal', async () => {
@@ -385,17 +552,71 @@ describe('PrismaGuidanceRepository', () => {
 
     const result = await repository.listSchedules({
       actor: { id: student.id, role: 'MAHASISWA' },
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      take: 20,
       status: 'CONFIRMED',
       from: new Date('2030-05-11T00:00:00.000Z'),
       to: new Date('2030-05-13T00:00:00.000Z'),
       q: 'evaluasi',
     });
 
-    assert.equal(result.length, 1);
-    assert.equal(result[0]?.id, jadwalConfirmed.id);
-    assert.equal(result[0]?.student.id, student.id);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0]?.id, jadwalConfirmed.id);
+    assert.equal(result.items[0]?.student.id, student.id);
   });
 
+  it('menerapkan pagination daftar jadwal dan menghitung total seluruh hasil', async () => {
+    const { student, thesis } = await createAssignedThesis();
+
+    const jadwal = [];
+
+    for (let index = 1; index <= 5; index += 1) {
+      const schedule = await repository.createSchedule({
+        thesisId: thesis.id,
+        createdById: student.id,
+        topic: `Bimbingan Pagination ${index}`,
+        scheduledAt: new Date(`2031-05-${String(index).padStart(2, '0')}T09:00:00.000Z`),
+        locationOrLink: null,
+        status: 'PENDING',
+      });
+
+      jadwal.push(schedule);
+    }
+
+    const halamanPertama = await repository.listSchedules({
+      actor: { id: student.id, role: 'MAHASISWA' },
+      page: 1,
+      pageSize: 2,
+      skip: 0,
+      take: 2,
+    });
+
+    const halamanKedua = await repository.listSchedules({
+      actor: { id: student.id, role: 'MAHASISWA' },
+      page: 2,
+      pageSize: 2,
+      skip: 2,
+      take: 2,
+    });
+
+    assert.equal(halamanPertama.totalItems, 5);
+    assert.equal(halamanKedua.totalItems, 5);
+
+    assert.deepEqual(
+      halamanPertama.items.map((item) => item.id),
+      [jadwal[0]?.id, jadwal[1]?.id],
+    );
+
+    assert.deepEqual(
+      halamanKedua.items.map((item) => item.id),
+      [jadwal[2]?.id, jadwal[3]?.id],
+    );
+
+    assert.equal(halamanPertama.items.length, 2);
+    assert.equal(halamanKedua.items.length, 2);
+  });
   it('mengambil detail beserta riwayat event dan membatasi aksesnya', async () => {
     const { student, dosen, thesis } = await createAssignedThesis();
 
@@ -448,3 +669,4 @@ describe('PrismaGuidanceRepository', () => {
     ), null);
   });
 });
+

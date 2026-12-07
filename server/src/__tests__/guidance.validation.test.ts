@@ -21,7 +21,7 @@ function assertInvalidInput(action: () => unknown) {
   assert.throws(action, (error: unknown) => {
     assert.ok(error instanceof AppError);
     assert.equal(error.statusCode, 400);
-    assert.equal(error.code, 'INVALID_GUIDANCE_INPUT');
+    assert.equal(error.code, 'VALIDATION_ERROR');
     return true;
   });
 }

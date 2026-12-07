@@ -1,4 +1,4 @@
-import { Ban } from 'lucide-react';
+﻿import { Ban } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -248,7 +248,7 @@ export function AdminProgresView() {
               onChange={setQuery}
               placeholder="Cari nama atau judul..."
             />
-            {/* lg:contents → di desktop ≥1024 filter jadi anak langsung actions (persis layout lama) */}
+            {/* lg:contents â†’ di desktop â‰¥1024 filter jadi anak langsung actions (persis layout lama) */}
             <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto sm:overflow-x-visible sm:flex-wrap max-w-full lg:contents">
               <FilterSelect
                 value={stageFilter}
@@ -298,7 +298,7 @@ export function AdminProgresView() {
       {cancelTarget && (
         <Card
           title="Hentikan Skripsi"
-          description={`${cancelTarget.studentName} · ${cancelTarget.title}`}
+          description={`${cancelTarget.studentName} Â· ${cancelTarget.title}`}
         >
           <div className="flex flex-col gap-4">
             <p className="text-sm text-slate-600">
@@ -347,3 +347,4 @@ export function AdminProgresView() {
     </div>
   );
 }
+

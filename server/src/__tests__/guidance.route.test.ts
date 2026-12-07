@@ -17,14 +17,59 @@ const student: GuidanceActor = {
   role: 'MAHASISWA',
 };
 
-async function startTestServer(
-  options: Parameters<typeof createGuidanceRouter>[0],
-) {
+const lecturer: GuidanceActor = {
+  id: 'lecturer-1',
+  role: 'DOSEN',
+};
+
+type TestRouterOptions = Omit<
+  Parameters<typeof createGuidanceRouter>[0],
+  'originCheck' | 'csrfProtect'
+> &
+  Partial<
+    Pick<
+      Parameters<typeof createGuidanceRouter>[0],
+      'originCheck' | 'csrfProtect'
+    >
+  >;
+
+async function startTestServer(options: TestRouterOptions) {
   const app = express();
 
-    app.use(express.json());
-    app.use(createGuidanceRouter(options));
-    app.use(createErrorHandler('test'));
+  app.use(express.json());
+
+  app.use(
+    createGuidanceRouter({
+      ...options,
+
+      authenticate: (req, res, next) => {
+        const actor = options.getActor(req);
+
+        if (actor) {
+          req.auth = {
+            user: {
+              id: actor.id,
+              name: 'Test User',
+              email: 'test@example.com',
+              role: actor.role,
+            },
+            sessionId: 'test-session',
+            csrfToken: 'test-csrf',
+          };
+        }
+
+        options.authenticate(req, res, next);
+      },
+
+      originCheck:
+        options.originCheck ?? ((_req, _res, next) => next()),
+
+      csrfProtect:
+        options.csrfProtect ?? ((_req, _res, next) => next()),
+    }),
+  );
+
+  app.use(createErrorHandler('test'));
 
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -79,7 +124,7 @@ test('router memetakan proposedTime dari kontrak API ke proposedAt service', asy
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-1/reschedule`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000001/reschedule`,
       {
         method: 'POST',
         headers: {
@@ -104,12 +149,12 @@ test('router memetakan proposedTime dari kontrak API ke proposedAt service', asy
     };
 
     assert.equal(body.success, true);
-    assert.equal(body.data.id, 'schedule-1');
+    assert.equal(body.data.id, '00000000-0000-4000-8000-000000000001');
     assert.equal(body.data.status, 'RESCHEDULE_PROPOSED');
 
     assert.deepEqual(received, {
       actor: student,
-      scheduleId: 'schedule-1',
+      scheduleId: '00000000-0000-4000-8000-000000000001',
       input: {
         proposedAt: '2026-12-10T09:00:00.000Z',
         reason: 'Ada perubahan jadwal kuliah',
@@ -155,7 +200,7 @@ test('router meneruskan filter daftar jadwal ke service', async () => {
       filters: Record<string, unknown>,
     ) => {
       received = { actor, filters };
-      return [];
+      return { data: [], meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 } };
     },
   } as unknown as GuidanceService;
 
@@ -183,7 +228,11 @@ test('router meneruskan filter daftar jadwal ke service', async () => {
     assert.deepEqual(received, {
       actor: student,
       filters: {
-        status: 'CONFIRMED',
+        page: 1,
+        pageSize: 20,
+        skip: 0,
+        take: 20,
+status: 'CONFIRMED',
         from: new Date('2026-12-05T00:00:00.000Z'),
         to: new Date('2026-12-10T00:00:00.000Z'),
         q: 'Bab 1',
@@ -194,6 +243,83 @@ test('router meneruskan filter daftar jadwal ke service', async () => {
   }
 });
 
+test('router meneruskan pagination daftar jadwal ke service dan response', async () => {
+  let received:
+    | {
+        actor: GuidanceActor;
+        filters: Record<string, unknown>;
+      }
+    | undefined;
+
+  const service = {
+    list: async (
+      actor: GuidanceActor,
+      filters: Record<string, unknown>,
+    ) => {
+      received = { actor, filters };
+
+      return {
+        data: [],
+        meta: {
+          page: 2,
+          pageSize: 2,
+          totalItems: 5,
+          totalPages: 3,
+        },
+      };
+    },
+  } as unknown as GuidanceService;
+
+  const server = await startTestServer({
+    service,
+    authenticate: (_req, _res, next) => next(),
+    getActor: () => student,
+  });
+
+  try {
+    const response = await fetch(
+      `${server.url}/schedules?page=2&pageSize=2&q=Bab`,
+    );
+
+    assert.equal(response.status, 200);
+
+    const body = await response.json() as {
+      success: boolean;
+      data: unknown[];
+      meta: {
+        page: number;
+        pageSize: number;
+        totalItems: number;
+        totalPages: number;
+      };
+    };
+
+    assert.equal(body.success, true);
+    assert.deepEqual(body.data, []);
+    assert.deepEqual(body.meta, {
+      page: 2,
+      pageSize: 2,
+      totalItems: 5,
+      totalPages: 3,
+    });
+
+    assert.deepEqual(received, {
+      actor: student,
+      filters: {
+        page: 2,
+        pageSize: 2,
+        skip: 2,
+        take: 2,
+        status: undefined,
+        from: undefined,
+        to: undefined,
+        q: 'Bab',
+      },
+    });
+  } finally {
+    await server.close();
+  }
+});
 test('router meneruskan thesisId dan filter jadwal berdasarkan skripsi', async () => {
   let received:
     | {
@@ -208,7 +334,7 @@ test('router meneruskan thesisId dan filter jadwal berdasarkan skripsi', async (
       filters: Record<string, unknown>,
     ) => {
       received = { actor, filters };
-      return [];
+      return { data: [], meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 } };
     },
   } as unknown as GuidanceService;
 
@@ -220,7 +346,7 @@ test('router meneruskan thesisId dan filter jadwal berdasarkan skripsi', async (
 
   try {
     const response = await fetch(
-      `${server.url}/theses/thesis-1/schedules?status=PENDING`,
+      `${server.url}/theses/10000000-0000-4000-8000-000000000001/schedules?status=PENDING`,
     );
 
     assert.equal(response.status, 200);
@@ -236,7 +362,11 @@ test('router meneruskan thesisId dan filter jadwal berdasarkan skripsi', async (
     assert.deepEqual(received, {
       actor: student,
       filters: {
-        thesisId: 'thesis-1',
+        page: 1,
+        pageSize: 20,
+        skip: 0,
+        take: 20,
+thesisId: '10000000-0000-4000-8000-000000000001',
         status: 'PENDING',
         from: undefined,
         to: undefined,
@@ -267,7 +397,7 @@ test('router meneruskan pengajuan jadwal dan mengembalikan status 201', async ()
       received = { actor, thesisId, input };
 
       return {
-        id: 'schedule-2',
+        id: '00000000-0000-4000-8000-000000000002',
         thesisId,
         topic: 'Bimbingan Bab 2',
         status: 'PENDING',
@@ -283,7 +413,7 @@ test('router meneruskan pengajuan jadwal dan mengembalikan status 201', async ()
 
   try {
     const response = await fetch(
-      `${server.url}/theses/thesis-2/schedules`,
+      `${server.url}/theses/10000000-0000-4000-8000-000000000002/schedules`,
       {
         method: 'POST',
         headers: {
@@ -309,13 +439,13 @@ test('router meneruskan pengajuan jadwal dan mengembalikan status 201', async ()
     };
 
     assert.equal(body.success, true);
-    assert.equal(body.data.id, 'schedule-2');
-    assert.equal(body.data.thesisId, 'thesis-2');
+    assert.equal(body.data.id, '00000000-0000-4000-8000-000000000002');
+    assert.equal(body.data.thesisId, '10000000-0000-4000-8000-000000000002');
     assert.equal(body.data.status, 'PENDING');
 
     assert.deepEqual(received, {
       actor: student,
-      thesisId: 'thesis-2',
+      thesisId: '10000000-0000-4000-8000-000000000002',
       input: {
         scheduledAt: '2026-12-10T09:00:00.000Z',
         topic: 'Bimbingan Bab 2',
@@ -353,12 +483,12 @@ test('router meneruskan action CONFIRM ke service confirm', async () => {
   const server = await startTestServer({
     service,
     authenticate: (_req, _res, next) => next(),
-    getActor: () => student,
+    getActor: () => lecturer,
   });
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-3/decision`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000003/decision`,
       {
         method: 'POST',
         headers: {
@@ -379,8 +509,8 @@ test('router meneruskan action CONFIRM ke service confirm', async () => {
     assert.equal(body.data.status, 'CONFIRMED');
 
     assert.deepEqual(received, {
-      actor: student,
-      scheduleId: 'schedule-3',
+      actor: lecturer,
+      scheduleId: '00000000-0000-4000-8000-000000000003',
     });
   } finally {
     await server.close();
@@ -414,12 +544,12 @@ test('router meneruskan action REJECT beserta reason ke service reject', async (
   const server = await startTestServer({
     service,
     authenticate: (_req, _res, next) => next(),
-    getActor: () => student,
+    getActor: () => lecturer,
   });
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-4/decision`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000004/decision`,
       {
         method: 'POST',
         headers: {
@@ -443,8 +573,8 @@ test('router meneruskan action REJECT beserta reason ke service reject', async (
     assert.equal(body.data.status, 'REJECTED');
 
     assert.deepEqual(received, {
-      actor: student,
-      scheduleId: 'schedule-4',
+      actor: lecturer,
+      scheduleId: '00000000-0000-4000-8000-000000000004',
       reason: 'Waktu dosen tidak tersedia',
     });
   } finally {
@@ -466,12 +596,12 @@ test('router menolak action keputusan yang tidak valid', async () => {
   const server = await startTestServer({
     service,
     authenticate: (_req, _res, next) => next(),
-    getActor: () => student,
+    getActor: () => lecturer,
   });
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-5/decision`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000005/decision`,
       {
         method: 'POST',
         headers: {
@@ -489,7 +619,7 @@ test('router menolak action keputusan yang tidak valid', async () => {
     };
 
     assert.equal(body.success, false);
-    assert.equal(body.error.code, 'INVALID_GUIDANCE_INPUT');
+    assert.equal(body.error.code, 'VALIDATION_ERROR');
   } finally {
     await server.close();
   }
@@ -519,7 +649,7 @@ test('router menolak filter status yang tidak valid', async () => {
     };
 
     assert.equal(body.success, false);
-    assert.equal(body.error.code, 'INVALID_GUIDANCE_INPUT');
+    assert.equal(body.error.code, 'VALIDATION_ERROR');
   } finally {
     await server.close();
   }
@@ -558,7 +688,7 @@ test('router memetakan action ACCEPT menjadi ACCEPTED', async () => {
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-6/reschedule-response`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000006/reschedule-response`,
       {
         method: 'POST',
         headers: {
@@ -580,7 +710,7 @@ test('router memetakan action ACCEPT menjadi ACCEPTED', async () => {
 
     assert.deepEqual(received, {
       actor: student,
-      scheduleId: 'schedule-6',
+      scheduleId: '00000000-0000-4000-8000-000000000006',
       decision: 'ACCEPTED',
     });
   } finally {
@@ -620,7 +750,7 @@ test('router memetakan action DECLINE menjadi REJECTED', async () => {
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-7/reschedule-response`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000007/reschedule-response`,
       {
         method: 'POST',
         headers: {
@@ -642,7 +772,7 @@ test('router memetakan action DECLINE menjadi REJECTED', async () => {
 
     assert.deepEqual(received, {
       actor: student,
-      scheduleId: 'schedule-7',
+      scheduleId: '00000000-0000-4000-8000-000000000007',
       decision: 'REJECTED',
     });
   } finally {
@@ -683,7 +813,7 @@ test('router meneruskan alasan pembatalan ke service cancel', async () => {
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-8/cancel`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000008/cancel`,
       {
         method: 'POST',
         headers: {
@@ -707,7 +837,7 @@ test('router meneruskan alasan pembatalan ke service cancel', async () => {
 
     assert.deepEqual(received, {
       actor: student,
-      scheduleId: 'schedule-8',
+      scheduleId: '00000000-0000-4000-8000-000000000008',
       reason: 'Mahasiswa berhalangan hadir',
     });
   } finally {
@@ -741,12 +871,12 @@ test('router meneruskan penyelesaian bimbingan ke service complete', async () =>
   const server = await startTestServer({
     service,
     authenticate: (_req, _res, next) => next(),
-    getActor: () => student,
+    getActor: () => lecturer,
   });
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-9/complete`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000009/complete`,
       {
         method: 'POST',
       },
@@ -763,8 +893,8 @@ test('router meneruskan penyelesaian bimbingan ke service complete', async () =>
     assert.equal(body.data.status, 'COMPLETED');
 
     assert.deepEqual(received, {
-      actor: student,
-      scheduleId: 'schedule-9',
+      actor: lecturer,
+      scheduleId: '00000000-0000-4000-8000-000000000009',
     });
   } finally {
     await server.close();
@@ -811,7 +941,7 @@ test('router meneruskan permintaan detail jadwal ke service', async () => {
 
   try {
     const response = await fetch(
-      `${server.url}/schedules/schedule-10`,
+      `${server.url}/schedules/00000000-0000-4000-8000-000000000010`,
     );
 
     assert.equal(response.status, 200);
@@ -826,14 +956,60 @@ test('router meneruskan permintaan detail jadwal ke service', async () => {
     };
 
     assert.equal(body.success, true);
-    assert.equal(body.data.id, 'schedule-10');
+    assert.equal(body.data.id, '00000000-0000-4000-8000-000000000010');
     assert.equal(body.data.status, 'CONFIRMED');
     assert.equal(body.data.events.length, 2);
 
     assert.deepEqual(received, {
       actor: student,
-      scheduleId: 'schedule-10',
+      scheduleId: '00000000-0000-4000-8000-000000000010',
     });
+  } finally {
+    await server.close();
+  }
+});
+
+
+
+
+
+test('router menolak pagination dan query yang tidak valid', async () => {
+  const service = {
+    list: async () => {
+      throw new Error('Service tidak boleh dipanggil');
+    },
+  } as unknown as GuidanceService;
+
+  const server = await startTestServer({
+    service,
+    authenticate: (_req, _res, next) => next(),
+    getActor: () => student,
+  });
+
+  try {
+    const invalidQueries = [
+      'pageSize=101',
+      `q=${'a'.repeat(101)}`,
+      'foo=bar',
+      'page=0',
+      'pageSize=2&pageSize=3',
+    ];
+
+    for (const query of invalidQueries) {
+      const response = await fetch(
+        `${server.url}/schedules?${query}`,
+      );
+
+      assert.equal(response.status, 400, query);
+
+      const body = await response.json() as {
+        success: boolean;
+        error: { code: string };
+      };
+
+      assert.equal(body.success, false, query);
+      assert.equal(body.error.code, 'VALIDATION_ERROR', query);
+    }
   } finally {
     await server.close();
   }

@@ -1,4 +1,4 @@
-import { cn } from '../../lib/utils';
+﻿import { cn } from '../../lib/utils';
 
 export interface FilterOption {
   value: string;
@@ -31,3 +31,4 @@ export function FilterSelect({ value, onChange, options, className }: FilterSele
     </select>
   );
 }
+

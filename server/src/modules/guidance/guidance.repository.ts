@@ -8,12 +8,14 @@ import type {
   GuidanceScheduleDetailRecord,
   GuidanceScheduleListQuery,
   GuidanceScheduleListRecord,
+  GuidanceScheduleListResult,
   GuidanceSchedulePatch,
   GuidanceScheduleRecord,
 } from './guidance.service.js';
 import type { GuidanceStatus } from './guidance.state.js';
 import type { GuidanceScheduleSlot } from './guidance.schedule.js';
 import type { GuidanceScheduleEvent } from './guidance.event.js';
+import type { ThesisStatus } from '../../generated/prisma/enums.js';
 
 type PrismaExecutor = PrismaClient | Prisma.TransactionClient;
 
@@ -118,27 +120,22 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
 
   async updateSchedule(
     scheduleId: string,
+    expectedStatus: GuidanceStatus,
     patch: GuidanceSchedulePatch,
-  ): Promise<GuidanceScheduleRecord> {
-    const schedule = await this.db.guidanceSchedule.update({
-      where: { id: scheduleId },
-      data: patch,
-      select: {
-        id: true,
-        thesisId: true,
-        createdById: true,
-        topic: true,
-        scheduledAt: true,
-        proposedAt: true,
-        locationOrLink: true,
-        status: true,
+  ): Promise<GuidanceScheduleRecord | null> {
+    const result = await this.db.guidanceSchedule.updateMany({
+      where: {
+        id: scheduleId,
+        status: expectedStatus,
       },
+      data: patch,
     });
 
-    return {
-      ...schedule,
-      status: schedule.status as GuidanceStatus,
-    };
+    if (result.count === 0) {
+      return null;
+    }
+
+    return this.findScheduleById(scheduleId);
   }
 
   async createEvent(event: GuidanceScheduleEvent): Promise<unknown> {
@@ -162,17 +159,16 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
     return thesis !== null;
   }
 
-  async isThesisActive(thesisId: string): Promise<boolean> {
-    const thesis = await this.db.thesis.findFirst({
-      where: {
-        id: thesisId,
-        status: 'ACTIVE',
-      },
-      select: { id: true },
-    });
+async getThesisStatus(
+  thesisId: string,
+): Promise<ThesisStatus | null> {
+  const thesis = await this.db.thesis.findUnique({
+    where: { id: thesisId },
+    select: { status: true },
+  });
 
-    return thesis !== null;
-  }
+  return thesis?.status ?? null;
+}
 
   async advanceThesisToGuidanceStageIfNeeded(
     thesisId: string,
@@ -244,6 +240,17 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
     return assignment?.supervisorId ?? null;
   }
 
+  async lockLecturerSchedule(lecturerId: string): Promise<void> {
+    await this.db.$queryRaw<Array<{ locked: number }>>`
+      SELECT 1::int AS locked
+      FROM (
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${`guidance-schedule:${lecturerId}`}, 0)
+        )
+      ) AS advisory_lock
+    `;
+  }
+
   async findConfirmedSchedulesByLecturer(
     lecturerId: string,
     excludeScheduleId?: string,
@@ -313,7 +320,7 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
 
   async listSchedules(
     query: GuidanceScheduleListQuery,
-  ): Promise<GuidanceScheduleListRecord[]> {
+  ): Promise<GuidanceScheduleListResult> {
     const conditions: Prisma.GuidanceScheduleWhereInput[] = [
       buildScheduleAccessWhere(query.actor),
     ];
@@ -362,46 +369,61 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
       });
     }
 
-    const schedules = await this.db.guidanceSchedule.findMany({
-      where: {
-        AND: conditions,
-      },
-      orderBy: {
-        scheduledAt: 'asc',
-      },
-      select: {
-        id: true,
-        thesisId: true,
-        createdById: true,
-        topic: true,
-        scheduledAt: true,
-        proposedAt: true,
-        locationOrLink: true,
-        status: true,
-        thesis: {
-          select: {
-            student: {
-              select: {
-                id: true,
-                name: true,
+    const where: Prisma.GuidanceScheduleWhereInput = {
+      AND: conditions,
+    };
+
+    const [schedules, totalItems] = await Promise.all([
+      this.db.guidanceSchedule.findMany({
+        where,
+        orderBy: [
+          { scheduledAt: 'asc' },
+          { id: 'asc' },
+        ],
+        skip: query.skip,
+        take: query.take,
+        select: {
+          id: true,
+          thesisId: true,
+          createdById: true,
+          topic: true,
+          scheduledAt: true,
+          proposedAt: true,
+          locationOrLink: true,
+          status: true,
+          thesis: {
+            select: {
+              student: {
+                select: {
+                  id: true,
+                  name: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+      this.db.guidanceSchedule.count({ where }),
+    ]);
 
-    return schedules.map((schedule) => ({
-      id: schedule.id,
-      thesisId: schedule.thesisId,
-      createdById: schedule.createdById,
-      topic: schedule.topic,
-      scheduledAt: schedule.scheduledAt,
-      proposedAt: schedule.proposedAt,
-      locationOrLink: schedule.locationOrLink,
-      status: schedule.status as GuidanceStatus,
-      student: schedule.thesis.student,
-    }));
+    const items: GuidanceScheduleListRecord[] = schedules.map(
+      (schedule) => ({
+        id: schedule.id,
+        thesisId: schedule.thesisId,
+        createdById: schedule.createdById,
+        topic: schedule.topic,
+        scheduledAt: schedule.scheduledAt,
+        proposedAt: schedule.proposedAt,
+        locationOrLink: schedule.locationOrLink,
+        status: schedule.status as GuidanceStatus,
+        student: schedule.thesis.student,
+      }),
+    );
+
+    return {
+      items,
+      totalItems,
+    };
   }
 
   async findScheduleDetail(

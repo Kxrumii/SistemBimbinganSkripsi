@@ -14,7 +14,7 @@ export type GuidanceRescheduleResult = GuidanceRescheduleState & {
 };
 
 function invalidTransition(message: string): never {
-  throw new AppError(409, 'INVALID_GUIDANCE_TRANSITION', message);
+  throw new AppError(409, 'INVALID_STATE_TRANSITION', message);
 }
 
 function validDate(value: Date): boolean {
@@ -33,11 +33,11 @@ export function proposeGuidanceReschedule(
   }
 
   if (!validDate(current.scheduledAt) || !validDate(proposedAt)) {
-    throw new AppError(400, 'INVALID_GUIDANCE_INPUT', 'Tanggal jadwal tidak valid');
+    throw new AppError(400, 'VALIDATION_ERROR', 'Tanggal jadwal tidak valid');
   }
 
   if (current.scheduledAt.getTime() === proposedAt.getTime()) {
-    throw new AppError(400, 'INVALID_GUIDANCE_INPUT', 'Waktu usulan harus berbeda dari jadwal saat ini');
+    throw new AppError(400, 'VALIDATION_ERROR', 'Waktu usulan harus berbeda dari jadwal saat ini');
   }
 
   return {
@@ -62,7 +62,7 @@ export function resolveGuidanceReschedule(
     current.proposedAt === null ||
     !validDate(current.proposedAt)
   ) {
-    throw new AppError(409, 'INVALID_RESCHEDULE_STATE', 'Data usulan reschedule tidak valid');
+    throw new AppError(409, 'INVALID_STATE_TRANSITION', 'Data usulan reschedule tidak valid');
   }
 
   if (decision === 'ACCEPTED') {
