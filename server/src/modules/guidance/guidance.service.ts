@@ -117,8 +117,10 @@ export type GuidanceRepository = {
     work: (tx: GuidanceRepository) => Promise<T>,
   ): Promise<T>;
 
+  /** Dengan `actor`, jadwal di luar scope role tersebut dianggap tidak ada. */
   findScheduleById(
     scheduleId: string,
+    actor?: GuidanceActor,
   ): Promise<GuidanceScheduleRecord | null>;
 
   createSchedule(input: {
@@ -148,6 +150,11 @@ export type GuidanceRepository = {
   getThesisStatus(
     thesisId: string,
   ): Promise<ThesisStatus | null>;
+
+  isThesisInScope(
+    thesisId: string,
+    actor: GuidanceActor,
+  ): Promise<boolean>;
 
   isActiveSupervisor(
     thesisId: string,
@@ -204,11 +211,14 @@ function requireRole(
   }
 }
 
+// Scope diperiksa paling awal: jadwal di luar scope dibalas 404 sebelum
+// aturan role atau status apa pun, agar keberadaannya tidak bocor.
 async function getSchedule(
   tx: GuidanceRepository,
   scheduleId: string,
+  actor: GuidanceActor,
 ): Promise<GuidanceScheduleRecord> {
-  const schedule = await tx.findScheduleById(scheduleId);
+  const schedule = await tx.findScheduleById(scheduleId, actor);
 
   if (!schedule) {
     fail(404, 'NOT_FOUND', 'Jadwal bimbingan tidak ditemukan');
@@ -382,6 +392,13 @@ export class GuidanceService {
       );
     }
 
+    if (
+      filters.thesisId &&
+      !(await this.repository.isThesisInScope(filters.thesisId, actor))
+    ) {
+      fail(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
+    }
+
     const result = await this.repository.listSchedules({
       actor,
       ...filters,
@@ -466,7 +483,7 @@ export class GuidanceService {
     requireRole(actor, 'DOSEN');
 
     return this.repository.transaction(async (tx) => {
-      const schedule = await getSchedule(tx, scheduleId);
+      const schedule = await getSchedule(tx, scheduleId, actor);
       await requireActiveSupervisor(tx, schedule, actor);
 
       if (
@@ -524,7 +541,7 @@ export class GuidanceService {
         : validateGuidanceReason(reason, 'Alasan penolakan');
 
     return this.repository.transaction(async (tx) => {
-      const schedule = await getSchedule(tx, scheduleId);
+      const schedule = await getSchedule(tx, scheduleId, actor);
       await requireActiveSupervisor(tx, schedule, actor);
 
 
@@ -565,7 +582,7 @@ export class GuidanceService {
     const input = validateGuidanceRescheduleInput(rawInput);
 
     return this.repository.transaction(async (tx) => {
-      const schedule = await getSchedule(tx, scheduleId);
+      const schedule = await getSchedule(tx, scheduleId, actor);
 
       if (actor.role === 'MAHASISWA') {
         await requireStudentOwner(tx, schedule, actor);
@@ -578,14 +595,13 @@ export class GuidanceService {
         input.proposedAt,
       );
 
-      if (schedule.status === 'CONFIRMED') {
-        await ensureNoLecturerCollision(
-          tx,
-          schedule,
-          input.proposedAt,
-          this.clock(),
-        );
-      }
+      // CLR-004: cek bentrok saat usulan diajukan, dari PENDING maupun CONFIRMED.
+      await ensureNoLecturerCollision(
+        tx,
+        schedule,
+        input.proposedAt,
+        this.clock(),
+      );
 
       const updated = await updateScheduleOrFail(tx, schedule.id, schedule.status, {
         status: result.status,
@@ -621,7 +637,7 @@ export class GuidanceService {
     }
 
     return this.repository.transaction(async (tx) => {
-      const schedule = await getSchedule(tx, scheduleId);
+      const schedule = await getSchedule(tx, scheduleId, actor);
 
       if (schedule.status !== 'RESCHEDULE_PROPOSED') {
         fail(
@@ -652,19 +668,17 @@ export class GuidanceService {
         fail(409, 'INVALID_STATE_TRANSITION', 'Riwayat usulan reschedule tidak valid');
       }
 
+      // Penerima adalah pihak lawan pengusul. Usulan dari mahasiswa pemilik
+      // dijawab dosen pembimbing aktif saat ini; usulan dari dosen (termasuk
+      // dosen yang sudah diganti) dijawab mahasiswa pemilik.
       const proposerIsStudent = await tx.isStudentOwner(
-        schedule.thesisId,
-        proposal.actorId,
-      );
-
-      const proposerIsLecturer = await tx.isActiveSupervisor(
         schedule.thesisId,
         proposal.actorId,
       );
 
       if (proposerIsStudent && actor.role === 'DOSEN') {
         await requireActiveSupervisor(tx, schedule, actor);
-      } else if (proposerIsLecturer && actor.role === 'MAHASISWA') {
+      } else if (!proposerIsStudent && actor.role === 'MAHASISWA') {
         await requireStudentOwner(tx, schedule, actor);
       } else {
         fail(
@@ -726,7 +740,7 @@ export class GuidanceService {
     );
 
     return this.repository.transaction(async (tx) => {
-      const schedule = await getSchedule(tx, scheduleId);
+      const schedule = await getSchedule(tx, scheduleId, actor);
 
       if (schedule.status === 'PENDING' && actor.role !== 'MAHASISWA') {
         fail(
@@ -775,7 +789,7 @@ export class GuidanceService {
     requireRole(actor, 'DOSEN');
 
     return this.repository.transaction(async (tx) => {
-      const schedule = await getSchedule(tx, scheduleId);
+      const schedule = await getSchedule(tx, scheduleId, actor);
       await requireActiveSupervisor(tx, schedule, actor);
 
       if (!canTransitionGuidanceStatus(schedule.status, 'COMPLETED')) {

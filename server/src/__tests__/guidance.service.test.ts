@@ -65,6 +65,7 @@ function createRepository(
   let studentOwner = true;
   let thesisStatus: 'ACTIVE' | 'COMPLETED' | 'CANCELLED' = 'ACTIVE';
   let activeSupervisor = true;
+  let thesisInScope = true;
   let supervisorId: string | null = lecturer.id;
 
   let confirmedSchedules: Array<{
@@ -147,6 +148,10 @@ function createRepository(
 
     async getThesisStatus() {
       return thesisStatus;
+    },
+
+    async isThesisInScope() {
+      return thesisInScope;
     },
 
     async advanceThesisToGuidanceStageIfNeeded(
@@ -234,6 +239,9 @@ function createRepository(
     },
     setActiveSupervisor: (value: boolean) => {
       activeSupervisor = value;
+    },
+    setThesisInScope: (value: boolean) => {
+      thesisInScope = value;
     },
     setSupervisorId: (value: string | null) => {
       supervisorId = value;
@@ -617,7 +625,7 @@ test('mahasiswa berhasil mengusulkan reschedule pada jadwal PENDING', async () =
     student,
     scheduleId,
     {
-      proposedAt: FUTURE_PROPOSED_AT.toISOString(),
+      proposedTime: FUTURE_PROPOSED_AT.toISOString(),
     },
   );
 
@@ -638,7 +646,7 @@ test('dosen pembimbing aktif dapat mengusulkan reschedule pada jadwal PENDING', 
   const result = await service.proposeReschedule(
     lecturer,
     scheduleId,
-    { proposedAt: FUTURE_PROPOSED_AT.toISOString() },
+    { proposedTime: FUTURE_PROPOSED_AT.toISOString() },
   );
 
   assert.equal(result.status, 'RESCHEDULE_PROPOSED');
@@ -656,7 +664,7 @@ test('mahasiswa berhasil mengusulkan reschedule tanpa mengubah waktu aktif', asy
   const result = await service.proposeReschedule(
     student,
     scheduleId,
-    { proposedAt: FUTURE_PROPOSED_AT.toISOString() },
+    { proposedTime: FUTURE_PROPOSED_AT.toISOString() },
   );
 
   assert.equal(result.status, 'RESCHEDULE_PROPOSED');
@@ -685,7 +693,7 @@ test('usulan reschedule yang bentrok ditolak', async () => {
 
   await assertAppError(
     () => service.proposeReschedule(student, scheduleId, {
-      proposedAt: FUTURE_PROPOSED_AT.toISOString(),
+      proposedTime: FUTURE_PROPOSED_AT.toISOString(),
     }),
     409,
     'SCHEDULE_CONFLICT',
@@ -702,7 +710,7 @@ test('pengusul reschedule tidak dapat menyetujui usulannya sendiri', async () =>
   const service = createService(mock.repository);
 
   await service.proposeReschedule(student, scheduleId, {
-    proposedAt: FUTURE_PROPOSED_AT.toISOString(),
+    proposedTime: FUTURE_PROPOSED_AT.toISOString(),
   });
 
   await assertAppError(
@@ -747,7 +755,7 @@ test('penerima dapat menyetujui reschedule dan waktu baru diterapkan', async () 
   const service = createService(mock.repository);
 
   await service.proposeReschedule(student, scheduleId, {
-    proposedAt: FUTURE_PROPOSED_AT.toISOString(),
+    proposedTime: FUTURE_PROPOSED_AT.toISOString(),
   });
 
   const result = await service.resolveReschedule(
@@ -774,7 +782,7 @@ test('penerima menolak reschedule dan waktu lama dipertahankan', async () => {
   const oldTime = mock.getSchedule()!.scheduledAt.getTime();
 
   await service.proposeReschedule(student, scheduleId, {
-    proposedAt: FUTURE_PROPOSED_AT.toISOString(),
+    proposedTime: FUTURE_PROPOSED_AT.toISOString(),
   });
 
   const result = await service.resolveReschedule(
@@ -933,10 +941,43 @@ test('perubahan jadwal dibatalkan jika pencatatan event gagal', async () => {
   assert.equal(mock.events.length, 0);
 });
 
+test('daftar jadwal per skripsi di luar scope menghasilkan 404', async () => {
+  const mock = createRepository();
+  mock.setThesisInScope(false);
+  const service = createService(mock.repository);
 
+  await assertAppError(
+    () => service.list(student, { page: 1, pageSize: 20, skip: 0, take: 20, thesisId }),
+    404,
+    'NOT_FOUND',
+  );
+});
 
+test('usulan dari dosen yang sudah diganti tetap dapat dijawab mahasiswa', async () => {
+  const mock = createRepository(makeSchedule({ status: 'CONFIRMED' }));
+  const service = createService(mock.repository);
 
+  await service.proposeReschedule(lecturer, scheduleId, {
+    proposedTime: FUTURE_PROPOSED_AT.toISOString(),
+  });
 
+  // Pembimbing diganti: dosen pengusul tidak lagi aktif.
+  mock.setActiveSupervisor(false);
 
+  const result = await service.resolveReschedule(student, scheduleId, 'REJECTED');
+  assert.equal(result.status, 'CONFIRMED');
+});
 
+test('usulan reschedule dari PENDING yang bentrok ditolak', async () => {
+  const mock = createRepository();
+  mock.setConfirmedSchedules([
+    { id: 'schedule-lain', lecturerId: lecturer.id, scheduledAt: FUTURE_PROPOSED_AT, status: 'CONFIRMED' },
+  ]);
+  const service = createService(mock.repository);
 
+  await assertAppError(
+    () => service.proposeReschedule(student, scheduleId, { proposedTime: FUTURE_PROPOSED_AT.toISOString() }),
+    409,
+    'SCHEDULE_CONFLICT',
+  );
+});

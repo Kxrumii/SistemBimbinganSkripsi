@@ -92,7 +92,7 @@ async function startTestServer(options: TestRouterOptions) {
   };
 }
 
-test('router memetakan proposedTime dari kontrak API ke proposedAt service', async () => {
+test('router meneruskan body reschedule kontrak API ke service', async () => {
   let received:
     | {
         actor: GuidanceActor;
@@ -156,7 +156,7 @@ test('router memetakan proposedTime dari kontrak API ke proposedAt service', asy
       actor: student,
       scheduleId: '00000000-0000-4000-8000-000000000001',
       input: {
-        proposedAt: '2026-12-10T09:00:00.000Z',
+        proposedTime: '2026-12-10T09:00:00.000Z',
         reason: 'Ada perubahan jadwal kuliah',
       },
     });

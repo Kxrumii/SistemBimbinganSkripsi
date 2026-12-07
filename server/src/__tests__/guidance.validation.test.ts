@@ -102,41 +102,57 @@ test('input jadwal selain object ditolak', () => {
   assertInvalidInput(() => validateGuidanceScheduleInput(null));
 });
 
-test('reschedule menerima proposedAt dengan timezone', () => {
+test('reschedule menerima proposedTime dengan timezone', () => {
   const result = validateGuidanceRescheduleInput({
-    proposedAt: futureDateTime(),
+    proposedTime: futureDateTime(),
   });
 
   assert.ok(result.proposedAt instanceof Date);
 });
 
-test('reschedule tanpa proposedAt yang valid ditolak', () => {
+test('reschedule tanpa proposedTime yang valid ditolak', () => {
   assertInvalidInput(() =>
     validateGuidanceRescheduleInput({
-      proposedAt: '2026-12-04T10:00:00',
+      proposedTime: '2026-12-04T10:00:00',
     }),
   );
 });
 
 
-test('tanggal kalender yang tidak mungkin ditolak', () => {
-  assert.throws(
+function assertFieldError(action: () => unknown, field: string) {
+  assert.throws(action, (error: unknown) => {
+    assert.ok(error instanceof AppError);
+    assert.equal(error.code, 'VALIDATION_ERROR');
+    assert.ok(error.details?.some((detail) => detail.field === field));
+    return true;
+  });
+}
+
+test('tanggal kalender yang tidak mungkin ditolak dengan details', () => {
+  assertFieldError(
     () =>
       validateGuidanceScheduleInput({
         topic: 'Bimbingan',
         scheduledAt: '2026-02-30T09:00:00+07:00',
       }),
-    /scheduledAt tidak valid/,
+    'scheduledAt',
   );
 });
 
-test('jam dan menit di luar batas ditolak', () => {
-  assert.throws(
+test('jam dan menit di luar batas ditolak dengan details', () => {
+  assertFieldError(
     () =>
       validateGuidanceScheduleInput({
         topic: 'Bimbingan',
         scheduledAt: '2026-12-05T25:70:00+07:00',
       }),
-    /scheduledAt tidak valid/,
+    'scheduledAt',
+  );
+});
+
+test('waktu reschedule di masa lalu ditolak pada field proposedTime', () => {
+  assertFieldError(
+    () => validateGuidanceRescheduleInput({ proposedTime: '2020-01-01T09:00:00+07:00' }),
+    'proposedTime',
   );
 });

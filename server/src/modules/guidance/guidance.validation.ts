@@ -1,8 +1,12 @@
 import { z } from 'zod';
-import { AppError } from '../../utils/appError.js';
+import { parseInput } from '../../utils/validate.js';
 
-export const guidanceThesisIdParamSchema = z.object({ thesisId: z.uuid() });
-export const guidanceScheduleIdParamSchema = z.object({ id: z.uuid() });
+export const guidanceThesisIdParamSchema = z.object({
+  thesisId: z.uuid({ error: 'Harus berupa UUID' }),
+});
+export const guidanceScheduleIdParamSchema = z.object({
+  id: z.uuid({ error: 'Harus berupa UUID' }),
+});
 
 export type GuidanceScheduleInput = {
   topic: string;
@@ -21,205 +25,116 @@ const MAX_LOCATION_LENGTH = 255;
 const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 500;
 
-// ISO 8601 dengan timezone eksplisit.
+// ISO 8601 dengan timezone eksplisit (Z atau +hh:mm).
 const ISO_DATETIME_WITH_TIMEZONE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](\d{2}):(\d{2}))$/i;
 
-function invalidInput(message: string): never {
-  throw new AppError(400, 'VALIDATION_ERROR', message);
-}
+/** Mengembalikan `Date` bila string adalah tanggal kalender dan jam yang mungkin, selain itu `null`. */
+function parseIsoDateTime(value: string): Date | null {
+  const match = ISO_DATETIME_WITH_TIMEZONE.exec(value);
+  if (!match) return null;
 
-function parseDateTime(value: unknown, fieldName: string): Date {
-  if (
-    typeof value !== 'string' ||
-    !ISO_DATETIME_WITH_TIMEZONE.test(value)
-  ) {
-    invalidInput(
-      `${fieldName} harus berupa tanggal ISO 8601 dengan timezone`,
-    );
-  }
-
-  const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:(Z)|([+-])(\d{2}):(\d{2}))$/i,
-  );
-
-  if (!match) {
-    invalidInput(`${fieldName} tidak valid`);
-  }
-
-  const [
-    ,
-    yearText,
-    monthText,
-    dayText,
-    hourText,
-    minuteText,
-    secondText = '0',
-    utcMarker,
-    ,
-    offsetHourText,
-    offsetMinuteText,
-  ] = match;
-
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText = '0', offsetHour, offsetMinute] = match;
   const year = Number(yearText);
   const month = Number(monthText);
   const day = Number(dayText);
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-  const second = Number(secondText);
 
-  const calendarDate = new Date(Date.UTC(year, month - 1, day));
-
-  const validCalendarDate =
-    calendarDate.getUTCFullYear() === year &&
-    calendarDate.getUTCMonth() === month - 1 &&
-    calendarDate.getUTCDate() === day;
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  const validCalendar =
+    calendar.getUTCFullYear() === year && calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day;
 
   if (
-    !validCalendarDate ||
-    hour > 23 ||
-    minute > 59 ||
-    second > 59
+    !validCalendar ||
+    Number(hourText) > 23 ||
+    Number(minuteText) > 59 ||
+    Number(secondText) > 59 ||
+    (offsetHour !== undefined && (Number(offsetHour) > 23 || Number(offsetMinute) > 59))
   ) {
-    invalidInput(`${fieldName} tidak valid`);
-  }
-
-  if (utcMarker?.toUpperCase() !== 'Z') {
-    const offsetHour = Number(offsetHourText);
-    const offsetMinute = Number(offsetMinuteText);
-
-    if (offsetHour > 23 || offsetMinute > 59) {
-      invalidInput(`${fieldName} memiliki timezone yang tidak valid`);
-    }
+    return null;
   }
 
   const date = new Date(value);
-
-  if (!Number.isFinite(date.getTime())) {
-    invalidInput(`${fieldName} tidak valid`);
-  }
-
-  return date;
+  return Number.isFinite(date.getTime()) ? date : null;
 }
 
-function validateFutureDate(date: Date, fieldName: string): void {
-  if (date.getTime() <= Date.now()) {
-    invalidInput(`${fieldName} harus berupa waktu di masa depan`);
-  }
-}
-
-export function validateGuidanceReason(
-  reason: unknown,
-  fieldName = 'Alasan',
-): string {
-  if (typeof reason !== 'string') {
-    invalidInput(`${fieldName} wajib berupa teks`);
-  }
-
-  const trimmedReason = reason.trim();
-
-  if (
-    trimmedReason.length < MIN_REASON_LENGTH ||
-    trimmedReason.length > MAX_REASON_LENGTH
-  ) {
-    invalidInput(
-      `${fieldName} harus terdiri dari ${MIN_REASON_LENGTH}-${MAX_REASON_LENGTH} karakter`,
-    );
-  }
-
-  return trimmedReason;
-}
-
-export function validateGuidanceScheduleInput(
-  input: unknown,
-): GuidanceScheduleInput {
-  if (
-    typeof input !== 'object' ||
-    input === null ||
-    Array.isArray(input)
-  ) {
-    invalidInput('Data jadwal harus berupa object');
-  }
-
-  const data = input as Record<string, unknown>;
-
-  if (typeof data.topic !== 'string') {
-    invalidInput('Topik bimbingan wajib diisi');
-  }
-
-  const topic = data.topic.trim();
-
-  if (topic.length < MIN_TOPIC_LENGTH) {
-    invalidInput(
-      `Topik bimbingan minimal ${MIN_TOPIC_LENGTH} karakter`,
-    );
-  }
-
-  if (topic.length > MAX_TOPIC_LENGTH) {
-    invalidInput(
-      `Topik bimbingan maksimal ${MAX_TOPIC_LENGTH} karakter`,
-    );
-  }
-
-  let locationOrLink: string | null = null;
-
-  if (data.locationOrLink !== undefined && data.locationOrLink !== null) {
-    if (typeof data.locationOrLink !== 'string') {
-      invalidInput('Lokasi atau link harus berupa teks');
+/** Waktu ISO 8601 dengan timezone yang harus berada di masa depan. */
+function futureDateTime(field: string) {
+  return z.string({ error: `${field} wajib berupa tanggal ISO 8601 dengan timezone` }).transform((value, ctx) => {
+    const date = parseIsoDateTime(value);
+    if (!date) {
+      ctx.addIssue({ code: 'custom', message: `${field} tidak valid (format ISO 8601 dengan timezone)` });
+      return z.NEVER;
     }
-
-    locationOrLink = data.locationOrLink.trim() || null;
-
-    if (
-      locationOrLink !== null &&
-      locationOrLink.length > MAX_LOCATION_LENGTH
-    ) {
-      invalidInput(
-        `Lokasi atau link maksimal ${MAX_LOCATION_LENGTH} karakter`,
-      );
+    if (date.getTime() <= Date.now()) {
+      ctx.addIssue({ code: 'custom', message: `${field} harus berupa waktu di masa depan` });
+      return z.NEVER;
     }
-  }
-
-  const scheduledAt = parseDateTime(
-    data.scheduledAt,
-    'scheduledAt',
-  );
-
-  validateFutureDate(scheduledAt, 'scheduledAt');
-
-  return {
-    topic,
-    scheduledAt,
-    locationOrLink,
-  };
+    return date;
+  });
 }
 
-export function validateGuidanceRescheduleInput(
-  input: unknown,
-): GuidanceRescheduleInput {
-  if (
-    typeof input !== 'object' ||
-    input === null ||
-    Array.isArray(input)
-  ) {
-    invalidInput('Data reschedule harus berupa object');
-  }
+function reasonField(label: string) {
+  return z
+    .string({ error: `${label} wajib berupa teks` })
+    .trim()
+    .min(MIN_REASON_LENGTH, `${label} minimal ${MIN_REASON_LENGTH} karakter`)
+    .max(MAX_REASON_LENGTH, `${label} maksimal ${MAX_REASON_LENGTH} karakter`);
+}
 
-  const data = input as Record<string, unknown>;
-  const proposedAt = parseDateTime(
-    data.proposedAt,
-    'proposedAt',
-  );
+export const createScheduleBodySchema = z.object({
+  scheduledAt: futureDateTime('scheduledAt'),
+  topic: z
+    .string({ error: 'Topik bimbingan wajib diisi' })
+    .trim()
+    .min(MIN_TOPIC_LENGTH, `Topik bimbingan minimal ${MIN_TOPIC_LENGTH} karakter`)
+    .max(MAX_TOPIC_LENGTH, `Topik bimbingan maksimal ${MAX_TOPIC_LENGTH} karakter`),
+  locationOrLink: z
+    .string({ error: 'Lokasi atau tautan harus berupa teks' })
+    .trim()
+    .max(MAX_LOCATION_LENGTH, `Lokasi atau tautan maksimal ${MAX_LOCATION_LENGTH} karakter`)
+    .nullish()
+    .transform((value) => (value ? value : null)),
+});
 
-  validateFutureDate(proposedAt, 'proposedAt');
+/** Body kontrak `POST /schedules/:id/decision`. */
+export const decisionBodySchema = z.object({
+  action: z.enum(['CONFIRM', 'REJECT'], { error: 'action harus CONFIRM atau REJECT' }),
+  reason: reasonField('Alasan penolakan').optional(),
+});
 
-  const reason =
-    data.reason === undefined
-      ? undefined
-      : validateGuidanceReason(data.reason, 'Alasan reschedule');
+/** Body kontrak `POST /schedules/:id/reschedule`. Format waktu diperiksa ulang di service. */
+export const rescheduleBodySchema = z.object({
+  proposedTime: z
+    .string({ error: 'proposedTime wajib berupa tanggal ISO 8601 dengan timezone' })
+    .refine((value) => parseIsoDateTime(value) !== null, 'proposedTime tidak valid (format ISO 8601 dengan timezone)'),
+  reason: reasonField('Alasan reschedule').optional(),
+});
 
-  return {
-    proposedAt,
-    ...(reason !== undefined ? { reason } : {}),
-  };
+/** Body kontrak `POST /schedules/:id/reschedule-response`. */
+export const rescheduleResponseBodySchema = z.object({
+  action: z.enum(['ACCEPT', 'DECLINE'], { error: 'action harus ACCEPT atau DECLINE' }),
+});
+
+/** Body kontrak `POST /schedules/:id/cancel`. */
+export const cancelBodySchema = z.object({
+  reason: reasonField('Alasan pembatalan'),
+});
+
+const internalRescheduleSchema = z.object({
+  proposedTime: futureDateTime('proposedTime'),
+  reason: reasonField('Alasan reschedule').optional(),
+});
+
+export function validateGuidanceReason(reason: unknown, fieldName = 'Alasan'): string {
+  return parseInput(z.object({ reason: reasonField(fieldName) }), { reason }).reason;
+}
+
+export function validateGuidanceScheduleInput(input: unknown): GuidanceScheduleInput {
+  return parseInput(createScheduleBodySchema, input);
+}
+
+/** Input memakai nama field kontrak (`proposedTime`); hasilnya dipetakan ke kolom `proposedAt`. */
+export function validateGuidanceRescheduleInput(input: unknown): GuidanceRescheduleInput {
+  const { proposedTime: proposedAt, reason } = parseInput(internalRescheduleSchema, input);
+  return reason === undefined ? { proposedAt } : { proposedAt, reason };
 }

@@ -16,38 +16,16 @@ import type { GuidanceStatus } from './guidance.state.js';
 import type { GuidanceScheduleSlot } from './guidance.schedule.js';
 import type { GuidanceScheduleEvent } from './guidance.event.js';
 import type { ThesisStatus } from '../../generated/prisma/enums.js';
+import { thesisScope } from '../../utils/scope.js';
 
 type PrismaExecutor = PrismaClient | Prisma.TransactionClient;
 
+// Scope per role memakai helper bersama (ADMIN semua, MAHASISWA skripsinya,
+// DOSEN skripsi dengan assignment aktif atas namanya).
 function buildScheduleAccessWhere(
   actor: GuidanceActor,
 ): Prisma.GuidanceScheduleWhereInput {
-  if (actor.role === 'MAHASISWA') {
-    return {
-      thesis: {
-        studentId: actor.id,
-      },
-    };
-  }
-
-  if (actor.role === 'DOSEN') {
-    return {
-      thesis: {
-        supervisorAssignments: {
-          some: {
-            supervisorId: actor.id,
-            endedAt: null,
-            supervisor: {
-              role: 'DOSEN',
-              status: 'ACTIVE',
-            },
-          },
-        },
-      },
-    };
-  }
-
-  return {};
+  return { thesis: thesisScope(actor) };
 }
 
 export class PrismaGuidanceRepository implements GuidanceRepository {
@@ -67,9 +45,12 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
 
   async findScheduleById(
     scheduleId: string,
+    actor?: GuidanceActor,
   ): Promise<GuidanceScheduleRecord | null> {
-    const schedule = await this.db.guidanceSchedule.findUnique({
-      where: { id: scheduleId },
+    const schedule = await this.db.guidanceSchedule.findFirst({
+      where: actor
+        ? { AND: [{ id: scheduleId }, buildScheduleAccessWhere(actor)] }
+        : { id: scheduleId },
       select: {
         id: true,
         thesisId: true,
@@ -159,16 +140,28 @@ export class PrismaGuidanceRepository implements GuidanceRepository {
     return thesis !== null;
   }
 
-async getThesisStatus(
-  thesisId: string,
-): Promise<ThesisStatus | null> {
-  const thesis = await this.db.thesis.findUnique({
-    where: { id: thesisId },
-    select: { status: true },
-  });
+  async getThesisStatus(
+    thesisId: string,
+  ): Promise<ThesisStatus | null> {
+    const thesis = await this.db.thesis.findUnique({
+      where: { id: thesisId },
+      select: { status: true },
+    });
 
-  return thesis?.status ?? null;
-}
+    return thesis?.status ?? null;
+  }
+
+  async isThesisInScope(
+    thesisId: string,
+    actor: GuidanceActor,
+  ): Promise<boolean> {
+    const thesis = await this.db.thesis.findFirst({
+      where: { id: thesisId, ...thesisScope(actor) },
+      select: { id: true },
+    });
+
+    return thesis !== null;
+  }
 
   async advanceThesisToGuidanceStageIfNeeded(
     thesisId: string,

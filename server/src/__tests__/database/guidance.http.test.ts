@@ -99,7 +99,29 @@ after(async () => {
   await prisma.$disconnect();
 });
 
+const inDays = (days: number, extraMinutes = 0) =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000 + extraMinutes * 60 * 1000).toISOString();
+
 describe('HTTP integration Guidance Scheduling', () => {
+  // Mahasiswa baru dengan skripsi dan pembimbing `supervisorId`, sudah login.
+  async function makeSupervisedStudent(tag: string, supervisorId: string) {
+    const user = await makeUser(SUFFIX, tag, 'MAHASISWA');
+    const ownThesis = await makeThesis(user.id, `Skripsi ${tag}`);
+    await prisma.supervisorAssignment.create({
+      data: { thesisId: ownThesis.id, supervisorId, assignedById: admin.id },
+    });
+    const login = await loginAs(app, ORIGIN, user.email);
+    return { user, thesis: ownThesis, login };
+  }
+
+  async function postAs(login: LoginResult, path: string, body: object) {
+    return login.agent
+      .post(`${BASE}${path}`)
+      .set('Origin', ORIGIN)
+      .set('x-csrf-token', login.csrf)
+      .send(body);
+  }
+
   async function createPendingSchedule(topic: string, daysAhead = 10): Promise<string> {
     const res = await mahasiswaLogin.agent
       .post(`${BASE}/theses/${thesis.id}/schedules`)
@@ -123,11 +145,21 @@ describe('HTTP integration Guidance Scheduling', () => {
     assert.equal(res.body.error.code, 'UNAUTHENTICATED');
   });
 
-  it('menolak role ADMIN mengakses daftar jadwal mahasiswa/dosen', async () => {
+  it('ADMIN dapat membaca daftar jadwal tetapi tidak dapat mengajukan jadwal', async () => {
     const res = await adminLogin.agent.get(`${BASE}/schedules`);
 
-    assert.equal(res.status, 403);
-    assert.equal(res.body.error.code, 'FORBIDDEN');
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(res.body.data));
+    assert.ok(res.body.meta);
+
+    const write = await adminLogin.agent
+      .post(`${BASE}/theses/${thesis.id}/schedules`)
+      .set('Origin', ORIGIN)
+      .set('x-csrf-token', adminLogin.csrf)
+      .send({ topic: 'Admin mencoba', scheduledAt: inDays(5) });
+
+    assert.equal(write.status, 403);
+    assert.equal(write.body.error.code, 'FORBIDDEN');
   });
 
   it('menolak schedule ID yang bukan UUID dengan VALIDATION_ERROR', async () => {
@@ -826,6 +858,145 @@ describe('HTTP integration Guidance Scheduling', () => {
     });
 
     assert.equal(totalEvents, 2);
+  });
+
+  it('ADMIN dapat membaca detail jadwal dan daftar jadwal per skripsi', async () => {
+    const id = await createPendingSchedule('Test baca admin', 40);
+
+    const detail = await adminLogin.agent.get(`${BASE}/schedules/${id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.id, id);
+    assert.ok(Array.isArray(detail.body.data.events));
+
+    const list = await adminLogin.agent.get(`${BASE}/theses/${thesis.id}/schedules`);
+    assert.equal(list.status, 200);
+    assert.ok(list.body.data.some((item: { id: string }) => item.id === id));
+  });
+
+  it('daftar jadwal skripsi di luar scope atau yang tidak ada dibalas 404', async () => {
+    const byOtherStudent = await mahasiswaLainLogin.agent.get(`${BASE}/theses/${thesis.id}/schedules`);
+    assert.equal(byOtherStudent.status, 404);
+    assert.equal(byOtherStudent.body.error.code, 'NOT_FOUND');
+
+    const byOtherLecturer = await dosenLainLogin.agent.get(`${BASE}/theses/${thesis.id}/schedules`);
+    assert.equal(byOtherLecturer.status, 404);
+
+    const missing = await adminLogin.agent.get(`${BASE}/theses/00000000-0000-4000-8000-000000000000/schedules`);
+    assert.equal(missing.status, 404);
+  });
+
+  it('aksi tulis pada jadwal di luar scope dibalas 404, bukan 403 atau 409', async () => {
+    const id = await createPendingSchedule('Test scope aksi tulis', 41);
+
+    const cancelByOtherLecturer = await postAs(dosenLainLogin, `/schedules/${id}/cancel`, { reason: 'Bukan bimbingan saya' });
+    assert.equal(cancelByOtherLecturer.status, 404);
+    assert.equal(cancelByOtherLecturer.body.error.code, 'NOT_FOUND');
+
+    const respondByOtherLecturer = await postAs(dosenLainLogin, `/schedules/${id}/reschedule-response`, { action: 'ACCEPT' });
+    assert.equal(respondByOtherLecturer.status, 404);
+
+    const cancelByOtherStudent = await postAs(mahasiswaLainLogin, `/schedules/${id}/cancel`, { reason: 'Bukan jadwal saya' });
+    assert.equal(cancelByOtherStudent.status, 404);
+
+    const confirmByOtherLecturer = await postAs(dosenLainLogin, `/schedules/${id}/decision`, { action: 'CONFIRM' });
+    assert.equal(confirmByOtherLecturer.status, 404);
+  });
+
+  it('VALIDATION_ERROR pada body membawa details per field', async () => {
+    const create = await postAs(mahasiswaLogin, `/theses/${thesis.id}/schedules`, {
+      topic: 'ab',
+      scheduledAt: '2026-02-30T09:00:00+07:00',
+    });
+    assert.equal(create.status, 400);
+    assert.equal(create.body.error.code, 'VALIDATION_ERROR');
+    const fields = create.body.error.details.map((detail: { field: string }) => detail.field);
+    assert.ok(fields.includes('topic'));
+    assert.ok(fields.includes('scheduledAt'));
+
+    const id = await createPendingSchedule('Test details action', 42);
+    const decision = await postAs(dosenLogin, `/schedules/${id}/decision`, { action: 'SETUJU' });
+    assert.equal(decision.status, 400);
+    assert.equal(decision.body.error.details[0].field, 'action');
+
+    const reschedule = await postAs(mahasiswaLogin, `/schedules/${id}/reschedule`, { proposedTime: inDays(-1) });
+    assert.equal(reschedule.status, 400);
+    assert.equal(reschedule.body.error.details[0].field, 'proposedTime');
+  });
+
+  it('usulan reschedule dari PENDING ke slot yang bentrok dibalas 409 SCHEDULE_CONFLICT', async () => {
+    const confirmedId = await createPendingSchedule('Test slot terkonfirmasi', 43);
+    const confirm = await postAs(dosenLogin, `/schedules/${confirmedId}/decision`, { action: 'CONFIRM' });
+    assert.equal(confirm.status, 200);
+
+    const pendingId = await createPendingSchedule('Test usulan bentrok', 44);
+    const confirmedAt = new Date(confirm.body.data.scheduledAt).getTime();
+    const res = await postAs(mahasiswaLogin, `/schedules/${pendingId}/reschedule`, {
+      proposedTime: new Date(confirmedAt + 30 * 60 * 1000).toISOString(),
+    });
+
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error.code, 'SCHEDULE_CONFLICT');
+
+    const after = await mahasiswaLogin.agent.get(`${BASE}/schedules/${pendingId}`);
+    assert.equal(after.body.data.status, 'PENDING');
+  });
+
+  it('aksi tulis jadwal pada skripsi CANCELLED dibalas 409 THESIS_CANCELLED (DCR-001)', async () => {
+    const owner = await makeSupervisedStudent('guidance-cancelled', dosen.id);
+    const created = await postAs(owner.login, `/theses/${owner.thesis.id}/schedules`, {
+      topic: 'Sebelum skripsi dihentikan',
+      scheduledAt: inDays(45),
+    });
+    assert.equal(created.status, 201);
+
+    await prisma.thesis.update({ where: { id: owner.thesis.id }, data: { status: 'CANCELLED' } });
+
+    const confirm = await postAs(dosenLogin, `/schedules/${created.body.data.id}/decision`, { action: 'CONFIRM' });
+    assert.equal(confirm.status, 409);
+    assert.equal(confirm.body.error.code, 'THESIS_CANCELLED');
+
+    const createAgain = await postAs(owner.login, `/theses/${owner.thesis.id}/schedules`, {
+      topic: 'Setelah skripsi dihentikan',
+      scheduledAt: inDays(46),
+    });
+    assert.equal(createAgain.status, 409);
+    assert.equal(createAgain.body.error.code, 'THESIS_CANCELLED');
+  });
+
+  it('usulan dari dosen yang sudah diganti tetap dapat dijawab mahasiswa', async () => {
+    const owner = await makeSupervisedStudent('guidance-ganti', dosen.id);
+    const created = await postAs(owner.login, `/theses/${owner.thesis.id}/schedules`, {
+      topic: 'Usulan sebelum pergantian',
+      scheduledAt: inDays(47),
+    });
+    assert.equal(created.status, 201);
+    const id = created.body.data.id as string;
+
+    assert.equal((await postAs(dosenLogin, `/schedules/${id}/decision`, { action: 'CONFIRM' })).status, 200);
+    const proposal = await postAs(dosenLogin, `/schedules/${id}/reschedule`, { proposedTime: inDays(48) });
+    assert.equal(proposal.status, 200);
+
+    const assignment = await prisma.supervisorAssignment.findFirstOrThrow({
+      where: { thesisId: owner.thesis.id, supervisorId: dosen.id, endedAt: null },
+    });
+    await prisma.$transaction([
+      prisma.supervisorAssignment.update({
+        where: { id: assignment.id },
+        data: { endedAt: new Date(), endReason: 'Pergantian pembimbing untuk pengujian SBS-08' },
+      }),
+      prisma.supervisorAssignment.create({
+        data: { thesisId: owner.thesis.id, supervisorId: dosenLain.id, assignedById: admin.id },
+      }),
+    ]);
+
+    // Pembimbing baru bukan penerima usulan dosen.
+    const byNewLecturer = await postAs(dosenLainLogin, `/schedules/${id}/reschedule-response`, { action: 'DECLINE' });
+    assert.equal(byNewLecturer.status, 403);
+
+    const byStudent = await postAs(owner.login, `/schedules/${id}/reschedule-response`, { action: 'DECLINE' });
+    assert.equal(byStudent.status, 200);
+    assert.equal(byStudent.body.data.status, 'CONFIRMED');
+    assert.equal(byStudent.body.data.proposedAt, null);
   });
 
   it('mencabut akses dosen lama dan memberikan akses kepada dosen pengganti', async () => {

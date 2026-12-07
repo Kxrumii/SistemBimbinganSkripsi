@@ -15,8 +15,12 @@ import type {
 } from './guidance.service.js';
 import type { GuidanceStatus } from './guidance.state.js';
 import {
+  cancelBodySchema,
+  decisionBodySchema,
   guidanceScheduleIdParamSchema,
   guidanceThesisIdParamSchema,
+  rescheduleBodySchema,
+  rescheduleResponseBodySchema,
 } from './guidance.validation.js';
 
 type GuidanceRouterOptions = {
@@ -63,25 +67,6 @@ function getActor(
 
   return actor;
 }
-
-function requestBody(
-  value: unknown,
-): Record<string, unknown> {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    Array.isArray(value)
-  ) {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'Body request harus berupa object',
-    );
-  }
-
-  return value as Record<string, unknown>;
-}
-
 
 function getThesisId(request: Request): string {
   return parseInput(
@@ -131,14 +116,14 @@ export function createGuidanceRouter(
   router.get(
     '/theses/:thesisId/schedules',
     authenticate,
-    requireRole('MAHASISWA', 'DOSEN'),
-asyncHandler(async (req, res) => {
-        const actor = getActor(req, options.getActor);
-
-        const query = parseListQuery(req.query, GUIDANCE_LIST_QUERY_SPEC);
+    requireRole('MAHASISWA', 'DOSEN', 'ADMIN'),
+    asyncHandler(async (req, res) => {
+      const actor = getActor(req, options.getActor);
+      const thesisId = getThesisId(req);
+      const query = parseListQuery(req.query, GUIDANCE_LIST_QUERY_SPEC);
 
       const result = await getService().list(actor, {
-        thesisId: getThesisId(req),
+        thesisId,
         status: query.filters['status'] as GuidanceStatus | undefined,
         from: query.dates['from'],
         to: query.dates['to'],
@@ -161,7 +146,7 @@ asyncHandler(async (req, res) => {
   router.get(
     '/schedules',
     authenticate,
-    requireRole('MAHASISWA', 'DOSEN'),
+    requireRole('MAHASISWA', 'DOSEN', 'ADMIN'),
     asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
@@ -215,7 +200,7 @@ asyncHandler(async (req, res) => {
   router.get(
     '/schedules/:id',
     authenticate,
-    requireRole('MAHASISWA', 'DOSEN'),
+    requireRole('MAHASISWA', 'DOSEN', 'ADMIN'),
     asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
@@ -242,10 +227,11 @@ asyncHandler(async (req, res) => {
     asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
-      const body = requestBody(req.body);
+      const scheduleId = getScheduleId(req);
+      const body = parseInput(decisionBodySchema, req.body);
 
       if (body.action === 'CONFIRM') {
-        const data = await getService().confirm(actor, getScheduleId(req));
+        const data = await getService().confirm(actor, scheduleId);
 
         res.status(200).json({
           success: true,
@@ -255,26 +241,17 @@ asyncHandler(async (req, res) => {
         return;
       }
 
-      if (body.action === 'REJECT') {
-        const data = await getService().reject(
-          actor,
-          getScheduleId(req),
-          body.reason as string | undefined,
-        );
-
-        res.status(200).json({
-          success: true,
-          message: 'Pengajuan jadwal bimbingan berhasil ditolak',
-          data,
-        });
-        return;
-      }
-
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        'Action harus CONFIRM atau REJECT',
+      const data = await getService().reject(
+        actor,
+        scheduleId,
+        body.reason,
       );
+
+      res.status(200).json({
+        success: true,
+        message: 'Pengajuan jadwal bimbingan berhasil ditolak',
+        data,
+      });
     }),
   );
 
@@ -287,19 +264,16 @@ asyncHandler(async (req, res) => {
     asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
-      const body = requestBody(req.body);
+      const scheduleId = getScheduleId(req);
+      const body = parseInput(rescheduleBodySchema, req.body);
 
-      // Kontrak API memakai proposedTime.
-      // Service internal tetap memakai proposedAt.
+      // Waktu di masa depan diperiksa di service (field kontrak proposedTime).
       const data = await getService().proposeReschedule(
         actor,
-        getScheduleId(req),
-        {
-          proposedAt: body.proposedTime,
-          ...(body.reason !== undefined
-            ? { reason: body.reason }
-            : {}),
-        },
+        scheduleId,
+        body.reason === undefined
+          ? { proposedTime: body.proposedTime }
+          : { proposedTime: body.proposedTime, reason: body.reason },
       );
 
       res.status(200).json({
@@ -319,26 +293,13 @@ asyncHandler(async (req, res) => {
     asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
-      const body = requestBody(req.body);
-
-      let decision: 'ACCEPTED' | 'REJECTED';
-
-      if (body.action === 'ACCEPT') {
-        decision = 'ACCEPTED';
-      } else if (body.action === 'DECLINE') {
-        decision = 'REJECTED';
-      } else {
-        throw new AppError(
-          400,
-          'VALIDATION_ERROR',
-          'Action harus ACCEPT atau DECLINE',
-        );
-      }
+      const scheduleId = getScheduleId(req);
+      const body = parseInput(rescheduleResponseBodySchema, req.body);
 
       const data = await getService().resolveReschedule(
         actor,
-        getScheduleId(req),
-        decision,
+        scheduleId,
+        body.action === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED',
       );
 
       res.status(200).json({
@@ -358,12 +319,13 @@ asyncHandler(async (req, res) => {
     asyncHandler(async (req, res) => {
 
       const actor = getActor(req, options.getActor);
-      const body = requestBody(req.body);
+      const scheduleId = getScheduleId(req);
+      const body = parseInput(cancelBodySchema, req.body);
 
       const data = await getService().cancel(
         actor,
-        getScheduleId(req),
-        body.reason as string,
+        scheduleId,
+        body.reason,
       );
 
       res.status(200).json({
