@@ -1,20 +1,18 @@
-import { BookOpen, Clock, FileText, UserCheck, Users } from 'lucide-react';
+import { BookOpen, Clock, FileText, Hourglass, Layers, UserCheck } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusBadge } from '../../components/ui/StatusBadge';
+import { useApiData } from '../../hooks/useApiData';
+import { fetchDashboardSummary, fetchTheses } from '../../lib/monitoringApi';
 import {
+  INACTIVITY_DAYS,
   PROGRESS_STEPS,
   SUBMISSION_STATUS_LABEL,
 } from '../../lib/labels';
-import {
-  DEMO_TITLE_SUBMISSIONS,
-  DEMO_THESES,
-  DEMO_USERS,
-} from '../../mocks/demoData';
 import type { TitleSubmissionStatus } from '../../types';
-
-const WAITING_STATUSES: TitleSubmissionStatus[] = ['SUBMITTED', 'UNDER_REVIEW'];
 
 const SUBMISSION_STATUSES: TitleSubmissionStatus[] = [
   'DRAFT',
@@ -60,32 +58,48 @@ const THESIS_COLUMNS: DataTableColumn<ThesisRow>[] = [
 ];
 
 export function AdminDashboard() {
-  const pendingSubmissions = DEMO_TITLE_SUBMISSIONS.filter((submission) =>
-    WAITING_STATUSES.includes(submission.status),
-  );
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+  const listHook = useApiData(() => fetchTheses({ pageSize: 100 }), []);
+  const reload = () => {
+    summaryHook.reload();
+    listHook.reload();
+  };
 
-  const activeTheses = DEMO_THESES.filter((thesis) => thesis.status === 'ACTIVE');
+  if (summaryHook.loading || listHook.loading) {
+    return <LoadingState label="Memuat ringkasan dashboard..." />;
+  }
+  const firstError = summaryHook.error ?? listHook.error;
+  if (firstError) return <ErrorState message={firstError} onRetry={reload} />;
 
-  const thesesWithoutSupervisor: ThesisRow[] = DEMO_THESES.filter(
-    (thesis) => thesis.supervisorId === null,
-  ).map((thesis) => ({
-    id: thesis.id,
-    student: thesis.studentName,
-    title: thesis.title,
-    stage: stageLabel(thesis.currentStage),
-  }));
+  const summary = summaryHook.data;
+  const list = listHook.data;
+  if (!summary || summary.role !== 'ADMIN' || !list) return null;
+
+  const waitingSubmissions =
+    (summary.titleSubmissions.SUBMITTED ?? 0) + (summary.titleSubmissions.UNDER_REVIEW ?? 0);
+  const totalTheses = Object.values(summary.theses).reduce((total, count) => total + count, 0);
+  const activeTheses = summary.thesisStatuses.ACTIVE;
+
+  const thesesWithoutSupervisor: ThesisRow[] = list.items
+    .filter((thesis) => thesis.status === 'ACTIVE' && thesis.supervisorId === null)
+    .map((thesis) => ({
+      id: thesis.id,
+      student: thesis.studentName,
+      title: thesis.title,
+      stage: stageLabel(thesis.currentStage),
+    }));
 
   const summaryCards = [
-    { label: 'Total Pengguna', value: String(DEMO_USERS.length), hint: 'Admin, dosen, mahasiswa', icon: Users },
+    { label: 'Total Skripsi', value: String(totalTheses), hint: 'Seluruh tahapan', icon: Layers },
     {
       label: 'Pengajuan Menunggu',
-      value: String(pendingSubmissions.length),
+      value: String(waitingSubmissions),
       hint: 'Perlu ditinjau',
       icon: Clock,
     },
     {
       label: 'Skripsi Aktif',
-      value: String(activeTheses.length),
+      value: String(activeTheses),
       hint: 'Sedang berjalan',
       icon: BookOpen,
     },
@@ -95,27 +109,33 @@ export function AdminDashboard() {
       hint: 'Perlu penetapan',
       icon: UserCheck,
     },
+    {
+      label: 'Tanpa Aktivitas',
+      value: String(summary.inactiveTheses),
+      hint: `Lebih dari ${INACTIVITY_DAYS} hari (juknis C.6.b)`,
+      icon: Hourglass,
+    },
   ];
 
   const submissionSummary = SUBMISSION_STATUSES.map((status) => ({
     status,
-    count: DEMO_TITLE_SUBMISSIONS.filter((submission) => submission.status === status).length,
+    count: summary.titleSubmissions[status] ?? 0,
   })).filter((item) => item.count > 0);
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Ringkasan Administrasi"
         title="Dashboard Administrator"
         description="Ringkasan pengajuan judul, tahapan skripsi, dan pengguna sistem."
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
             <Card key={card.label}>
-              <div className="flex justify-between items-center mb-4">
+              <div className="flex justify-between items-start sm:items-center gap-2 sm:gap-0 mb-4">
                 <span className="text-sm font-semibold text-slate-500">{card.label}</span>
                 <Icon size={20} className="text-primary" />
               </div>
@@ -126,7 +146,7 @@ export function AdminDashboard() {
         })}
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <Card title="Pengajuan Judul per Status" actions={<FileText size={18} className="text-slate-400" />}>
           <ul className="divide-y divide-slate-100">
             {submissionSummary.map((item) => (

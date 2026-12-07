@@ -7,6 +7,7 @@ import {
   Search,
   UploadCloud,
 } from 'lucide-react';
+import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/FormField';
@@ -31,14 +32,14 @@ export function MahasiswaRevisiView() {
   });
 
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
-      <header className="flex flex-col md:flex-row items-start md:items-end justify-between gap-6 pb-6 border-b border-slate-200">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
+      <header className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sm:gap-6 pb-5 sm:pb-6 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="w-2 h-2 rounded-full bg-primary"></span>
             <span className="text-xs font-bold tracking-wider uppercase text-primary">Penyimpanan Privat Berversi</span>
           </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Berkas Revisi Skripsi</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Berkas Revisi Skripsi</h1>
           <p className="text-sm text-slate-500 mt-1 max-w-2xl">
             Setiap unggahan menciptakan versi baru secara permanen. Berkas lama tetap tersimpan aman untuk jejak audit
             bimbingan.
@@ -51,10 +52,12 @@ export function MahasiswaRevisiView() {
         </div>
       </header>
 
+      <DemoDataNotice issue="SBS-09" />
+
       <Card>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center">
           <div className="lg:col-span-7">
-            <div className="group relative border-2 border-dashed border-slate-300 hover:border-primary hover:bg-primary/5 transition-all duration-300 rounded-2xl p-8 flex flex-col sm:flex-row items-center sm:items-start gap-5 cursor-pointer">
+            <div className="group relative border-2 border-dashed border-slate-300 hover:border-primary hover:bg-primary/5 transition-all duration-300 rounded-2xl p-5 sm:p-8 flex flex-col sm:flex-row items-center sm:items-start gap-5 cursor-pointer">
               <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                 <UploadCloud size={24} />
               </div>
@@ -82,7 +85,7 @@ export function MahasiswaRevisiView() {
               hint="Opsional"
               placeholder="Contoh: Perbaikan rumusan masalah..."
             />
-            <Button className="w-full">
+            <Button className="w-full" disabled>
               <UploadCloud size={18} /> Unggah Berkas
             </Button>
           </div>
@@ -110,11 +113,11 @@ export function MahasiswaRevisiView() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
-                <th className="py-4 px-6 font-semibold whitespace-nowrap">Versi</th>
-                <th className="py-4 px-6 font-semibold min-w-[250px]">Nama Berkas & Ukuran</th>
-                <th className="py-4 px-6 font-semibold min-w-[200px]">Ringkasan</th>
-                <th className="py-4 px-6 font-semibold">Waktu</th>
-                <th className="py-4 px-6 font-semibold text-right">Aksi</th>
+                <th className="py-4 px-4 sm:px-6 font-semibold whitespace-nowrap">Versi</th>
+                <th className="py-4 px-4 sm:px-6 font-semibold min-w-[250px]">Nama Berkas & Ukuran</th>
+                <th className="py-4 px-4 sm:px-6 font-semibold min-w-[200px]">Ringkasan</th>
+                <th className="py-4 px-4 sm:px-6 font-semibold">Waktu</th>
+                <th className="py-4 px-4 sm:px-6 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -123,7 +126,7 @@ export function MahasiswaRevisiView() {
                 const isPdf = file.mimeType === 'application/pdf';
                 return (
                   <tr key={file.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-4 px-6 align-top whitespace-nowrap">
+                    <td className="py-4 px-4 sm:px-6 align-top whitespace-nowrap">
                       <span
                         className={cn(
                           'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold',
@@ -133,7 +136,7 @@ export function MahasiswaRevisiView() {
                         Versi {file.versionNumber} {isLatest && '(Terbaru)'}
                       </span>
                     </td>
-                    <td className="py-4 px-6 align-top">
+                    <td className="py-4 px-4 sm:px-6 align-top">
                       <div className="flex items-center gap-3">
                         <div
                           className={cn(
@@ -149,13 +152,13 @@ export function MahasiswaRevisiView() {
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-6 align-top text-slate-600">
+                    <td className="py-4 px-4 sm:px-6 align-top text-slate-600">
                       {file.summaryOfChanges ?? 'Tidak ada ringkasan.'}
                     </td>
-                    <td className="py-4 px-6 align-top whitespace-nowrap text-slate-500">
+                    <td className="py-4 px-4 sm:px-6 align-top whitespace-nowrap text-slate-500">
                       {formatDate(file.uploadedAt)}
                     </td>
-                    <td className="py-4 px-6 align-top text-right">
+                    <td className="py-4 px-4 sm:px-6 align-top text-right">
                       <Button variant="outline" size="sm">
                         <Download size={14} /> Unduh
                       </Button>

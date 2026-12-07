@@ -2,7 +2,7 @@
 
 Direktori ini memuat dokumentasi rancangan ERD dan artefak pendukung basis data (`SBS-03` dan `SBS-19`).
 
-- **Kamus data ERD v1.0:** [`erd.md`](erd.md), berisi 11 tabel, enum, constraint, partial unique index, dan state machine. Skema Prisma pada `SBS-19` wajib mengikuti dokumen ini.
+- **Kamus data ERD v1.1:** [`erd.md`](erd.md), berisi 11 tabel, enum, constraint, partial unique index, dan state machine. Skema Prisma pada `SBS-19` wajib mengikuti dokumen ini.
 - **Diagram baseline (tidak diubah):** [`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png).
 - **Perubahan rancangan:** setiap perubahan terhadap baseline wajib dicatat di [`../docs/design/change-register.md`](../docs/design/change-register.md) sebelum schema atau migration diubah.
 
@@ -21,7 +21,7 @@ Direktori ini memuat dokumentasi rancangan ERD dan artefak pendukung basis data 
 
 ## Implementasi Database (`SBS-19`)
 
-Struktur database diimplementasikan dengan Prisma ORM `7.10.1` dan mengikuti ERD baseline v1.0 (11 tabel) tanpa perubahan struktur.
+Struktur database diimplementasikan dengan Prisma ORM `7.10.1` dan mengikuti ERD baseline v1.0 (11 tabel). Versi kerja v1.1 menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu partial unique index lewat migration baru (`DCR-001`), tanpa menambah tabel atau kolom.
 
 | Lokasi | Isi |
 |---|---|
@@ -59,15 +59,18 @@ Seed membuat akun berikut. Password semua akun diambil dari `SEED_DEMO_PASSWORD`
 |---|---|---|
 | `admin@seed.example.test` | `ADMIN` | Pengelola sistem |
 | `dosen1@seed.example.test` | `DOSEN` | Pembimbing aktif `mhs1` |
-| `dosen2@seed.example.test` | `DOSEN` | Mantan pembimbing `mhs5` (assignment sudah berakhir) |
+| `dosen2@seed.example.test` | `DOSEN` | Mantan pembimbing `mhs5` (assignment sudah berakhir) dan pembimbing `mhs6` yang skripsinya dihentikan |
 | `dosen3@seed.example.test` | `DOSEN` | Pembimbing aktif `mhs5` |
-| `mhs1@seed.example.test` | `MAHASISWA` | Thesis tahap `GUIDANCE_IN_PROGRESS`, jadwal `COMPLETED` dan `CONFIRMED`, catatan dosen beserta koreksinya |
+| `mhs1@seed.example.test` | `MAHASISWA` | Thesis tahap `GUIDANCE_IN_PROGRESS`, 8 sesi `COMPLETED` (minimal sesi terpenuhi, CLR-009) dan 1 jadwal `CONFIRMED`, catatan dosen beserta koreksinya |
 | `mhs2@seed.example.test` | `MAHASISWA` | Pengajuan judul `UNDER_REVIEW` |
 | `mhs3@seed.example.test` | `MAHASISWA` | Pengajuan `REJECTED` dan pengajuan baru berstatus `DRAFT` |
 | `mhs4@seed.example.test` | `MAHASISWA` | Thesis `TITLE_APPROVED`, belum ada pembimbing |
-| `mhs5@seed.example.test` | `MAHASISWA` | Thesis `SUPERVISOR_ASSIGNED` dengan riwayat ganti pembimbing |
+| `mhs5@seed.example.test` | `MAHASISWA` | Thesis `SUPERVISOR_ASSIGNED` dengan riwayat ganti pembimbing, tanpa aktivitas sejak 20 September 2026 (CLR-009) |
+| `mhs6@seed.example.test` | `MAHASISWA` | Thesis `CANCELLED` (dihentikan prodi, `DCR-001`) dan pengajuan judul pengganti berstatus `DRAFT` |
 
 `Revision` tidak di-seed karena membutuhkan file nyata di volume upload (dikerjakan pada `SBS-09`).
+
+Semua tanggal seed bernilai tetap. Penanda tanpa aktivitas 30 hari dihitung dari tanggal saat aplikasi dibuka, jadi `mhs4` (aktivitas terakhir 12 November 2026) dan `mhs1` (3 Desember 2026) ikut tertandai bila demo dilakukan lebih dari 30 hari setelah tanggal tersebut.
 
 ### Catatan untuk perubahan schema berikutnya
 

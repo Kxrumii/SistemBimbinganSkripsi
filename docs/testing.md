@@ -1,6 +1,6 @@
 # Panduan & Log Pengujian — Sistem Bimbingan Skripsi (Kelompok A4)
 
-Dokumen ini mendefinisikan skenario verifikasi fondasi aplikasi dan containerization (`SBS-04`), fondasi database (`SBS-19`), serta mencatat hasil eksekusi aktual.
+Dokumen ini mendefinisikan skenario verifikasi fondasi aplikasi dan containerization (`SBS-04`), fondasi database (`SBS-19`), autentikasi dan RBAC (`SBS-05`), audit keamanan (`SBS-13`), serta mencatat hasil eksekusi aktual. Daftar skenario wajib beserta statusnya ada di [`test-matrix.md`](test-matrix.md).
 
 ---
 
@@ -18,11 +18,15 @@ npm test
 ### Cakupan Frontend (`client/`) & Backend (`server/`)
 - `typecheck` & `lint`: Validasi TypeScript strict serta ESLint (`react-hooks`, `react-refresh`, dan aturan unused vars) tanpa error/warning.
 - `build`: Menghasilkan `client/dist/` (Vite + Tailwind CSS v4) dan `server/dist/` (`tsc -p tsconfig.build.json`).
-- `npm test` (`server/src/__tests__/health.test.ts`):
+- `npm test` (`server/src/__tests__/*.test.ts`, 5 file unit tanpa database, 72 test): `health.test.ts`, `appError.test.ts`, `auth.unit.test.ts`, `query.unit.test.ts`, dan `submission.state.test.ts`. Rinciannya:
   - Validasi `loadEnv` (`NODE_ENV`, `API_HOST` default `127.0.0.1` dan override `0.0.0.0`, penolakan `API_HOST` tidak valid, `DATABASE_URL` wajib, `API_PORT`, serta penolakan `CLIENT_ORIGIN` wildcard `*`).
   - `GET /api/v1/health` mengembalikan `200`, struktur JSON standar API Contract, dan bebas credential/path.
-  - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan JSON rusak mengembalikan `400` (`INVALID_JSON`).
+  - Rute tidak dikenal mengembalikan `404` (`NOT_FOUND`) dan kesalahan body dari klien (JSON rusak, body melebihi 1 MB, `Content-Encoding` tidak didukung) mengembalikan `400 VALIDATION_ERROR` dengan `details` field `body` tanpa dicatat sebagai error server.
+  - Kode error (`server/src/__tests__/appError.test.ts`): `ERROR_CODE_STATUS` di `utils/appError.ts` sama persis dengan tabel "Kode error" di [`api-contract.md`](design/api-contract.md) §1. `AppError` hanya menerima kode dari tabel itu dengan status yang cocok, sehingga kode di luar kontrak (mis. `SUBMISSION_NOT_FOUND`) atau pasangan yang salah (mis. `403` + `NOT_FOUND`) gagal di `typecheck`. Bila kontrak menambah kode, perbarui tabel dan `ERROR_CODE_STATUS` bersamaan.
   - Safeguard logging (`createErrorHandler`, `redactSensitiveMessage`): respons `500` generik; log production tidak mencetak `err.message` mentah maupun secret/URL database; log development meredaksi connection string, token, dan password.
+  - Query daftar (`query.unit.test.ts`, `parseListQuery`): default dan batas `page`/`pageSize`, `q` dipangkas dan maksimal 100 karakter, parameter di luar allowlist dan `sort` tak dikenal ditolak `400`, serta validasi filter enum dan tanggal.
+  - State machine pengajuan judul (`submission.state.test.ts`, CLR-005 dan CLR-012): status aktif, transisi yang diizinkan, keputusan langsung dari `SUBMITTED` ditolak, dan status terminal.
+  - `auth.unit.test.ts` dijelaskan di bagian Autentikasi & RBAC di bawah.
 
 ### Pengujian Integritas Database (`SBS-19`)
 
@@ -38,11 +42,36 @@ npm run test:db --workspace=server
 
 | File | Yang diuji |
 |---|---|
-| `schema-erd.test.ts` | 11 tabel, urutan kolom, dan nilai enum sama persis dengan ERD baseline v1.0. Partial unique index, 6 CHECK constraint, dan 22 foreign key `ON DELETE RESTRICT` tersedia |
+| `schema-erd.test.ts` | 11 tabel, urutan kolom, dan nilai enum sama persis dengan ERD v1.1 (baseline v1.0 + `DCR-001`). Partial unique index, 6 CHECK constraint, dan 22 foreign key `ON DELETE RESTRICT` tersedia |
 | `title-submission.test.ts` | Satu pengajuan aktif per mahasiswa (termasuk dua request bersamaan), pengajuan ulang setelah ditolak/ditarik, satu Thesis per pengajuan |
 | `supervisor-assignment.test.ts` | Satu pembimbing aktif per Thesis (termasuk dua request bersamaan), pergantian pembimbing menyimpan riwayat |
 | `revision-and-notes.test.ts` | Nomor versi revisi dan nama file unik, batas ukuran 1 sampai 10.485.760 byte, catatan koreksi tidak mengubah catatan lama, allowlist `eventType` dan `sourceEvent` |
 | `integrity.test.ts` | Email, `identityNumber`, dan `tokenId` unik, riwayat tidak ikut terhapus (`RESTRICT`), seed idempoten dan hanya berisi data sintetis |
+| `auth.test.ts` (`SBS-05`) | Login sukses/gagal (password salah, email tak terdaftar, akun `INACTIVE`), flag cookie development vs production, `/auth/me`, `/auth/csrf`, logout dengan/tanpa CSRF dan Origin sah, replay token setelah logout, sesi kedaluwarsa, akun dinonaktifkan saat sesi aktif, serta kode error sesuai kontrak (`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `CSRF_INVALID`, `VALIDATION_ERROR` + `details`) |
+| `rbac-scope.test.ts` (`SBS-05`) | Role check (`401`/`403`/`200`), ownership mahasiswa, akses dosen hanya untuk assignment aktif (mantan pembimbing ditolak), dan simulasi IDOR lintas mahasiswa/dosen yang dibalas `404` |
+| `monitoring.test.ts` (`SBS-11`) | Scope daftar `GET /theses` per role, allowlist filter/pagination/sort, `GET /theses/:id` + `/stage-history`, `POST /complete` (CLR-001), penolakan query param di `/dashboard/summary`, kode `CSRF_INVALID`, penyembunyian `sourceSubmission.decisions` untuk DOSEN (UC-12), filter `supervisorId` hanya pembimbing aktif, batas daftar turunan + `counts` di detail, `activeStudents` tanpa skripsi selesai, serta `POST /complete` bersamaan (tepat satu sukses) |
+| `title-submission.api.test.ts` (`SBS-07`) | Alur `/title-submissions` lewat HTTP: buat, ubah, kirim, tarik, ajukan ulang, mulai tinjau, tolak, dan setujui. Dua pembuatan bersamaan (satu `409 ACTIVE_SUBMISSION_EXISTS`), dua persetujuan bersamaan (satu Thesis), rollback saat pembuatan Thesis gagal, keputusan dari `SUBMITTED` ditolak (CLR-012), DCR-001 (`ACTIVE`/`COMPLETED` ditolak, `CANCELLED` boleh), RBAC-05/06, IDOR → `404`, CSRF, ID bukan UUID → `400`, serta kontrak daftar (`meta`, allowlist query, `from`/`to`) |
+
+### Autentikasi & RBAC (`SBS-05`)
+
+`test:db` untuk auth memanggil `loadEnv()`, jadi `JWT_SECRET` (minimal 32 karakter) harus tersedia di `.env` atau environment proses. Unit test `auth.unit.test.ts` (tanpa database) mencakup `requireRole`, `originCheck`, `csrfProtect`, round-trip JWT, token CSRF per sesi, opsi cookie per environment, `thesisScope`, kode error kontrak, dan `details` pada `VALIDATION_ERROR`. `health.test.ts` menambah validasi `JWT_SECRET` dan `SESSION_TTL_MS`.
+
+Uji manual UI: jalankan `npm run dev`, buka alamat yang **sama persis** dengan `CLIENT_ORIGIN`, login dengan akun seed (password di [`database/README.md`](../database/README.md#akun-demo-data-sintetis)), refresh halaman (sesi pulih lewat `/auth/me`), lalu logout dan pastikan kembali ke halaman login. Di DevTools, cookie `sbs_session` harus berflag `HttpOnly` dan `SameSite=Lax`, dan tidak terbaca lewat `document.cookie`.
+
+### Pemindaian Secret & Kebersihan Repository (`SBS-13`)
+
+CI menjalankan keduanya di job `Security Scan`. Untuk menjalankan secara lokal dari root repository:
+
+```bash
+# Secret di seluruh riwayat Git (butuh Docker)
+docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+  git /repo --config /repo/.gitleaks.toml --redact --no-banner
+
+# File .env, email non-sintetis, dan identitas host. Denylist disimpan di luar repository.
+python3 .github/scripts/scan_repository_hygiene.py --history --denylist-file <path-denylist-privat>
+```
+
+Jangan menjalankan `gitleaks dir` pada working tree lalu membagikan hasilnya: mode itu ikut membaca `.env` lokal (yang memang berisi secret dan diabaikan Git).
 
 ---
 
@@ -87,18 +116,347 @@ Daftar pemeriksaan yang wajib lulus:
 Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan tidak diklaim secara keliru, proyek membagi lapisan pengujian sebagai berikut:
 
 1. **Pengujian lokal (Developer):** Dijalankan sebelum push (`npm run typecheck`, `npm run lint`, `npm run build`, `npm test`, serta smoke test lokal Mode A `compose.dev.yaml` atau Mode B `compose.yaml`).
-2. **`Quality Gate` (CI):** Memasang dependency dengan `npm ci`, menjalankan self-test validator kontrak CI (`test_validate_db_contract.py`), menjalankan verifikasi runtime terisolasi root `.env` Prisma `7.10.1` (`.github/scripts/verify_prisma_root_env.py` di direktori sementara tanpa menambah dependency proyek), serta menjalankan `typecheck`, `lint`, `build`, dan unit tests (`npm test`) pada Node.js `22.x`.
+2. **`Quality Gate` (CI):** Memasang dependency dengan `npm ci`, menjalankan self-test script CI (`.github/scripts/test_*.py`) dan self-test smoke test deployment (`infra/test_smoke_test.py`), menjalankan verifikasi runtime terisolasi root `.env` Prisma `7.10.1` (`.github/scripts/verify_prisma_root_env.py` di direktori sementara tanpa menambah dependency proyek), serta menjalankan `typecheck`, `lint`, `build`, dan unit tests (`npm test`) pada Node.js `22.x`.
 3. **`Database Integration` (CI):** Memisahkan empat komponen yang berbeda:
    - *CI validator self-tests (`test_validate_db_contract.py`):* Menguji helper `.github/scripts/validate_db_contract.py` (anti-bypass schema/migration, isi SQL, `migration_lock.toml`, kontrak script, parser AST `server/prisma7.config.ts` dengan root `.env` & `override: false`, serta parser TAP); **bukan** pengganti test database aplikasi.
    - *PostgreSQL smoke test Mode A:* Menyalakan service `db` (`127.0.0.1:5432`) dan memverifikasi `pg_isready` serta `SELECT 1` dari host runner.
    - *Prisma validation, migration, dan seed (`SBS-19`):* Memvalidasi pin exact versi **Prisma ORM `7.10.1`** (`prisma` dan `@prisma/client`), `package-lock.json`, canonical config `server/prisma7.config.ts`, serta menjalankan `db:validate`, `db:migrate:deploy` (`--schema=prisma/schema.prisma`), dan `db:seed` (`tsx prisma/seed.ts`) setelah `server/prisma/schema.prisma` tersedia.
    - *Database integration & integrity tests (`SBS-19`):* Menjalankan `test:db` pada `server/src/__tests__/database/*.test.ts` (format TAP) terhadap PostgreSQL CI yang aktif dan memverifikasi minimal satu test benar-benar lulus. Validator memastikan keberadaan file test, deklarasi `test()`/`it()`, direct local executable tanpa `npx`/`npm exec` dengan exact executable & env allowlist pada `test:db`, canonical config `server/prisma7.config.ts` tanpa config alias maupun `package.json#prisma`, canonical schema path `--schema=prisma/schema.prisma`, serta ringkasan TAP, namun tidak membuktikan secara statis bahwa seluruh test mengkueri database nyata; reviewer `SBS-19` tetap wajib memastikan pengujian memakai koneksi PostgreSQL/Prisma sungguhan dan bukan mock-only suite. Pada baseline saat ini sebelum `SBS-19`, Step Summary `Database Integration` melaporkan `PostgreSQL infrastructure` dan `CI validator self-tests` sebagai **`PASS`**, sedangkan `SBS-19 schema/script/migration contract` serta `Prisma application integration` dilaporkan **`N/A`** dan belum dijalankan (kecuali bila artefak parsial `SBS-19` ditemukan tanpa schema lengkap, yang langsung menggagalkan job).
 4. **`Docker Compose Integration` (CI):** Validasi `compose.yaml` dan `compose.dev.yaml`, build image, healthcheck `db`/`api`/`web`, smoke test `/`, `/healthz`, `/api/v1/health`, `pg_isready` & `SELECT 1`, serta verifikasi isolasi port, jaringan `Internal=true`, dan mount volume.
-5. **Pengujian fitur bisnis dan deployment (`SBS-05`–`SBS-15`):** Pengujian autentikasi, alur bimbingan skripsi, upload revisi, notifikasi, serta validasi domain dan deployment online dikerjakan bertahap pada Issue masing-masing.
+5. **Pengujian fitur bisnis dan deployment (`SBS-05`–`SBS-15`):** Pengujian autentikasi, alur bimbingan skripsi, upload revisi, serta validasi domain dan deployment online dikerjakan bertahap pada Issue masing-masing.
 
 ---
 
 ## 5. Log Hasil Pengujian
+
+### Deploy manual `SBS-14`: `main` `bc4a0a4` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perapihan tampilan `SBS-12` (#48): layout responsif dengan menu hamburger di bawah `lg`, aksesibilitas drawer, label "Data contoh" di halaman jadwal, revisi, dan catatan, serta sinkronisasi dokumen. Perubahan server hanya dua komentar di `server/src/routes/`, tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
+
+| | `bc4a0a4` (#48) |
+|---|---|
+| Verifikasi sebelum merge (lokal) | `typecheck`, `lint`, `build` bersih; `npm test` 72/72; self-test Python `OK`; uji browser Chromium headless tiga role 60 PASS, 0 FAIL (mobile 375px, keyboard dan scroll lock drawer, label data contoh, tombol nonaktif, mode print kartu bimbingan); pembandingan piksel desktop 1280px dengan `main` hanya berbeda di warna inisial avatar dan banner data contoh. CI PR #48 hijau (4 job) |
+| Kondisi awal | `390486b`, repository bersih, `api`/`web`/`db` `healthy` |
+| Titik rollback | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-390486b` |
+| Server | `merge --ff-only`, `build`, `up -d --no-build`. Migration dan seed tidak dijalankan karena tidak ada migration baru |
+| Probe read-only | `/healthz` `200`, `/api/v1/health` `200`, bundle JS memuat `mobile-nav-drawer` dan "Data contoh", `_prisma_migrations` 2/2 selesai, data tetap 10 `User` dan 4 `Thesis`, `db` tanpa port published |
+| Log `api` | Tanpa `password`, `DATABASE_URL`, `JWT_SECRET`, connection string, maupun cookie sesi |
+| Smoke test domain | 15:54 UTC tanpa kredensial: 3 PASS, 0 FAIL, 10 SKIP. 15:58 UTC dengan kredensial (Project Owner): 13 PASS, 0 FAIL, 0 SKIP |
+| Pemeriksaan browser (Project Owner) | Tampilan di domain sesuai: menu hamburger dan banner data contoh tampil |
+
+- **Kebersihan server:** setelah `bc4a0a4` terverifikasi, tag image rollback `b3b6024` dan `cdb7a8e` dihapus dengan `docker image rm` per tag, tanpa `prune`. Tersisa `rollback-390486b`.
+
+### Perbaikan `SBS-07`: teks panjang tanpa spasi di halaman judul (6 Desember 2026, lokal)
+
+- **Temuan:** uji manual Project Owner di staging memakai catatan penolakan 493 karakter tanpa spasi. Browser tidak dapat memotong teks seperti itu, sehingga kolom "Catatan Admin" melebar ke kanan dan tombol "Selengkapnya" tidak muncul di tabel (teks tetap satu baris), sementara di kartu tombolnya muncul. Reproduksi lokal dengan judul 255, abstrak 600, dan catatan 500 karakter tanpa spasi menunjukkan masalah yang sama di tempat lain:
+
+  | Tempat | Sebelum perbaikan |
+  |---|---|
+  | Tabel riwayat mahasiswa | Tabel melebar 6.494 px di kontainer 789 px, catatan tidak terpotong |
+  | Kartu status mahasiswa (desktop dan 390 px) | Judul dan abstrak keluar dari kartu |
+  | Tabel admin | Tabel melebar 2.240 px di kontainer 1.224 px |
+  | Detail admin | Judul, abstrak, dan catatan keputusan keluar dari dialog |
+
+  Pengujian sebelumnya hanya memakai kalimat berspasi.
+- **Perubahan (frontend saja):** utility Tailwind `wrap-anywhere` (`overflow-wrap: anywhere`) pada teks yang ditulis pengguna, yaitu judul, abstrak, dan catatan keputusan di halaman mahasiswa dan admin, termasuk dialog keputusan admin. Utility ini tidak dipasang global supaya kolom tanggal dan badge status tidak ikut terpotong di tengah kata. Catatan keputusan di detail admin juga mempertahankan baris baru (`whitespace-pre-line`).
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** 79 pemeriksaan lulus 2 kali berturut-turut tanpa error JS. Skenario teks tanpa spasi (8 pemeriksaan) gagal 6 pada kode sebelum perbaikan dan lulus seluruhnya setelahnya. Pemeriksaan mencakup tidak ada elemen teks yang lebih lebar dari kotaknya, tabel desktop tidak melebar, halaman tanpa scroll horizontal, dan sel catatan tanpa spasi tetap terpotong dua baris dengan tombol "Selengkapnya".
+- **Di luar perubahan ini:** nama dan email pengguna dikelola admin (`SBS-06`) dan tidak diuji dengan teks tanpa spasi.
+
+### Perbaikan `SBS-07`: catatan panjang di halaman judul mahasiswa (6 Desember 2026, lokal)
+
+- **Temuan:** catatan keputusan dibatasi 500 karakter (validasi zod dan `maxLength` textarea admin). Kolom "Catatan Admin" di tabel riwayat sempit, sehingga catatan 500 karakter membuat satu baris riwayat sangat tinggi. Di seluler, kartu status juga memanjang sekitar 25 baris.
+- **Perubahan (frontend saja):** komponen `ClampedNote` memotong catatan, dua baris di tabel riwayat dan empat baris di kartu status, dengan tombol "Selengkapnya"/"Sembunyikan" (`aria-expanded`). Tombol hanya muncul bila teks benar-benar terpotong, diukur dengan `ResizeObserver`. Kolom catatan diberi lebar minimum 14rem.
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** 71 pemeriksaan lulus 2 kali berturut-turut tanpa error JS. Pemeriksaan baru di desktop 1440 px dan seluler 390 px:
+  - catatan tepat 500 karakter diterima API, 501 karakter ditolak `400 VALIDATION_ERROR`;
+  - kartu status setinggi empat baris (80 px pada line-height 20 px) dan sel tabel setinggi dua baris (40 px), masing-masing dengan tombol "Selengkapnya";
+  - "Selengkapnya" membuka teks penuh dan "Sembunyikan" memotong kembali, di kartu maupun di tabel;
+  - halaman tanpa scroll horizontal;
+  - catatan pendek ("Ruang lingkup terlalu luas.") tampil tanpa tombol, di kartu maupun di tabel.
+
+### Perbaikan `SBS-07`: catatan keputusan admin di halaman mahasiswa (6 Desember 2026, lokal)
+
+- **Temuan:** saat uji manual di staging, catatan penolakan admin tidak terlihat oleh mahasiswa. API sudah mengirim `decisions` beserta `note`, tetapi halaman judul mahasiswa tidak menampilkannya. UC-12 mewajibkan mahasiswa melihat keputusan dan catatan admin. Pemeriksaan UI sebelumnya hanya memeriksa catatan di detail admin.
+- **Perubahan (frontend saja, tanpa perubahan API, schema, atau migration):**
+  - Kartu status menampilkan kotak "Catatan dari admin" berisi catatan keputusan `APPROVED`/`REJECTED` terakhir yang memiliki catatan.
+  - Tabel "Riwayat Pengajuan" mendapat kolom "Catatan Admin", sehingga catatan pengajuan lama tetap terlihat setelah mahasiswa mengajukan ulang.
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+- **UI (Playwright + Brave headless):** skenario yang sama dengan verifikasi di bawah ditambah 4 pemeriksaan, total 47, lulus 2 kali berturut-turut tanpa error JS:
+  - mahasiswa yang ditolak melihat catatan admin di kartu status;
+  - kolom "Catatan Admin" di riwayat berisi catatan tersebut;
+  - setelah mengajukan ulang, kotak catatan hilang dari kartu, sedangkan catatan lama tetap ada di riwayat;
+  - pengajuan yang disetujui tanpa catatan tidak menampilkan kotak catatan.
+
+### Verifikasi `SBS-07`: pengajuan dan persetujuan judul (6 Desember 2026, lokal)
+
+- **Perubahan:**
+  - Modul `server/src/modules/submission/` mengikuti pola modul monitoring: zod + `parseInput`, `parseListQuery`, `sendList`, `requireRole`, dan `createSubmissionRouter(config)`.
+  - CLR-012: keputusan judul hanya dari `UNDER_REVIEW`. Dokumen rancangan terdampak ikut diselaraskan (change register, `database/erd.md`, `api-contract.md`, UC-03).
+  - Halaman judul membaca `data` dan `meta` di tingkat atas, kartu ringkasan admin memakai `GET /dashboard/summary`, dan pesan `details` validasi ditampilkan.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build --workspace=client` lulus.
+  - `npm test --workspace=server` lulus `72/72` (4 test state machine).
+  - `npm run test:db --workspace=server` lulus `161/161`, termasuk `title-submission.api.test.ts` `29/29`. Test service dan test route bertiruan (mock) dari commit awal PR diganti test HTTP ini.
+  - Tidak ada perubahan schema atau migration.
+- **Uji mutasi** pada `title-submission.api.test.ts` (masing-masing dipulihkan setelahnya):
+
+  | Mutasi | Test gagal |
+  |---|---|
+  | Scope mahasiswa (`studentId`) dihapus | 4 |
+  | Pemetaan `ACTIVE_SUBMISSION_EXISTS` dihapus | 6 |
+  | CLR-012 dilonggarkan: transisi dan guard `updateMany` menerima `SUBMITTED` | 1 |
+  | Guard `updateMany` approve dihapus dan unique `sourceSubmissionId` tidak dipetakan | 1 |
+  | Cek skripsi `ACTIVE`/`COMPLETED` (DCR-001) dihapus | 2 |
+
+  Mutasi satu lapis saja (hanya tabel transisi, hanya guard `updateMany`, atau hanya kunci baris `User`) tidak menggagalkan test, karena lapis lain tetap menegakkan aturan yang sama: guard status, unique `sourceSubmissionId`, dan index `TitleSubmission_one_active_per_student`.
+- **Probe endpoint aktual (dev server + seed):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `GET /title-submissions?pageSize=2` (admin) | `200`, `data` array, `meta: {page:1, pageSize:2, totalItems:8, totalPages:4}` |
+  | `GET /title-submissions` (`mhs2`) | `200`, hanya pengajuan milik `mhs2` (`UNDER_REVIEW`) |
+  | `GET /title-submissions/abc` | `400 VALIDATION_ERROR`, `details: [{field:"id"}]` |
+  | `GET /title-submissions?foo=1` | `400 VALIDATION_ERROR`, `details: [{field:"foo"}]` |
+  | `GET /title-submissions` (`dosen1`) | `403 FORBIDDEN` |
+
+- **UI (Playwright + Brave headless, 43 pemeriksaan, lulus 3 kali berturut-turut):** dev server + PostgreSQL lokal, akun uji sementara (1 admin, 1 dosen, 3 mahasiswa) yang dihapus setelahnya. Screenshot dilampirkan di PR #40, tidak disimpan di repository.
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Mahasiswa: draf → ubah → kirim | Tombol nonaktif bila judul < 10 karakter, draf tersimpan, judul hasil ubah ikut terkirim, form terkunci selama pengajuan aktif |
+  | Admin: tinjau → tolak/setujui | Kartu ringkasan sama dengan `/dashboard/summary`, Setujui/Tolak hanya muncul pada `UNDER_REVIEW`, tolak tanpa catatan (atau hanya spasi) dicegah, setujui tanpa catatan berhasil, detail memuat label keputusan dan aktor |
+  | Admin: pencarian dan filter | Cari nama mahasiswa, filter status `Ditolak`, rentang tanggal satu hari (inklusif) |
+  | Mahasiswa setelah keputusan | Disetujui: form disembunyikan, monitoring progres menandai "Judul Disetujui". Ditolak: dapat mengajukan ulang, riwayat memuat keduanya |
+  | Keamanan dan peran | Judul `<img onerror>` tampil sebagai teks tanpa dieksekusi, dosen diarahkan ke dashboard dan tidak melihat menu Pengajuan Judul |
+  | Kondisi basi | Pengajuan aktif dibuat dari tab lain, lalu Kirim Usulan: pesan `409` tetap tampil setelah halaman dimuat ulang |
+  | Seluler 390 px | Tanpa scroll horizontal |
+
+  Tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login dan `409` yang memang diuji.
+- **Temuan UI yang diperbaiki** dari pengujian ini:
+  - Pesan error aksi mahasiswa (mis. `409 ACTIVE_SUBMISSION_EXISTS`) langsung terhapus oleh pemuatan ulang riwayat. Error pemuatan kini dipisah dari error aksi.
+  - Kartu draf menulis "Diajukan —". Kini "Dibuat" diikuti tanggal pembuatan selama belum dikirim, dan peringatan draf tidak lagi menyatakan mahasiswa tidak dapat mengajukan.
+  - Detail admin menampilkan enum mentah (`APPROVED`) tanpa aktor. Kini memuat `GET /title-submissions/:id` dan menampilkan label keputusan beserta nama admin, mis. "Disetujui oleh Admin Prodi".
+  - Label kartu ringkasan admin menjadi "Ringkasan seluruh pengajuan" karena angkanya dari `/dashboard/summary`.
+- **Di luar scope `SBS-07` (dicatat, tidak diubah):** kartu "Pembimbing" mahasiswa masih statis "Belum ditetapkan" (`SBS-06`), dan pada lebar 390 px sidebar shell memakan ruang sehingga input cari riwayat terpotong (layout bersama).
+
+### Deploy manual `SBS-14`: `main` `cdb7a8e` dan `390486b` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dua rilis berurutan membawa perbaikan tampilan catatan dan teks panjang di halaman judul (#45 dan #46). Keduanya hanya mengubah `client/src/pages/judul/` dan dokumen, tanpa perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Setiap rilis cukup membangun ulang image `web`.
+
+| | `cdb7a8e` (#45) | `390486b` (#46) |
+|---|---|---|
+| Isi | Catatan admin dipotong 4 baris di kartu dan 2 baris di tabel, dengan tombol "Selengkapnya" | `wrap-anywhere` pada judul, abstrak, dan catatan agar teks tanpa spasi tidak melebarkan tabel |
+| Kondisi awal | `b3b6024`, repository bersih, `api`/`web`/`db` `healthy` | `cdb7a8e`, repository bersih, `api`/`web`/`db` `healthy` |
+| Titik rollback | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-b3b6024` | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-cdb7a8e` |
+| Server | `merge --ff-only`, `config --quiet`, `build web`, `up -d --no-build --wait`. Hanya `web` dibuat ulang, tanpa migration dan seed | Sama |
+| Probe read-only | `/healthz` `ok`, `/api/v1/health` `success: true`, bundle JS memuat "Selengkapnya" dan "Sembunyikan", CSS memuat `line-clamp-2` dan `line-clamp-4` | `/healthz` `ok`, `/api/v1/health` `success: true`, CSS memuat `overflow-wrap:anywhere` |
+| Log `api` (300 baris) | Tanpa `password`, `DATABASE_URL`, `JWT_SECRET`, maupun cookie sesi | Sama |
+| Smoke test domain (Project Owner) | 11:55 UTC: 13 PASS, 0 FAIL, 0 SKIP | 12:36 UTC: 13 PASS, 0 FAIL, 0 SKIP |
+| Pemeriksaan browser (Project Owner) | Menemukan catatan 493 karakter tanpa spasi melebarkan tabel riwayat, diperbaiki di #46 | Tabel dan kartu mahasiswa serta tabel dan detail admin tampil rapi dengan catatan yang sama |
+
+- **Kebersihan server:** setelah `390486b` terverifikasi, tag image rollback lama (`72dbde0`, `9e99d11`, `5d4250f`) dihapus dengan `docker image rm` per tag, tanpa `prune`. Tersisa `rollback-b3b6024` dan `rollback-cdb7a8e`.
+
+### Deploy manual `SBS-14`: `main` `b3b6024` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perbaikan `SBS-07` (#43): catatan keputusan admin tampil di halaman judul mahasiswa (UC-12). Temuannya berasal dari uji manual Project Owner di staging setelah rilis `5d4250f`.
+
+- **Kondisi awal:** server menjalankan `5d4250f`, repository bersih, dan `api`, `web`, `db` `healthy`.
+- **Cakupan perubahan:** kode yang berubah hanya `client/src/pages/judul/MahasiswaJudulView.tsx`, sisanya dokumen. Tidak ada perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Rilis cukup membangun ulang image `web`.
+- **Titik rollback:** backup `pg_dump -Fc` (permission `600`, di luar repository) dan tag image `rollback-5d4250f` untuk `api` dan `web`.
+- **Server:**
+  - `git merge --ff-only origin/main` ke `b3b6024`, lalu `config --quiet` dan `build web` berhasil.
+  - `up -d --no-build --wait`: hanya `web` yang dibuat ulang. `api` dan `db` tetap berjalan dan `healthy`. Migration dan seed tidak dijalankan.
+- **Probe read-only lewat listener loopback `web`** (header `Origin` domain, password akun seed dibaca dari `.env` tanpa dicetak):
+
+  | Skenario | Hasil |
+  |---|---|
+  | `/healthz`, `/api/v1/health` | `200 ok`, `success: true` |
+  | Bundle JS halaman `/app/judul` | Memuat teks "Catatan dari admin" dan "Catatan Admin" |
+  | Login `mhs3`, `GET /title-submissions`, logout | `200`. Dua pengajuan `REJECTED`, masing-masing dengan keputusan bercatatan dan tanpa data aktor. Logout `200` |
+
+- **Log `api`:** 300 baris terakhir tidak memuat kata `password`, `DATABASE_URL`, `JWT_SECRET`, maupun cookie sesi.
+- **Pemeriksaan browser oleh Project Owner:** catatan penolakan tampil di halaman judul `mhs3`.
+- **Smoke test domain dengan kredensial (`infra/smoke_test.py --prompt-secrets`, dari laptop Project Owner, 10:34 UTC):** 13 PASS, 0 FAIL, 0 SKIP.
+  - `tls`: TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027.
+  - `akses-staging`: masih terkunci Basic Auth, kredensial diterima.
+  - Login ADMIN, DOSEN, dan MAHASISWA: `200` dengan cookie `HttpOnly`, `SameSite=Lax`, `Secure`, `/auth/me` sesuai role, logout `200`, cookie lama ditolak `401`.
+
+### Deploy manual `SBS-14`: `main` `5d4250f` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa `SBS-07` (pengajuan dan persetujuan judul, #40) dan pembaruan dokumen.
+
+- **Kondisi awal:** server menjalankan `9e99d11`, repository bersih, dan `api`, `web`, `db` `healthy`.
+- **Cakupan perubahan:** tidak ada perubahan `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Rilis cukup membangun ulang image `api` dan `web`.
+- **Titik rollback:** backup `pg_dump -Fc` (permission `600`, di luar repository) dan tag image `rollback-9e99d11` untuk `api` dan `web`.
+- **Server:**
+  - `git merge --ff-only origin/main` ke `5d4250f`, lalu `config --quiet` dan `build` berhasil.
+  - `prisma migrate status` dari image tahap `builder`: *Database schema is up to date*. Migration dan seed tidak dijalankan.
+  - `up -d --no-build --wait`: `api`, `web`, dan `db` `healthy`. Image `migrate` dihapus tanpa `prune`.
+- **Probe read-only lewat listener loopback `web`** (header `Origin` domain, password akun seed dibaca dari `.env` tanpa dicetak):
+
+  | Skenario | Hasil |
+  |---|---|
+  | `/healthz`, `/api/v1/health` | `200 ok`, `success: true` |
+  | Login `admin`, `dosen1`, `mhs2` | `200`, role sesuai |
+  | `GET /title-submissions?pageSize=2` (admin) | `200`, `data` array, `meta: {page:1, pageSize:2, totalItems:8, totalPages:4}` |
+  | `GET /title-submissions/abc`, `?foo=1` (admin) | `400 VALIDATION_ERROR`, `details` `id` dan `foo` |
+  | `GET /title-submissions` (`dosen1`) | `403 FORBIDDEN` |
+  | `GET /title-submissions` (`mhs2`) | `200`, hanya pengajuan milik `mhs2` (`UNDER_REVIEW`) |
+  | `GET /dashboard/summary` (admin) | `titleSubmissions` ada |
+
+- **Log `api`:** 300 baris terakhir tidak memuat password akun seed, password database, `JWT_SECRET`, `DATABASE_URL`, maupun cookie sesi.
+- **Smoke test domain dengan kredensial (`infra/smoke_test.py --prompt-secrets`, dari laptop Project Owner):** 13 PASS, 0 FAIL, 0 SKIP.
+  - `tls`: TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027.
+  - `akses-staging`: masih terkunci Basic Auth, kredensial diterima.
+  - `healthz`, `spa`, `spa-deep-link`, `header-keamanan`, `api-health`, `api-tanpa-sesi` (`401`), dan `login-tanpa-origin` (`403 CSRF_INVALID`) PASS.
+  - Login ADMIN, DOSEN, dan MAHASISWA: `200` dengan cookie `HttpOnly`, `SameSite=Lax`, `Secure`, `/auth/me` sesuai role, logout `200`, cookie lama ditolak `401`.
+
+### Deploy manual `SBS-14`: `main` `9e99d11` ke server (6 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dipakai sementara sampai service `migrate` `SBS-21` tersedia.
+
+- **Kondisi awal:** server menjalankan `72dbde0` (`SBS-12`), dan database production masih kosong (belum ada tabel maupun `_prisma_migrations`). Backup `pg_dump -Fc` dan tag image rollback dibuat sebelum perubahan.
+- **Gladi lokal:** image tahap `builder` dijalankan terhadap PostgreSQL 16 sementara di network internal tanpa internet.
+  - `migrate deploy` menerapkan 2 migration.
+  - Seed dengan `NODE_ENV=production` dijalankan dua kali tanpa duplikasi (10 user, skripsi 3 `ACTIVE` + 1 `CANCELLED`).
+  - `migrate status` melaporkan *up to date*.
+- **Server:**
+  - Kedua migration (`20261130000000_init_baseline_v1_0`, `20261206000000_dcr001_thesis_cancellation`) ter-apply, dan `migrate status` melaporkan *up to date*.
+  - Seed sintetis: 1 ADMIN, 3 DOSEN, 6 MAHASISWA; skripsi 3 `ACTIVE` + 1 `CANCELLED`; `mhs1` 8 sesi `COMPLETED`.
+  - `api`, `web`, dan `db` `healthy` dengan image baru. `/healthz` `ok` dan `/api/v1/health` `success: true`.
+  - Login `admin`, `dosen1`, dan `mhs1` lewat listener loopback `web` dengan `Origin` domain: `200`, role sesuai.
+  - Service `db` tidak mem-publish port ke host.
+- **Smoke test domain tanpa kredensial (`infra/smoke_test.py`):** 3 PASS, 0 FAIL, 10 SKIP.
+  - `tls`: TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027.
+  - `redirect-https`: `301`.
+  - `akses-staging`: masih terkunci Basic Auth, sehingga sisa pemeriksaan SKIP.
+- **Smoke test domain dengan kredensial Basic Auth dan password demo (`--prompt-secrets`):** 13 PASS, 0 FAIL, 0 SKIP.
+  - `healthz`, `spa`, `spa-deep-link`, `header-keamanan` (CSP `script-src 'self'`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), dan `api-health` PASS.
+  - `api-tanpa-sesi` `401 UNAUTHENTICATED` dan `login-tanpa-origin` `403 CSRF_INVALID`.
+  - Login ADMIN, DOSEN, dan MAHASISWA lewat domain: `200` dengan cookie `HttpOnly`, `SameSite=Lax`, dan `Secure`; `/auth/me` `200` dengan role benar; logout `200`; cookie lama ditolak `401`.
+- **Perbaikan `infra/smoke_test.py`:** pada percobaan pertama, kredensial Basic Auth yang dimasukkan ditolak Nginx. Akibatnya `akses-staging` tetap PASS, sementara 10 pemeriksaan lain gagal dengan `401` yang membingungkan.
+  - Sekarang skrip memverifikasi kredensial sekali: bila ditolak, `akses-staging` FAIL dengan pesan "kredensial Basic Auth ditolak" dan pemeriksaan sisanya SKIP.
+  - Self-test baru `test_locked_staging_with_wrong_credentials_fails_clearly` gagal pada kode lama dan lulus pada kode baru (`10/10`).
+  - Dicoba ke domain dengan kredensial salah: 2 PASS, 1 FAIL (`akses-staging`), 10 SKIP.
+- **Catatan proses:** `docker compose exec` di dalam skrip heredoc SSH ikut membaca stdin, sehingga sisa skrip berhenti setelah backup. Server tidak berubah, dan langkah berikutnya diulang dengan `</dev/null`. Peringatan ini sudah dicatat di prosedur.
+
+### Verifikasi `SBS-22` PR 2: indikator tanpa aktivitas, penghitung sesi, dan kartu bimbingan (6 Desember 2026, lokal)
+
+- **Perubahan:**
+  - CLR-009: filter `GET /theses?inactive=true`, field `lastActivityAt`/`isInactive`/`completedGuidanceSchedules` di daftar, detail, dan dashboard mahasiswa, serta `inactiveTheses` (ADMIN) dan `inactiveStudents` (DOSEN).
+  - CLR-010: `GET /theses/:id/guidance-card` dan halaman cetak `/app/progres/:thesisId/kartu` (sidebar dan tombol disembunyikan saat print).
+  - Seed: `mhs1` 8 sesi selesai, `mhs5` tanpa aktivitas sejak 20 September 2026, `mhs6` skripsi dihentikan dengan judul pengganti `DRAFT`. `createdAt` skripsi seed kini memakai tanggal persetujuan judul.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `68/68` (3 test parser `inactive` baru).
+  - `npm run test:db --workspace=server` lulus `132/132`, termasuk `monitoring.test.ts` `69/69` dan skenario seed baru di `integrity.test.ts`.
+  - Tidak ada perubahan schema atau migration.
+- **Uji mutasi** (masing-masing dipulihkan setelahnya):
+
+  | Mutasi | Test gagal |
+  |---|---|
+  | `INACTIVITY_DAYS` 30 → 29 | 3 |
+  | `INACTIVITY_DAYS` 30 → 31 | 2 |
+  | Syarat `status: 'ACTIVE'` dihapus dari filter tanpa aktivitas | 1 |
+  | Event jadwal tidak dihitung sebagai aktivitas | 2 |
+  | Kartu tanpa filter `COMPLETED` | 1 |
+
+  Mutasi pertama awalnya lolos, karena fixture batas memakai konstanta yang sama dengan server. Fixture kemudian diganti ke angka tetap 29,5 dan 30,5 hari.
+- **Probe endpoint aktual (dev server + seed):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `GET /theses?inactive=true` (admin) | `200`, hanya Eko Saputra (`mhs5`) |
+  | `GET /theses?inactive=false` | `400 VALIDATION_ERROR`, `details: [{field:"inactive"}]` |
+  | `GET /dashboard/summary` admin / dosen3 | `inactiveTheses: 1` / `inactiveStudents: 1` |
+  | `GET /theses/<mhs1>/guidance-card` (mhs1) | `200`, 8 sesi urut waktu, pembimbing aktif, catatan tertaut |
+  | Kartu `mhs1` dibuka `mhs4` | `404 NOT_FOUND` |
+  | Kartu dengan query `?x=1` | `400 VALIDATION_ERROR` |
+
+- **UI (Chromium headless, 20 pemeriksaan lulus):**
+  - **Admin:** kartu "Tanpa Aktivitas" di dashboard; kolom "Sesi" (`8/8 sesi`), penanda tanpa aktivitas, tautan kartu, dan filter aktivitas di monitoring.
+  - **Dosen:** penghitung sesi dan tautan kartu di panel aksi, banner tanpa aktivitas (dosen3 untuk `mhs5`).
+  - **Mahasiswa:** `8/8` dan tautan kartu (`mhs1`), banner tanpa aktivitas (`mhs5`), skripsi dihentikan beserta alasan (`mhs6`). Kartu milik mahasiswa lain menampilkan "Skripsi tidak ditemukan".
+  - **Cetak:** dengan `emulateMedia({ media: 'print' })` sidebar dan tombol tersembunyi, dan kolom "Paraf" tersedia. Kartu juga diekspor ke PDF A4 untuk diperiksa.
+- **Catatan lingkungan:** sempat ada dua `tsx watch` berjalan bersamaan (sisa sesi sebelumnya). Server di port 3000 masih menjalankan versi mutan dari uji mutasi, sehingga satu pemeriksaan UI sempat gagal. Setelah semua proses dev dihentikan dan dijalankan ulang, probe dan UI sesuai kode. Isolasi query Prisma terhadap database dev juga mengonfirmasi hasilnya.
+
+### Verifikasi `SBS-22` PR 1: `DCR-001` penghentian skripsi (6 Desember 2026, lokal)
+
+- **Perubahan:**
+  - nilai `ThesisStatus.CANCELLED`;
+  - `sourceEvent` `THESIS_CANCELLED`;
+  - partial unique index `Thesis_one_open_per_student` (migration `20261206000000_dcr001_thesis_cancellation`);
+  - kode error `THESIS_CANCELLED` dan `THESIS_ALREADY_EXISTS`, serta helper `assertThesisWritable`;
+  - `POST /theses/:id/cancel` (ADMIN);
+  - UI: panel penghentian di monitoring admin dan banner "Dihentikan" untuk mahasiswa dan dosen.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `65/65`. Tabel kode error kontrak cocok dengan `ERROR_CODE_STATUS`.
+  - `npm run test:db --workspace=server` lulus `121/121`, termasuk `monitoring.test.ts` `59/59` dan `schema-erd.test.ts` (enum dan index baru).
+  - Self-test Python `.github/scripts` `51/51` dan `infra` `9/9` lulus. `validate_db_contract.py check-schema-and-contract` terhadap `main` lulus (2 migration valid, migration lama tidak berubah).
+  - `prisma migrate diff` antara database dev dan schema kosong (tanpa drift).
+- **Uji mutasi:**
+  - Menghapus syarat `status: 'ACTIVE'` pada `updateMany` penghentian membuat 3 test gagal (penghentian ulang, penghentian Thesis `COMPLETED`, dan request bersamaan).
+  - Menghapus index `Thesis_one_open_per_student` membuat test skripsi kedua gagal.
+  - Kode dan index dipulihkan setelahnya.
+- **Probe endpoint aktual (dev server + seed, Thesis mhs5):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `POST /theses/:id/cancel` tanpa `X-CSRF-Token` | `403 CSRF_INVALID` |
+  | `POST /theses/:id/cancel` oleh dosen1 | `403 FORBIDDEN` |
+  | Alasan `"pendek"` / body kosong | `400 VALIDATION_ERROR`, `details: [{field:"reason", message:"Alasan penghentian minimal 10 karakter"}]` / `"... wajib diisi"` |
+  | Penghentian oleh admin | `200`, `status: CANCELLED`, `currentStage` tetap `SUPERVISOR_ASSIGNED` |
+  | Penghentian ulang | `409 THESIS_CANCELLED` |
+  | `GET /theses?status=CANCELLED` dan `GET /dashboard/summary` (admin) | `totalItems: 1`; `thesisStatuses: {ACTIVE:2, COMPLETED:0, CANCELLED:1}` |
+  | `GET /theses/:id/stage-history` | Entri terakhir `THESIS_CANCELLED` dengan alasan dan aktor "Admin Prodi" |
+
+  Setelah probe, Thesis mhs5 di database dev dikembalikan ke `ACTIVE` dan entri riwayat probe dihapus.
+- **UI (Chromium headless, 12 pemeriksaan lulus):**
+  - **Admin:** kartu "Dihentikan", tombol "Hentikan" hanya pada baris aktif, dan label "Baca-saja" pada baris lain. Tombol submit nonaktif saat alasan kurang dari 10 karakter, dan panel tertutup saat "Batal".
+  - **Mahasiswa dan dosen pembimbing:** banner berisi alasan, tanggal, dan aktor. Aktivitas "Skripsi dihentikan" tampil, dan panel aksi dosen menyatakan tidak ada aksi.
+  - **Mahasiswa dengan skripsi aktif:** tanpa banner.
+  - Tidak ada respons API gagal selain `401 GET /auth/me` sebelum login.
+
+### `SBS-14`: smoke test domain (5 Desember 2026)
+
+- **Domain `https://sbs.kxrumii.my.id` (tanpa kredensial):** `tls` PASS (TLSv1.3, Let's Encrypt, berlaku sampai 17 Februari 2027), `redirect-https` PASS (`http://` → `301` ke `https://`), `akses-staging`: masih terkunci Basic Auth. Pemeriksaan lain `SKIP` karena dijalankan tanpa kredensial staging.
+- **Stack lokal mirip production** (image `web` dari `client/Dockerfile` + API development + PostgreSQL dev, `http://127.0.0.1:8080`): 11 PASS, 0 FAIL, 2 SKIP (`tls`, `redirect-https` karena bukan HTTPS). Login, `/auth/me`, logout, dan replay cookie lulus untuk `ADMIN`, `DOSEN`, `MAHASISWA`. Kontrol negatif dengan password salah: 3 FAIL (`401 INVALID_CREDENTIALS`), exit code `1`, password tidak tercetak di output.
+- **Self-test:** `python3 -m unittest discover -s infra -p 'test_*.py'`: 9 test lulus (alur lengkap, staging terkunci dengan/tanpa kredensial, CSP hilang, cookie tanpa `HttpOnly`, password salah, konfigurasi tidak valid, `--prompt-secrets`, parsing cookie).
+
+### Audit `SBS-13`: XSS, CSP, dan rate limit login (5 Desember 2026, lokal)
+
+- **Lint anti-XSS (`client/eslint.config.js`):** file uji sementara berisi `innerHTML`, `insertAdjacentHTML`, `document.write`, URL `javascript:`, dan `dangerouslySetInnerHTML` menghasilkan 5 error lint. Kode `client/src` saat ini lolos tanpa perubahan (tidak ada sink HTML).
+- **Content-Security-Policy:** image `web` di-build dari `client/Dockerfile`, dijalankan di depan API development dan PostgreSQL dev. Chromium headless (Playwright) login sebagai `admin`, `dosen1`, `mhs1` (login `200`) dan membuka semua halaman menu tiap role (17 kunjungan): 0 pelanggaran CSP, 0 error JavaScript, font Inter dan Plus Jakarta Sans termuat. Kontrol negatif: `<script>` inline dan `<img onerror>` yang disuntikkan lewat DOM tidak dieksekusi, browser mencatat 2 pelanggaran CSP. Container, image, dan proses uji dihapus setelahnya.
+- **Rate limit login (`auth.unit.test.ts`):** dengan rantai proxy production dan `TRUST_PROXY=loopback,uniquelocal`, 20 percobaan dari satu klien diteruskan, percobaan ke-21 → `429 TOO_MANY_REQUESTS`, klien lain tetap diteruskan. Mutation check: dengan `trustProxy: 1` (perilaku sebelum `SBS-14`) test gagal karena klien lain ikut terblokir.
+- **Login tiga role (`database/auth.test.ts`):** `ADMIN`, `DOSEN`, `MAHASISWA` → `200`, role benar di response login dan `/auth/me`.
+- **Suite:** `npm test`: `tests 37`, `pass 37`. `npm run test:db`: `tests 62`, `pass 62`. `typecheck` dan `lint` lulus.
+- **Temuan rendah (belum diubah):** `client/src/index.css` memuat Google Fonts dari `fonts.googleapis.com`, sehingga setiap pengunjung mengirim request (termasuk IP) ke Google. CSP mengizinkan kedua domain tersebut. Alternatifnya self-host font, yang membutuhkan dependency atau aset baru dan keputusan Project Owner.
+
+### Audit `SBS-13`: pemindaian secret dan kebersihan repository (5 Desember 2026, lokal)
+
+- **gitleaks `v8.30.1`** (ruleset bawaan + `.gitleaks.toml`) pada riwayat Git `main` `0214b48`: 60 commit dipindai, tidak ada temuan.
+- **Kontrol positif gitleaks** (direktori sementara berisi secret palsu acak): GitHub token dan `JWT_SECRET` terdeteksi oleh ruleset bawaan. Password acak di URL PostgreSQL **tidak** terdeteksi ruleset bawaan, sehingga ditambahkan aturan `postgres-url-password` (ambang entropi 3,5). Setelahnya password hex 32 dan 64 karakter terdeteksi, sedangkan placeholder (`${PG_PASSWORD}`, `<password>`, `CHANGE_ME…`) dan fixture test (`p`, `test_pass`, `SuperSecret99`) tidak.
+- **`scan_repository_hygiene.py --history`** dengan denylist privat (9 pola): bersih pada file terlacak dan seluruh riwayat. Kontrol positif terhadap catatan deploy privat menghasilkan temuan pada 8 pola tanpa mencetak isi pola atau baris yang cocok.
+- **Simulasi job CI** pada clone bersih dengan riwayat penuh: gitleaks dan skrip lulus.
+- **Unit test skrip CI:** `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`: 51 test lulus (40 validator database + 11 skrip kebersihan).
+- **Catatan:** port `18080` di `ci.yml` dan `docs/ci.md` adalah port uji CI sejak `SBS-20` dan tidak mengidentifikasi host, jadi tidak dimasukkan ke denylist. Placeholder `email@kampus.ac.id` di halaman login di-allowlist secara eksplisit.
+
+### Persiapan `SBS-14`: rantai proxy dan IP klien (5 Desember 2026, lokal)
+
+- **Temuan di staging (pemeriksaan read-only):** log akses container `web` menunjukkan `X-Forwarded-For` masuk berbentuk `<IP klien>, 127.0.0.1` dari gateway Docker. Setelah ditambah container `web`, header yang tiba di `api` berbentuk `<IP klien>, 127.0.0.1, <gateway Docker>`. Dengan `trust proxy 1` yang di-hardcode, `req.ip` selalu bernilai gateway Docker, sehingga rate limit login berlaku global.
+- **Perbaikan:** `trust proxy` dibaca dari `TRUST_PROXY` (default `1`). Container `web` meneruskan `X-Forwarded-Proto` dari proxy di depannya.
+- **Aplikasi:** `npm run typecheck` dan `npm run lint` lulus. `npm test`: `tests 36`, `pass 36`, `fail 0`, termasuk simulasi rantai production memakai IP dokumentasi (RFC 5737): `1` → gateway, `loopback,uniquelocal` dan `3` → IP klien, dan prefix `X-Forwarded-For` palsu dari klien diabaikan.
+- **Nginx (`nginxinc/nginx-unprivileged:1.30.6-alpine`, template `client/nginx.conf`):** `nginx -t` lulus. Uji fungsional dengan upstream echo sementara: tanpa header depan → `X-Forwarded-Proto: http`; dengan `X-Forwarded-For: 203.0.113.7, 127.0.0.1` dan `X-Forwarded-Proto: https` → upstream menerima `203.0.113.7, 127.0.0.1, <gateway>` dan `https`. Container dan network sementara dihapus setelah pengujian.
+
+### Verifikasi `SBS-05` (5 Desember 2026, lokal)
+
+- **Aplikasi:** `npm run typecheck`, `npm run lint`, dan `npm run build` lulus. `npm test`: `tests 30`, `pass 30`, `fail 0`.
+- **Database (PostgreSQL 16 dev, `127.0.0.1:5432`):** `db:migrate:deploy` (tidak ada migration tertunda), `db:seed`, lalu `test:db`: `tests 61`, `pass 61`, `fail 0`.
+- **Validator CI:** `test_validate_db_contract.py` 40/40 lulus. `verify-runtime-versions` = `7.10.1`. `check-schema-and-contract` (base `main` `72dbde0`): kontrak terpenuhi. `npm ci` dengan npm 10 (Node 22, sama dengan CI) tidak mengubah `package-lock.json`.
+- **Docker Compose (project sementara, `compose.yaml`, `NODE_ENV=production`):** tanpa `JWT_SECRET`, `docker compose config` gagal dengan pesan `JWT_SECRET is required`. Dengan `JWT_SECRET`, `db`, `api`, dan `web` berstatus `healthy`. Lewat Nginx: `GET /api/v1/health` → `200`; `GET /api/v1/auth/me` dan `/auth/csrf` tanpa sesi → `401 UNAUTHENTICATED`; `POST /auth/login` tanpa Origin → `403 CSRF_INVALID`; body tidak valid → `400 VALIDATION_ERROR` dengan `details` per field. Project sementara dihapus setelah pengujian.
+- **Alur login development (Vite proxy → API → PostgreSQL):** login `admin`, `dosen1`, dan `mhs1` berhasil dengan role yang benar. `Set-Cookie: sbs_session=…; Max-Age=28800; Path=/; HttpOnly; SameSite=Lax` (tanpa `Secure` di development). `/auth/me` dan `/auth/csrf` (64 karakter hex) → `200`. Logout dengan CSRF → `200`, lalu `/auth/me` → `401`. Login dengan Origin `http://127.0.0.1:5173` ditolak `403` saat `CLIENT_ORIGIN=http://localhost:5173` (pencocokan Origin persis). Karena Vite bind ke `127.0.0.1` dan README menunjuk alamat itu, default `CLIENT_ORIGIN` di `.env.example` dan `loadEnv` diselaraskan menjadi `http://127.0.0.1:5173`.
 
 ### Verifikasi `SBS-19` (30 November 2026, lokal)
 
@@ -128,3 +486,70 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Endpoint via `web`: `GET /healthz` (`200 ok`), `GET /` (`200` HTML), `GET /api/v1/health` (`200` JSON `status: "ok"`).
   - Isolasi & Runtime: `api` dan `db` `host_published=[]`, jaringan `internal` memiliki `Internal=true`, `api` memakai host DB `db:5432`, `api` berjalan sebagai `uid=1000(node)`, `web` berjalan sebagai `uid=101(nginx)` (`nginx version: nginx/1.30.6`), `nginx -t` lulus, `nginx -T` memuat `client_max_body_size 12m;` pada `location /api/`.
   - Keamanan & Persistensi: `.env` absen di image, log bebas credential, `git diff --check` bersih, `rg` bebas penyebutan host privat dan `localStorage`/`sessionStorage`; penanda sementara DB & `/app/storage/revisions` tidak bocor via `web`, bertahan setelah `restart db api` dan `up -d --force-recreate`, lalu dibersihkan sebelum `down` (tanpa `-v`).
+
+### Verifikasi `SBS-11` Monitoring Progres (4 Desember 2026, lokal)
+
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, `npm run build` lulus; `npm test` (unit allowlist query) `41/41` lulus; `npm run test:db --workspace=server` `96/96` lulus (55 baseline + 41 `monitoring.test.ts` baru terhadap PostgreSQL nyata).
+- **Smoke endpoint aktual (dev server + seed, melalui Vite proxy `http://localhost:5173/api/v1`):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `POST /auth/login` admin, dosen1, mhs1 | `200`, `csrfToken` terbit |
+  | `GET /theses` tanpa sesi | `401 UNAUTHENTICATED` |
+  | `GET /theses?pageSize=2` (admin) | `200`, `meta: {page:1, pageSize:2, totalItems:3, totalPages:2}` |
+  | `GET /theses?foo=1` | `400 VALIDATION_ERROR` (allowlist) |
+  | `GET /theses?stage=SELESAI` | `400 VALIDATION_ERROR` (enum) |
+  | `GET /theses?sort=title` | `400 VALIDATION_ERROR` (endpoint tanpa allowlist sort) |
+  | `GET /theses?supervisorId=<dosen1>` (admin) | `200`, tepat 1 skripsi dosen1 |
+  | `GET /theses` dosen1 | `200`, hanya mahasiswa bimbingan aktif (1 data) |
+  | `GET /theses` mhs1 | `200`, hanya skripsi miliknya (1 data) |
+  | `GET /theses/<skripsi-mhs4>` (sesi mhs1) | `404 NOT_FOUND` (lintas scope tidak membocorkan) |
+  | `GET /dashboard/summary` admin | `200`, agregat pengajuan + tahapan + jadwal mendatang |
+  | `GET /dashboard/summary` dosen1 | `200`, `activeStudents: 1` |
+  | `GET /dashboard/summary` mhs1 | `200`, `thesis` milik sendiri + jadwal mendatang |
+  | `GET /theses/<mhs1>/stage-history` (dosen1) | `200`, 4 entri (`TITLE_SUBMITTED` digabung dari `submittedAt`) |
+  | `POST /theses/<mhs1>/complete` (dosen1, bukan tahap REVISION) | `409 INVALID_STATE_TRANSITION` |
+  | `POST .../complete` (sesi mhs1) | `403 FORBIDDEN` (role) |
+  | `POST .../complete` tanpa Origin | `403 CSRF_INVALID` |
+  | `POST .../complete` Origin tanpa CSRF | `403 CSRF_INVALID` |
+- **Console browser (login admin/dosen/mahasiswa + dashboard & monitoring progres):** 0 error JS; permintaan `401` hanya pada `GET /auth/me` saat restore sesi sebelum login (diharapkan).
+- **Screenshot bukti UI terhubung ke API/PostgreSQL** (dilampirkan di deskripsi PR #35, tidak disimpan di repository):
+  - `admin-dashboard.jpeg`, `admin-progres.jpeg` — daftar + filter/pagination dari `GET /theses` & `/dashboard/summary`.
+  - `dosen-dashboard.jpeg`, `dosen-progres-timeline.jpeg` — ringkasan dosen + lini masa dari `GET /theses/:id/stage-history`.
+  - `mahasiswa-dashboard.jpeg`, `mahasiswa-progres-timeline.jpeg` — skripsi milik sendiri + log peristiwa dari data nyata.
+
+### Verifikasi `SBS-11` lanjutan: merge `main` + perbaikan PM (5 Desember 2026, lokal)
+
+- **Gate aplikasi:** `npm run typecheck`, `npm run lint`, `npm run build` lulus; `npm test` (unit) `59/59` lulus; `npm run test:db --workspace=server` `107/107` lulus (termasuk `monitoring.test.ts` `45/45`). Catatan: script `test:db` memakai sintaks POSIX `NODE_ENV=test …` sehingga dijalankan manual via `node --import tsx --test` pada PowerShell lokal; CI Linux menjalankannya apa adanya.
+- **Merge `origin/main` ke `issue/11-progress-monitoring`:** 10 file konflik diselesaikan (8 diambil dari `main` sebagai supersets, `features.ts` & `response.ts` disatukan manual), tanpa marker sisa; kode error frontend mengikuti `main` (`UNAUTHENTICATED`, `CSRF_INVALID`).
+- **Smoke endpoint aktual (dev server + seed, melalui Vite proxy `http://localhost:5173/api/v1`):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `POST /auth/login` admin, dosen1, mhs1 | `200`, `csrfToken` terbit |
+  | `GET /theses?stage=bukan-enum&pageSize=999` | `400 VALIDATION_ERROR`, `details` per field (`pageSize` → "Harus bilangan bulat antara 1 dan 100", `stage` → "Nilai tidak valid") |
+  | `GET /theses?foo=1` | `400 VALIDATION_ERROR`, `details: [{field:"foo", message:"Tidak dikenal oleh endpoint ini"}]` |
+  | `GET /dashboard/summary` (tanpa param) | `200`, agregat pengajuan + tahapan + jadwal mendatang |
+  | `GET /dashboard/summary?foo=1` / `?page=1` / `?q=a` / `?pageSize=10` | `400 VALIDATION_ERROR`, `details` per param ("Endpoint ini tidak menerima query parameter") |
+  | `GET /theses/<mhs1>` (sesi admin) | `200`, `sourceSubmission.decisions` ada (1 keputusan) |
+  | `GET /theses/<mhs1>` (sesi mhs1 pemilik) | `200`, `sourceSubmission.decisions` ada |
+  | `GET /theses/<mhs1>` (sesi dosen1 pembimbing) | `200`, `sourceSubmission` tanpa `decisions`, field lain (`id`/`title`/`status`/`submittedAt`/`createdAt`) tetap utuh |
+  | `POST /theses/<mhs1>/complete` tanpa Origin | `403 CSRF_INVALID` ("Origin permintaan tidak sah") |
+  | `POST /theses/<mhs1>/complete` Origin sah tanpa CSRF | `403 CSRF_INVALID` ("Token CSRF tidak ada") |
+  | `POST /theses/<mhs1>/complete` Origin + CSRF sah (admin, bukan role DOSEN) | `403 FORBIDDEN` (role) |
+
+### Verifikasi `SBS-11` perbaikan review PO (5 Desember 2026, lokal)
+
+- **Perubahan:** `supervisorId` divalidasi sebagai UUID di parser query (`400 VALIDATION_ERROR` + `details`), filter `supervisorId` hanya mencocokkan pembimbing aktif, `activeStudents` dosen hanya menghitung skripsi `ACTIVE`, dan detail `GET /theses/:id` memuat maks. 20 revisi/jadwal/catatan terbaru plus `counts` (UI mahasiswa memakai `counts`).
+- **Elemen UI tanpa fungsi dihapus:** tombol "Ekspor Laporan" di monitoring progres mahasiswa (ekspor tidak termasuk F/UC baseline) dan input "Cari berkas revisi" di dashboard mahasiswa (pencarian berkas revisi adalah scope `SBS-09` di halaman Berkas Revisi). Pencarian dan filter `SBS-11` yang terhubung ke backend tetap ada di monitoring progres admin (`GET /theses?q=...`).
+- **Gate aplikasi setelah merge `main` (termasuk guard `AppError` dari #34):** `npm run typecheck`, `npm run lint`, `npm run build` lulus; `npm test --workspace=server` `65/65` lulus; `npm run test:db --workspace=server` `111/111` lulus (`monitoring.test.ts` `49/49`).
+- **Uji mutasi:** mengembalikan filter `supervisorId` tanpa `endedAt: null` dan `activeStudents` tanpa filter `ACTIVE` membuat 2 test `monitoring.test.ts` gagal; kode dipulihkan setelahnya.
+- **Smoke endpoint aktual (dev server + seed):**
+
+  | Skenario | Hasil |
+  |---|---|
+  | `GET /theses?supervisorId=abc` (admin) | `400 VALIDATION_ERROR`, `details: [{field:"supervisorId", message:"Harus berupa UUID"}]` |
+  | `GET /theses/<mhs1>` (mhs1) | `200`, `counts: {revisions:0, guidanceSchedules:2, completedGuidanceSchedules:1, lecturerNotes:2}` |
+  | `GET /dashboard/summary` (dosen1) | `200`, `activeStudents: 1` |
+
+- **UI tiga role (Chromium headless, dashboard + monitoring progres):** tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login (pemulihan sesi, diharapkan). Kartu mahasiswa tetap menampilkan "2 Sesi, 1 Selesai", "2 Catatan", dan "8 Peristiwa" seperti sebelum perubahan.

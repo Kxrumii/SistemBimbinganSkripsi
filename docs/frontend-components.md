@@ -29,6 +29,15 @@ Dokumen ini menjelaskan komponen presentasional di `client/src/components/ui/` y
 | `ErrorState` | `message`, `onRetry?` | Kondisi gagal memuat data |
 | `RolePlaceholder` | `issue`, `items` | Kerangka halaman yang diisi paket lain |
 | `StageTimeline` | `currentStage`, `history?` | Timeline tahapan skripsi tanpa persentase |
+| `SearchInput` | `value`, `onChange`, `placeholder?` | Input pencarian daftar (dikirim sebagai query `q`) |
+| `FilterSelect` | `value`, `onChange`, `options` | Dropdown filter; nilai `'all'` berarti tanpa filter |
+| `Pagination` | `page`, `totalPages`, `totalItems`, `onChange` | Navigasi halaman server-side, tampil bila lebih dari satu halaman |
+| `GuidanceCardLink` | `thesisId`, `size?`, `label?` | Tautan ke kartu bimbingan yang dapat dicetak (CLR-010) |
+| `InactivityNotice` | `lastActivityAt`, `hint` | Penanda tanpa aktivitas lebih dari 30 hari (CLR-009) |
+| `ThesisCancelledNotice` | `reason`, `changedAt?`, `actorName?` | Pemberitahuan skripsi dihentikan prodi (`DCR-001`) |
+| `DemoDataNotice` | `issue` | Penanda halaman yang masih memakai data contoh (`client/src/mocks/`) |
+
+Komponen layout di `client/src/components/layout/`: `MainLayout` (kerangka halaman), `Sidebar` (navigasi desktop, `lg` ke atas), dan `MobileNav` (navigasi di bawah `lg`). `MainLayout` dipasang sekali di router dan merender `Sidebar` serta `MobileNav`, jadi halaman fitur tidak perlu mengimpor komponen layout.
 
 ## Button
 
@@ -184,6 +193,53 @@ import { StageTimeline } from '../../components/ui/StageTimeline';
 - Tahap sebelum `currentStage` ditandai selesai, tahap aktif disorot, sisanya belum dimulai.
 - Tanggal diambil dari `history`; jika tidak ada, ditampilkan "Sedang berjalan" atau "Belum dimulai".
 - **Tidak ada persentase, angka tahap, atau progress bar numerik** (ADR-009).
+
+## SearchInput, FilterSelect, Pagination
+
+Dipakai bersama di halaman daftar (monitoring progres, pengajuan judul). Nilai pencarian dan filter dikirim ke API sebagai query parameter; halaman berpindah lewat `page`.
+
+```tsx
+<SearchInput value={q} onChange={setQ} placeholder="Cari judul atau mahasiswa..." />
+<FilterSelect
+  value={status}
+  onChange={setStatus}
+  options={[{ value: 'all', label: 'Semua status' }, { value: 'ACTIVE', label: 'Aktif' }]}
+/>
+<Pagination page={page} totalPages={meta.totalPages} totalItems={meta.total} onChange={setPage} />
+```
+
+- `FilterSelect` memakai `max-w-full` agar tidak melebar di layar kecil.
+- `Pagination` tidak dirender bila `totalPages` ≤ 1.
+
+## GuidanceCardLink, InactivityNotice, ThesisCancelledNotice
+
+```tsx
+<GuidanceCardLink thesisId={thesis.id} />
+<InactivityNotice lastActivityAt={thesis.lastActivityAt} hint="Hubungi mahasiswa bimbingan Anda." />
+<ThesisCancelledNotice reason={cancel.reason} changedAt={cancel.changedAt} actorName={cancel.actorName} />
+```
+
+- `InactivityNotice` hanya indikator (CLR-009): sistem tidak menegur atau memblokir apa pun.
+- `ThesisCancelledNotice` ditampilkan di atas riwayat; data skripsi tetap baca-saja.
+
+## DemoDataNotice
+
+Pasang satu kali di bawah header halaman yang datanya masih dari `client/src/mocks/demoData.ts`. Tombol yang belum menyimpan apa pun diberi `disabled`.
+
+```tsx
+<DemoDataNotice issue="SBS-08" />
+```
+
+Saat halaman sudah terhubung ke API, hapus `DemoDataNotice`, impor `mocks/demoData`, dan atribut `disabled` tersebut.
+
+## MobileNav
+
+Navigasi di bawah breakpoint `lg` (1024px): tombol hamburger mengambang di kiri atas dan drawer berisi menu dari `getNavItems(role)` (`client/src/config/navigation.ts`), sama dengan `Sidebar`.
+
+- Drawer tertutup saat pindah halaman, menekan Esc, klik backdrop, atau layar melebar ke `lg`.
+- Selama drawer terbuka, fokus keyboard berputar di tombol hamburger dan isi drawer, dan scroll halaman dikunci. Saat ditutup, fokus kembali ke tombol hamburger.
+- Tombol dan drawer memakai `print:hidden`, jadi tidak ikut tercetak (misalnya kartu bimbingan).
+- Konten utama diberi `pt-16 lg:pt-8` di `MainLayout` agar tidak tertutup tombol hamburger.
 
 ## Contoh komposisi halaman
 

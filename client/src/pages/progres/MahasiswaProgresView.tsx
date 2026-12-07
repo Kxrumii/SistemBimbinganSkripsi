@@ -2,37 +2,57 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Download,
   FileText,
   MessageSquare,
   Search,
   UploadCloud,
   User,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
+import { InactivityNotice } from '../../components/ui/InactivityNotice';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StageTimeline } from '../../components/ui/StageTimeline';
-import { formatDateTime, formatDate } from '../../lib/format';
-import { cn } from '../../lib/utils';
+import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
+import { useApiData } from '../../hooks/useApiData';
+import { formatDateTime, formatDate, formatFileSize } from '../../lib/format';
+import { MIN_GUIDANCE_SESSIONS, PROGRESS_STEPS, SCHEDULE_STATUS_LABEL } from '../../lib/labels';
 import {
-  DEMO_ACTIVITIES,
-  DEMO_SCHEDULES,
-  DEMO_STAGE_HISTORY,
-  DEMO_THESIS,
-  type DemoActivity,
-  type DemoActivityType,
-} from '../../mocks/demoData';
+  fetchDashboardSummary,
+  fetchStageHistory,
+  fetchThesis,
+  findCancellation,
+  THESIS_CANCELLED_EVENT,
+  toTimelineEntries,
+  type StageHistoryEntry,
+  type ThesisDetailView,
+} from '../../lib/monitoringApi';
+import type { ProgressStep } from '../../types';
+import { cn } from '../../lib/utils';
 
-const ACTIVITY_META: Record<DemoActivityType, { label: string; icon: typeof Calendar; color: string }> = {
+type ActivityType = 'judul' | 'jadwal' | 'revisi' | 'catatan';
+
+interface Activity {
+  id: string;
+  type: ActivityType;
+  title: string;
+  actorName: string;
+  occurredAt: string;
+  description: string;
+}
+
+const ACTIVITY_META: Record<ActivityType, { label: string; icon: typeof Calendar; color: string }> = {
   catatan: { label: 'Catatan', icon: MessageSquare, color: 'emerald' },
   revisi: { label: 'Revisi', icon: UploadCloud, color: 'blue' },
   jadwal: { label: 'Jadwal', icon: Calendar, color: 'amber' },
   judul: { label: 'Judul', icon: CheckCircle2, color: 'primary' },
 };
 
-const FILTERS: { key: 'semua' | DemoActivityType; label: string }[] = [
+const FILTERS: { key: 'semua' | ActivityType; label: string }[] = [
   { key: 'semua', label: 'Semua' },
   { key: 'judul', label: 'Judul' },
   { key: 'jadwal', label: 'Jadwal' },
@@ -40,9 +60,17 @@ const FILTERS: { key: 'semua' | DemoActivityType; label: string }[] = [
   { key: 'catatan', label: 'Catatan' },
 ];
 
-const UPCOMING_STATUS = new Set(['PENDING', 'RESCHEDULE_PROPOSED', 'CONFIRMED']);
-
 type TimeFilter = 'all' | '30d' | 'month';
+
+function stageLabel(stage: ProgressStep): string {
+  return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
+}
+
+function stageActivityType(stage: ProgressStep): ActivityType {
+  if (stage === 'GUIDANCE_IN_PROGRESS') return 'jadwal';
+  if (stage === 'REVISION_IN_PROGRESS') return 'revisi';
+  return 'judul';
+}
 
 function withinTimeFilter(occurredAt: string, timeFilter: TimeFilter): boolean {
   if (timeFilter === 'all') return true;
@@ -54,43 +82,159 @@ function withinTimeFilter(occurredAt: string, timeFilter: TimeFilter): boolean {
   return time >= startOfMonth;
 }
 
+/**
+ * Log peristiwa diturunkan dari data nyata: riwayat tahap, jadwal bimbingan,
+ * unggahan revisi, dan catatan dosen milik skripsi mahasiswa bersangkutan.
+ */
+function buildActivities(
+  detail: ThesisDetailView,
+  history: StageHistoryEntry[],
+): Activity[] {
+  const items: Activity[] = [];
+
+  for (const entry of history) {
+    const cancelled = entry.sourceEvent === THESIS_CANCELLED_EVENT;
+    items.push({
+      id: `stage-${entry.changedAt}-${entry.sourceEvent}`,
+      type: stageActivityType(entry.stage),
+      title: cancelled ? 'Skripsi dihentikan' : `Tahap ${stageLabel(entry.stage)}`,
+      actorName: entry.actor?.name ?? 'Sistem',
+      occurredAt: entry.changedAt,
+      description: cancelled
+        ? `Dihentikan oleh program studi. Alasan: ${entry.note ?? '-'}`
+        : `Tahap tercatat otomatis dari peristiwa ${entry.sourceEvent}.`,
+    });
+  }
+
+  for (const schedule of detail.guidanceSchedules) {
+    items.push({
+      id: `schedule-${schedule.id}`,
+      type: 'jadwal',
+      title: `Jadwal bimbingan ${SCHEDULE_STATUS_LABEL[schedule.status].toLowerCase()}`,
+      actorName: detail.studentName,
+      occurredAt: schedule.createdAt,
+      description: `${schedule.topic} — ${formatDateTime(schedule.scheduledAt)} WIB.`,
+    });
+  }
+
+  for (const revision of detail.revisions) {
+    items.push({
+      id: `revision-${revision.id}`,
+      type: 'revisi',
+      title: `Berkas revisi Versi ${revision.versionNumber} diunggah`,
+      actorName: revision.uploadedBy.name,
+      occurredAt: revision.uploadedAt,
+      description: `${revision.originalFileName} (${formatFileSize(revision.fileSizeBytes)}).${
+        revision.summaryOfChanges ? ` ${revision.summaryOfChanges}` : ''
+      }`,
+    });
+  }
+
+  for (const note of detail.lecturerNotes) {
+    items.push({
+      id: `note-${note.id}`,
+      type: 'catatan',
+      title: 'Catatan dosen ditambahkan',
+      actorName: note.author.name,
+      occurredAt: note.createdAt,
+      description: note.content,
+    });
+  }
+
+  return items.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+}
+
 export function MahasiswaProgresView() {
-  const [activityFilter, setActivityFilter] = useState<'semua' | DemoActivityType>('semua');
+  const [activityFilter, setActivityFilter] = useState<'semua' | ActivityType>('semua');
   const [query, setQuery] = useState('');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
 
-  const thesis = DEMO_THESIS;
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+  const thesisId = summaryHook.data?.role === 'MAHASISWA' ? (summaryHook.data.thesis?.id ?? null) : null;
 
-  const activities: DemoActivity[] = [...DEMO_ACTIVITIES].sort(
-    (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
+  const detailHook = useApiData(
+    () => (thesisId ? fetchThesis(thesisId) : Promise.resolve(null)),
+    [thesisId],
+  );
+  const historyHook = useApiData(
+    () => (thesisId ? fetchStageHistory(thesisId) : Promise.resolve(null)),
+    [thesisId],
   );
 
-  const thesisSchedules = DEMO_SCHEDULES.filter((schedule) => schedule.thesisId === thesis.id);
-  const upcomingSchedules = thesisSchedules.filter(
-    (schedule) =>
-      UPCOMING_STATUS.has(schedule.status) &&
-      new Date(schedule.scheduledAt).getTime() >= Date.now(),
+  const detail = detailHook.data;
+  const historyResult = historyHook.data;
+
+  const activities = useMemo(
+    () => (detail && historyResult ? buildActivities(detail, historyResult.history) : []),
+    [detail, historyResult],
   );
 
+  if (summaryHook.loading || (thesisId !== null && (detailHook.loading || historyHook.loading))) {
+    return <LoadingState label="Memuat progres skripsi..." />;
+  }
+  const firstError = summaryHook.error ?? detailHook.error ?? historyHook.error;
+  if (firstError) {
+    return (
+      <ErrorState
+        message={firstError}
+        onRetry={() => {
+          summaryHook.reload();
+          detailHook.reload();
+          historyHook.reload();
+        }}
+      />
+    );
+  }
+
+  const summary = summaryHook.data;
+  if (!summary || summary.role !== 'MAHASISWA') return null;
+
+  const thesis = summary.thesis;
+  if (!thesis || !detail || !historyResult) {
+    return (
+      <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
+        <PageHeader
+          eyebrow="Pelacakan Tahapan & Audit"
+          title="Monitoring Progres"
+          description="Tahapan skripsi akan muncul di sini setelah judul disetujui."
+        />
+        <EmptyState
+          title="Belum ada skripsi aktif"
+          description="Lini masa tahapan dan log peristiwa akan tampil setelah judul Anda disetujui."
+        />
+      </div>
+    );
+  }
+
+  const upcomingSchedules = summary.upcomingSchedules;
   const latestActivity = activities[0];
+  // Detail hanya memuat item terbaru per jenis; total lengkap diambil dari `counts`.
+  const totalActivities =
+    (historyResult?.history.length ?? 0) +
+    detail.counts.guidanceSchedules +
+    detail.counts.revisions +
+    detail.counts.lecturerNotes;
+  const isTruncated = totalActivities > activities.length;
 
   const summaryCards = [
     {
       label: 'Total Aktivitas',
-      value: String(activities.length),
+      value: String(totalActivities),
       unit: 'Peristiwa',
-      hint: 'Log append-only dari aktivitas sistem',
+      hint: isTruncated
+        ? `Log menampilkan ${activities.length} peristiwa terbaru`
+        : 'Log append-only dari aktivitas sistem',
       icon: FileText,
       iconClassName: 'text-primary',
     },
     {
-      label: 'Sesi Bimbingan',
-      value: String(thesisSchedules.length),
-      unit: 'Pertemuan',
+      label: 'Sesi Bimbingan Selesai',
+      value: `${detail.counts.completedGuidanceSchedules}/${MIN_GUIDANCE_SESSIONS}`,
+      unit: 'Sesi',
       hint:
         upcomingSchedules.length > 0
-          ? `${upcomingSchedules.length} terkonfirmasi berikutnya`
-          : 'Belum ada jadwal berikutnya',
+          ? `Minimal ${MIN_GUIDANCE_SESSIONS} sesi • ${upcomingSchedules.length} terjadwal berikutnya`
+          : `Minimal ${MIN_GUIDANCE_SESSIONS} sesi • belum ada jadwal berikutnya`,
       icon: Calendar,
       iconClassName: 'text-primary',
     },
@@ -117,35 +261,44 @@ export function MahasiswaProgresView() {
     );
   });
 
+  const timelineEntries = toTimelineEntries(historyResult.history);
+  const cancellation = thesis.status === 'CANCELLED' ? findCancellation(historyResult.history) : null;
+
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
+    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
       <PageHeader
         eyebrow="Pelacakan Tahapan & Audit"
         title="Monitoring Progres"
         description="Visualisasi milestone akademik dan log peristiwa otomatis yang tercatat secara atomik dari aktivitas pengajuan, jadwal, revisi, dan anotasi dosen."
-        actions={
-          <button className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold shadow-sm hover:bg-slate-50 transition-colors">
-            <Download size={16} /> Ekspor Laporan
-          </button>
-        }
+        actions={<GuidanceCardLink thesisId={thesis.id} size="md" />}
       />
+
+      {thesis.isInactive && <InactivityNotice lastActivityAt={thesis.lastActivityAt} hint={'Juknis C.6.b: laporkan perkembangan kepada pembimbing minimal sebulan sekali, misalnya dengan mengajukan jadwal bimbingan atau mengunggah revisi.'} />}
+
+      {thesis.status === 'CANCELLED' && (
+        <ThesisCancelledNotice
+          reason={cancellation?.note ?? null}
+          changedAt={cancellation?.changedAt}
+          actorName={cancellation?.actor?.name}
+        />
+      )}
 
       {/* ================= STAGE TIMELINE ================= */}
       <Card
         title="Lini Masa Tahapan Skripsi"
         description="Tahapan mengikuti riwayat stage skripsi. Tidak ada persentase progres."
       >
-        <StageTimeline currentStage={thesis.currentStage} history={DEMO_STAGE_HISTORY} />
+        <StageTimeline currentStage={thesis.currentStage} history={timelineEntries} />
       </Card>
 
       {/* ================= METRICS GRID ================= */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
         {summaryCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.label}
-              className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between"
+              className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm flex flex-col justify-between"
             >
               <div className="flex justify-between items-center mb-4">
                 <span className="text-sm font-semibold text-slate-500">{card.label}</span>
@@ -189,8 +342,8 @@ export function MahasiswaProgresView() {
             ))}
           </div>
 
-          <div className="flex items-center gap-3 w-full lg:w-auto">
-            <div className="relative w-full lg:w-64">
+          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+            <div className="relative w-full sm:w-64 lg:w-64">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
                 type="text"
