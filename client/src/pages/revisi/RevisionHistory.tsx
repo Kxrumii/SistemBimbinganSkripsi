@@ -105,7 +105,7 @@ export function RevisionHistory({ thesisId, latestVersion, emptyDescription }: R
       render: (revision) => {
         const isPdf = revision.mimeType === 'application/pdf';
         return (
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-[220px]">
             <div
               className={cn(
                 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
