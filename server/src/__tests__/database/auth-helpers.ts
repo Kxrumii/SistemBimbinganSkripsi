@@ -1,4 +1,4 @@
-﻿import type { Express } from 'express';
+import type { Express } from 'express';
 import request from 'supertest';
 import { getPrismaClient } from '../../database/prisma.js';
 import type { UserRole, UserStatus } from '../../generated/prisma/enums.js';
