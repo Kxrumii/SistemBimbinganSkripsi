@@ -144,11 +144,16 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
         summaryOfChanges: 'Perbaikan Bab 1',
         studentId: otherStudent.id,
         authorId: otherStudent.id,
+        versionNumber: '99',
+        thesisId: concurrentThesisId,
       },
     );
 
     assert.equal(first.status, 201, JSON.stringify(first.body));
+    // versionNumber dan thesisId dari body diabaikan (RBAC-06).
     assert.equal(first.body.data.versionNumber, 1);
+    assert.equal(first.body.data.thesisId, thesisId);
+    assert.equal(await prisma.revision.count({ where: { thesisId: concurrentThesisId } }), 0);
     assert.equal(first.body.data.uploadedById, student.id);
     assert.equal(first.body.data.summaryOfChanges, 'Perbaikan Bab 1');
     assert.equal('storedFileName' in first.body.data, false);
@@ -563,6 +568,37 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
     const newDownload = await replacementSession.agent.get(`${BASE}/revisions/${created.body.data.id}/download`);
     assert.equal(newList.status, 200);
     assert.equal(newDownload.status, 200);
+  });
+
+  it('RBAC-08: riwayat dan unduhan revisi lama tetap dapat diakses setelah skripsi COMPLETED atau CANCELLED', async () => {
+    const owner = await makeUser(suffix, 'mhs-final-baca-sbs09', 'MAHASISWA');
+    const ownThesis = await makeThesis(owner.id, 'Skripsi Final Baca SBS-09');
+    await assignSupervisor(ownThesis.id);
+    const ownerSession = await loginAs(app, ORIGIN, owner.email);
+    const created = await upload(ownThesis.id, ownerSession, PDF, 'sebelum-final.pdf', 'application/pdf');
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+
+    for (const status of ['COMPLETED', 'CANCELLED'] as const) {
+      await prisma.thesis.update({ where: { id: ownThesis.id }, data: { status } });
+
+      for (const [label, session] of [
+        ['mahasiswa pemilik', ownerSession],
+        ['dosen pembimbing aktif', supervisorSession],
+        ['ADMIN', adminSession],
+      ] as const) {
+        const list = await session.agent.get(`${BASE}/theses/${ownThesis.id}/revisions`);
+        const download = await session.agent.get(`${BASE}/revisions/${created.body.data.id}/download`);
+        assert.equal(list.status, 200, `${status} ${label}: daftar`);
+        assert.equal(list.body.meta.totalItems, 1, `${status} ${label}: jumlah`);
+        assert.equal(download.status, 200, `${status} ${label}: unduh`);
+      }
+
+      const rejected = await upload(ownThesis.id, ownerSession, PDF, 'sesudah-final.pdf', 'application/pdf');
+      assert.equal(rejected.status, 409);
+      assert.equal(rejected.body.error?.code, status === 'COMPLETED' ? 'THESIS_COMPLETED' : 'THESIS_CANCELLED');
+    }
+
+    assert.equal(await prisma.revision.count({ where: { thesisId: ownThesis.id } }), 1);
   });
 
   it('dosen tidak dapat mengunggah revisi (403)', async () => {

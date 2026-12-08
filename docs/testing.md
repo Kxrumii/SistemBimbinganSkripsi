@@ -143,7 +143,7 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 - **Gate aplikasi:**
   - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
   - `npm test --workspace=server` lulus `220/220`, juga tanpa `DATABASE_URL`. Bagian revisi: `revisions.test.ts` `16/16`, `revision.routes.test.ts` `5/5`, `revision.auth.integration.test.ts` `5/5`.
-  - `npm run test:db --workspace=server` lulus `232/232`, termasuk `database/revisions.api.test.ts` `20/20`. Enam test baru gagal pada kode sebelum perbaikan (ID bukan UUID, berkas kosong, ZIP/DOCM/PDF terpotong, urutan `404`, nama UTF-8, dan `to` hari ini).
+  - `npm run test:db --workspace=server` lulus `233/233`, termasuk `database/revisions.api.test.ts` `21/21`. Enam test baru gagal pada kode sebelum perbaikan (ID bukan UUID, berkas kosong, ZIP/DOCM/PDF terpotong, urutan `404`, nama UTF-8, dan `to` hari ini).
   - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host dan `gitleaks git`: bersih.
   - Tidak ada perubahan schema atau migration.
 - **Persistensi (F5-08):** 22 versi milik `mhs1` diunduh lewat API dan dihitung SHA-256-nya. Container PostgreSQL dev direstart, lalu proses API direstart. Jumlah record, nomor versi, status unduhan (`200`), dan hash isi berkas identik sebelum dan sesudah.
