@@ -158,7 +158,7 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   | 22 versi | `Pagination` dua halaman; halaman 2 berisi Versi 2 dan 1 tanpa penanda "Terbaru" |
   | Dosen pembimbing | Melihat riwayat dan mengunduh; tanpa input berkas maupun tombol unggah |
   | `mhs4` tanpa pembimbing, `mhs6` dihentikan | Pesan alasan, tanpa input berkas |
-  | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal halaman |
+  | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal halaman. Di 375 px tabel riwayat bergulir di dalam kartunya, dan kolom berkas tetap selebar minimal 220 px sehingga nama berkas terbaca |
   | Nama berkas `<img src=x onerror=alert(1)>.pdf` dan ringkasan `<script>` | Tampil sebagai teks, tanpa elemen `img` dan tanpa dialog (SEC-06) |
 
   Revisi uji dan berkasnya dihapus dari database dev dan `server/storage/revisions/` setelahnya. Screenshot dilampirkan di PR #50, tidak disimpan di repository.
