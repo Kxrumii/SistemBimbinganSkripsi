@@ -168,8 +168,8 @@ Dipakai untuk halaman yang kerangkanya disiapkan SBS-12 tetapi isinya dikerjakan
 
 ```tsx
 <RolePlaceholder
-  issue="SBS-09 (Package 5)"
-  items={['Daftar revisi mahasiswa bimbingan', 'Unduh berkas revisi']}
+  issue="SBS-06 (Package 3)"
+  items={['Tabel daftar pengguna (Nama, Email, Role, Status)', 'Form tambah dan edit akun pengguna']}
 />
 ```
 
