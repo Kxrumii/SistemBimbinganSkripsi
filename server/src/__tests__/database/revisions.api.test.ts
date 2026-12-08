@@ -13,7 +13,14 @@ import {
   makeThesis,
   makeUser,
 } from './auth-helpers.js';
-import { DOCX_MIME, createDocxBuffer, createPdfBuffer } from '../revision-fixtures.js';
+import {
+  DOCX_MIME,
+  createDocmBuffer,
+  createDocxBuffer,
+  createPdfBuffer,
+  createPlainZipBuffer,
+  createTruncatedPdfBuffer,
+} from '../revision-fixtures.js';
 
 const prisma = getPrismaClient();
 const suffix = `.sbs09-${randomUUID()}@test.example.test`;
@@ -36,6 +43,8 @@ let cancelledSession: Awaited<ReturnType<typeof loginAs>>;
 let admin: Awaited<ReturnType<typeof makeUser>>;
 let supervisor: Awaited<ReturnType<typeof makeUser>>;
 let studentSession: Awaited<ReturnType<typeof loginAs>>;
+let supervisorSession: Awaited<ReturnType<typeof loginAs>>;
+let adminSession: Awaited<ReturnType<typeof loginAs>>;
 let otherSession: Awaited<ReturnType<typeof loginAs>>;
 let thesisId = '';
 let concurrentThesisId = '';
@@ -106,6 +115,8 @@ before(async () => {
   completedSession = await loginAs(app, ORIGIN, completedStudent.email);
   cancelledSession = await loginAs(app, ORIGIN, cancelledStudent.email);
   otherSession = await loginAs(app, ORIGIN, otherStudent.email);
+  supervisorSession = await loginAs(app, ORIGIN, supervisor.email);
+  adminSession = await loginAs(app, ORIGIN, admin.email);
 
   assert.equal(studentSession.res.status, 200, 'Login mahasiswa harus berhasil');
   assert.equal(otherSession.res.status, 200, 'Login mahasiswa lain harus berhasil');
@@ -171,7 +182,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
     assert.equal(history.length, 1);
   });
 
-  it('RBAC-06: mahasiswa pemilik dapat mengunduh berkas revisinya', async () => {
+  it('F5-01: mahasiswa pemilik dapat mengunduh berkas revisinya', async () => {
     const revision = await prisma.revision.findFirst({
       where: { thesisId, versionNumber: 1 },
     });
@@ -228,7 +239,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
     assert.equal(response.body.error?.code, 'UNSUPPORTED_FILE_TYPE');
   });
 
-  it('F5-06: membersihkan file ketika insert database gagal setelah file ditulis', async () => {
+  it('F5-07: membersihkan file ketika insert database gagal setelah file ditulis', async () => {
     await prisma.$executeRawUnsafe(`
       CREATE OR REPLACE FUNCTION sbs09_fail_revision_insert()
       RETURNS trigger
@@ -334,6 +345,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
   });
 
   it('RBAC-08: menolak upload ketika skripsi berstatus COMPLETED atau CANCELLED', async () => {
+    const filesBefore = (await fs.readdir(uploadDir)).sort();
     const completed = await makeThesis(completedStudent.id, 'Skripsi Selesai SBS-09');
     await assignSupervisor(completed.id);
     await prisma.thesis.update({
@@ -349,6 +361,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
       'application/pdf',
     );
     assert.equal(completedResponse.status, 409, JSON.stringify(completedResponse.body));
+    assert.equal(completedResponse.body.error?.code, 'THESIS_COMPLETED');
 
     const cancelled = await makeThesis(cancelledStudent.id, 'Skripsi Batal SBS-09');
     await assignSupervisor(cancelled.id);
@@ -365,5 +378,187 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
       'application/pdf',
     );
     assert.equal(cancelledResponse.status, 409, JSON.stringify(cancelledResponse.body));
+    assert.equal(cancelledResponse.body.error?.code, 'THESIS_CANCELLED');
+    assert.equal(
+      await prisma.revision.count({ where: { thesisId: { in: [completed.id, cancelled.id] } } }),
+      0,
+    );
+    assert.deepEqual((await fs.readdir(uploadDir)).sort(), filesBefore, 'Tidak boleh ada berkas tertinggal');
+  });
+
+  it('F5-01: tahap maju ke REVISION_IN_PROGRESS sekali dengan satu histori (CLR-002)', async () => {
+    const thesis = await prisma.thesis.findUniqueOrThrow({
+      where: { id: thesisId },
+      select: { currentStage: true },
+    });
+    assert.equal(thesis.currentStage, 'REVISION_IN_PROGRESS');
+    assert.equal(
+      await prisma.thesisStageHistory.count({
+        where: { thesisId, sourceEvent: 'FIRST_REVISION_UPLOADED' },
+      }),
+      1,
+    );
+    assert.equal(
+      await prisma.thesisStageHistory.count({ where: { thesisId, stage: 'REVISION_IN_PROGRESS' } }),
+      1,
+      'Upload berikutnya tidak menambah histori tahap',
+    );
+  });
+
+  it('F5-01: dosen pembimbing aktif dan ADMIN dapat membaca daftar dan mengunduh', async () => {
+    const latest = await prisma.revision.findFirstOrThrow({
+      where: { thesisId },
+      orderBy: { versionNumber: 'desc' },
+    });
+
+    for (const session of [supervisorSession, adminSession]) {
+      const list = await session.agent.get(`${BASE}/theses/${thesisId}/revisions?page=1&pageSize=2`);
+      assert.equal(list.status, 200, JSON.stringify(list.body));
+      assert.equal(list.body.meta.page, 1);
+      assert.equal(list.body.meta.pageSize, 2);
+      assert.ok(list.body.meta.totalItems >= 2);
+      assert.equal(list.body.data.length, 2);
+      assert.equal(list.body.data[0].versionNumber, latest.versionNumber, 'Urut dari versi terbaru');
+      assert.ok(list.body.data.every((item: Record<string, unknown>) => !('storedFileName' in item)));
+
+      const download = await session.agent.get(`${BASE}/revisions/${latest.id}/download`);
+      assert.equal(download.status, 200);
+      assert.match(String(download.headers['content-disposition']), /^attachment; /);
+    }
+  });
+
+  it('daftar revisi memakai filter from/to dan menolak query di luar allowlist', async () => {
+    const future = await studentSession.agent.get(
+      `${BASE}/theses/${thesisId}/revisions?from=2099-01-01T00:00:00.000Z`,
+    );
+    assert.equal(future.status, 200);
+    assert.equal(future.body.meta.totalItems, 0);
+
+    const reversed = await studentSession.agent.get(
+      `${BASE}/theses/${thesisId}/revisions?from=2026-12-10T00:00:00.000Z&to=2026-12-01T00:00:00.000Z`,
+    );
+    assert.equal(reversed.status, 400);
+    assert.equal(reversed.body.error.details[0].field, 'from');
+
+    const unknown = await studentSession.agent.get(`${BASE}/theses/${thesisId}/revisions?versionNumber=1`);
+    assert.equal(unknown.status, 400);
+    assert.equal(unknown.body.error.details[0].field, 'versionNumber');
+  });
+
+  it('ID bukan UUID dibalas 400 VALIDATION_ERROR dengan details di ketiga endpoint', async () => {
+    const list = await studentSession.agent.get(`${BASE}/theses/bukan-uuid/revisions`);
+    const download = await studentSession.agent.get(`${BASE}/revisions/bukan-uuid/download`);
+    const created = await upload('bukan-uuid', studentSession, PDF, 'x.pdf', 'application/pdf');
+
+    for (const response of [list, download, created]) {
+      assert.equal(response.status, 400, JSON.stringify(response.body));
+      assert.equal(response.body.error.code, 'VALIDATION_ERROR');
+      assert.equal(response.body.error.details[0].field, 'id');
+    }
+  });
+
+  it('berkas tidak ada atau 0 byte dibalas 400 VALIDATION_ERROR pada field file', async () => {
+    const noFile = await studentSession.agent
+      .post(`${BASE}/theses/${thesisId}/revisions`)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', studentSession.csrf)
+      .field('summaryOfChanges', 'Tanpa berkas');
+    const empty = await upload(thesisId, studentSession, Buffer.alloc(0), 'kosong.pdf', 'application/pdf');
+
+    for (const response of [noFile, empty]) {
+      assert.equal(response.status, 400, JSON.stringify(response.body));
+      assert.equal(response.body.error.code, 'VALIDATION_ERROR');
+      assert.equal(response.body.error.details[0].field, 'file');
+    }
+  });
+
+  it('F5-04: ZIP biasa, DOCM, PDF terpotong, ekstensi, dan MIME di luar allowlist dibalas 415', async () => {
+    const countBefore = await prisma.revision.count({ where: { thesisId } });
+    const cases: Array<[Buffer, string, string]> = [
+      [createPlainZipBuffer(), 'arsip.docx', DOCX_MIME],
+      [createDocmBuffer(), 'makro.docx', DOCX_MIME],
+      [createTruncatedPdfBuffer(), 'terpotong.pdf', 'application/pdf'],
+      [PDF, 'bab-1.doc', 'application/msword'],
+      [PDF, 'bab-1.pdf', 'application/zip'],
+      [DOCX, 'bab-1.pdf', 'application/pdf'],
+    ];
+
+    for (const [buffer, filename, contentType] of cases) {
+      const response = await upload(thesisId, studentSession, buffer, filename, contentType);
+      assert.equal(response.status, 415, `${filename}: ${JSON.stringify(response.body)}`);
+      assert.equal(response.body.error.code, 'UNSUPPORTED_FILE_TYPE');
+    }
+
+    assert.equal(await prisma.revision.count({ where: { thesisId } }), countBefore);
+  });
+
+  it('RBAC-07: upload ke skripsi orang lain dibalas 404 apa pun isi berkasnya', async () => {
+    for (const buffer of [PDF, Buffer.from('bukan pdf')]) {
+      const response = await upload(thesisId, otherSession, buffer, 'x.pdf', 'application/pdf');
+      assert.equal(response.status, 404, JSON.stringify(response.body));
+    }
+  });
+
+  it('nama berkas UTF-8 tersimpan utuh dan dikirim lewat filename*', async () => {
+    const name = 'Revisi Bab 3 – Ünïcödé 日本.pdf';
+    const created = await upload(thesisId, studentSession, PDF, name, 'application/pdf');
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.data.originalFileName, name);
+
+    const download = await studentSession.agent.get(`${BASE}/revisions/${created.body.data.id}/download`);
+    assert.equal(download.status, 200);
+    const disposition = String(download.headers['content-disposition']);
+    const encoded = /filename\*=UTF-8''(.+)$/.exec(disposition)?.[1] ?? '';
+    assert.equal(decodeURIComponent(encoded), name);
+    assert.equal(Number(download.headers['content-length']), PDF.length);
+  });
+
+  it('upload tanpa pembimbing aktif dibalas 409 SUPERVISOR_REQUIRED tanpa berkas tertinggal', async () => {
+    const owner = await makeUser(suffix, 'mhs-tanpa-pembimbing-sbs09', 'MAHASISWA');
+    const ownThesis = await makeThesis(owner.id, 'Skripsi Tanpa Pembimbing SBS-09');
+    const session = await loginAs(app, ORIGIN, owner.email);
+    const filesBefore = (await fs.readdir(uploadDir)).sort();
+
+    const response = await upload(ownThesis.id, session, PDF, 'tanpa-pembimbing.pdf', 'application/pdf');
+    assert.equal(response.status, 409, JSON.stringify(response.body));
+    assert.equal(response.body.error.code, 'SUPERVISOR_REQUIRED');
+    assert.deepEqual((await fs.readdir(uploadDir)).sort(), filesBefore);
+    assert.equal(await prisma.revision.count({ where: { thesisId: ownThesis.id } }), 0);
+  });
+
+  it('RBAC-07: mantan pembimbing kehilangan akses, pembimbing pengganti mendapatkannya', async () => {
+    const owner = await makeUser(suffix, 'mhs-ganti-pembimbing-sbs09', 'MAHASISWA');
+    const ownThesis = await makeThesis(owner.id, 'Skripsi Ganti Pembimbing SBS-09');
+    await assignSupervisor(ownThesis.id);
+    const ownerSession = await loginAs(app, ORIGIN, owner.email);
+    const created = await upload(ownThesis.id, ownerSession, PDF, 'sebelum-ganti.pdf', 'application/pdf');
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+
+    const replacement = await makeUser(suffix, 'dosen-pengganti-sbs09', 'DOSEN');
+    await prisma.$transaction([
+      prisma.supervisorAssignment.updateMany({
+        where: { thesisId: ownThesis.id, endedAt: null },
+        data: { endedAt: new Date(), endReason: 'Pergantian pembimbing untuk pengujian SBS-09' },
+      }),
+      prisma.supervisorAssignment.create({
+        data: { thesisId: ownThesis.id, supervisorId: replacement.id, assignedById: admin.id },
+      }),
+    ]);
+    const replacementSession = await loginAs(app, ORIGIN, replacement.email);
+
+    const formerList = await supervisorSession.agent.get(`${BASE}/theses/${ownThesis.id}/revisions`);
+    const formerDownload = await supervisorSession.agent.get(`${BASE}/revisions/${created.body.data.id}/download`);
+    assert.equal(formerList.status, 404);
+    assert.equal(formerDownload.status, 404);
+
+    const newList = await replacementSession.agent.get(`${BASE}/theses/${ownThesis.id}/revisions`);
+    const newDownload = await replacementSession.agent.get(`${BASE}/revisions/${created.body.data.id}/download`);
+    assert.equal(newList.status, 200);
+    assert.equal(newDownload.status, 200);
+  });
+
+  it('dosen tidak dapat mengunggah revisi (403)', async () => {
+    const response = await upload(thesisId, supervisorSession, PDF, 'dosen.pdf', 'application/pdf');
+    assert.equal(response.status, 403, JSON.stringify(response.body));
   });
 });
