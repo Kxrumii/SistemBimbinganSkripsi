@@ -54,14 +54,16 @@ export async function deletePrivateRevisionFile(
 export async function createRevisionReadStream(
   uploadDir: string,
   storedFileName: string,
-): Promise<fs.ReadStream> {
+): Promise<{ stream: fs.ReadStream; size: number }> {
   const filePath = resolvePrivateRevisionFilePath(uploadDir, storedFileName);
 
+  let size: number;
   try {
     await fsp.access(filePath, fs.constants.R_OK);
+    size = (await fsp.stat(filePath)).size;
   } catch {
     throw new AppError(404, 'NOT_FOUND', 'Berkas revisi tidak ditemukan di penyimpanan');
   }
 
-  return fs.createReadStream(filePath);
+  return { stream: fs.createReadStream(filePath), size };
 }

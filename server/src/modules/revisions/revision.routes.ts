@@ -14,6 +14,18 @@ import {
 } from './revision.validation.js';
 import { MAX_REVISION_FILE_SIZE_BYTES } from './revision.types.js';
 
+function decodeExtendedFilename(value: string): string | undefined {
+  const match = /^UTF-8'[^']*'(.+)$/i.exec(value.replace(/^"|"$/g, ''));
+  if (!match) {
+    return undefined;
+  }
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    return undefined;
+  }
+}
+
 function parseMultipartFieldHeader(headerBlock: string): {
   name?: string;
   filename?: string;
@@ -31,8 +43,14 @@ function parseMultipartFieldHeader(headerBlock: string): {
       if (nameMatch) {
         name = nameMatch[1];
       }
+      // filename* (RFC 5987) diutamakan; filename biasa dikirim browser
+      // sebagai byte UTF-8 mentah sehingga header di-decode sebagai UTF-8.
+      const extendedMatch = /;\s*filename\*=([^;]+)/i.exec(line);
       const fileMatch = /;\s*filename="([^"]*)"/i.exec(line);
-      if (fileMatch) {
+      const extendedName = extendedMatch ? decodeExtendedFilename(extendedMatch[1]!.trim()) : undefined;
+      if (extendedName !== undefined) {
+        filename = extendedName;
+      } else if (fileMatch) {
         filename = fileMatch[1];
       }
     } else if (lower.startsWith('content-type:')) {
@@ -102,7 +120,7 @@ function parseMultipartBody(
     const partBuffer = rawBuffer.subarray(cursor, partEnd);
     const headerSep = partBuffer.indexOf(Buffer.from('\r\n\r\n', 'latin1'));
     if (headerSep !== -1) {
-      const headerText = partBuffer.subarray(0, headerSep).toString('latin1');
+      const headerText = partBuffer.subarray(0, headerSep).toString('utf8');
       const bodyBuffer = partBuffer.subarray(headerSep + 4);
       const meta = parseMultipartFieldHeader(headerText);
 
@@ -202,6 +220,17 @@ export function revisionUploadMiddleware(req: Request, _res: Response, next: Nex
   });
 }
 
+// ID bukan UUID dibalas 400 VALIDATION_ERROR beserta details, sebelum body
+// multipart dibaca.
+function validateRevisionIdParam(req: Request, _res: Response, next: NextFunction): void {
+  try {
+    parseInput(revisionIdParamSchema, req.params);
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
 export function createRevisionRouter(
   prisma: PrismaClient | undefined,
   uploadDir: string,
@@ -234,13 +263,14 @@ export function createRevisionRouter(
     authenticate,
     csrfProtect,
     requireRole('MAHASISWA'),
+    validateRevisionIdParam,
     revisionUploadMiddleware,
     (req, res, next) => {
       void controller().upload(req, res, next);
     },
   );
 
-  router.get('/revisions/:id/download', authenticate, (req, res, next) => {
+  router.get('/revisions/:id/download', authenticate, validateRevisionIdParam, (req, res, next) => {
     void controller().download(req, res, next);
   });
 

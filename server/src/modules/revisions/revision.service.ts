@@ -1,7 +1,8 @@
-import type { PrismaClient, UserRole } from '../../generated/prisma/client.js';
+import type { PrismaClient, ThesisStage, UserRole } from '../../generated/prisma/client.js';
 import { AppError } from '../../utils/appError.js';
 import { listMeta, type ListQuery } from '../../utils/query.js';
 import { isUniqueViolationOn } from '../../utils/prismaErrors.js';
+import { thesisScope } from '../../utils/scope.js';
 import { assertThesisWritable } from '../../utils/thesisGuard.js';
 import {
   deletePrivateRevisionFile,
@@ -14,7 +15,6 @@ import type {
   RevisionUploadInputFile,
 } from './revision.types.js';
 import {
-  assertValidUuid,
   parseSummaryOfChanges,
   validateRevisionFile,
 } from './revision.validation.js';
@@ -24,69 +24,61 @@ export interface ActorContext {
   role: UserRole;
 }
 
-async function assertThesisAccess(
+// Tahap di bawah REVISION_IN_PROGRESS. Upload revisi hanya memajukan tahap,
+// tidak pernah memundurkannya (CLR-002).
+const STAGES_BEFORE_REVISION: ThesisStage[] = [
+  'TITLE_APPROVED',
+  'SUPERVISOR_ASSIGNED',
+  'GUIDANCE_IN_PROGRESS',
+];
+
+const REVISION_METADATA_SELECT = {
+  id: true,
+  thesisId: true,
+  uploadedById: true,
+  versionNumber: true,
+  originalFileName: true,
+  mimeType: true,
+  fileSizeBytes: true,
+  summaryOfChanges: true,
+  uploadedAt: true,
+} as const;
+
+function scopeOf(actor: ActorContext) {
+  return thesisScope({ id: actor.userId, role: actor.role });
+}
+
+/**
+ * Skripsi di luar scope pengguna dibalas 404, sama seperti skripsi yang tidak
+ * ada (RBAC-07). Scope memakai helper bersama `thesisScope`.
+ */
+async function assertThesisInScope(
   prisma: PrismaClient,
   thesisId: string,
   actor: ActorContext,
-): Promise<{ id: string; studentId: string }> {
-  const thesis = await prisma.thesis.findUnique({
-    where: { id: thesisId },
-    select: {
-      id: true,
-      studentId: true,
-      supervisorAssignments: {
-        where: { endedAt: null },
-        select: { supervisorId: true },
-      },
-    },
+): Promise<void> {
+  const thesis = await prisma.thesis.findFirst({
+    where: { id: thesisId, ...scopeOf(actor) },
+    select: { id: true },
   });
 
   if (!thesis) {
     throw new AppError(404, 'NOT_FOUND', 'Data skripsi tidak ditemukan');
   }
-
-  if (actor.role === 'ADMIN') {
-    return { id: thesis.id, studentId: thesis.studentId };
-  }
-
-  const isStudentOwner =
-    actor.role === 'MAHASISWA' && thesis.studentId === actor.userId;
-  const isActiveSupervisor =
-    actor.role === 'DOSEN' &&
-    thesis.supervisorAssignments.some((item) => item.supervisorId === actor.userId);
-
-  if (!isStudentOwner && !isActiveSupervisor) {
-    throw new AppError(404, 'NOT_FOUND', 'Data skripsi tidak ditemukan');
-  }
-
-  return { id: thesis.id, studentId: thesis.studentId };
 }
 
 export async function listRevisionsByThesis(
   prisma: PrismaClient,
-  rawThesisId: string,
+  thesisId: string,
   query: ListQuery,
   actor: ActorContext,
 ) {
-  const thesisId = assertValidUuid(rawThesisId, 'thesisId');
-
   // Akses baca tetap diizinkan untuk skripsi COMPLETED maupun CANCELLED.
-  await assertThesisAccess(prisma, thesisId, actor);
-
-  const from = query.dates.from;
-  const to = query.dates.to;
-
-  if (from && to && from > to) {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'Parameter from tidak boleh lebih besar dari to',
-    );
-  }
+  await assertThesisInScope(prisma, thesisId, actor);
 
   const uploadedAtFilter: { gte?: Date; lte?: Date } = {};
-  if (from) uploadedAtFilter.gte = from;
-  if (to) uploadedAtFilter.lte = to;
+  if (query.dates.from) uploadedAtFilter.gte = query.dates.from;
+  if (query.dates.to) uploadedAtFilter.lte = query.dates.to;
 
   const where = {
     thesisId,
@@ -101,17 +93,7 @@ export async function listRevisionsByThesis(
       orderBy: { versionNumber: 'desc' },
       skip: query.skip,
       take: query.take,
-      select: {
-        id: true,
-        thesisId: true,
-        uploadedById: true,
-        versionNumber: true,
-        originalFileName: true,
-        mimeType: true,
-        fileSizeBytes: true,
-        summaryOfChanges: true,
-        uploadedAt: true,
-      },
+      select: REVISION_METADATA_SELECT,
     }),
     prisma.revision.count({ where }),
   ]);
@@ -121,15 +103,23 @@ export async function listRevisionsByThesis(
     meta: listMeta(query, totalItems),
   };
 }
+
 export async function uploadThesisRevision(
   prisma: PrismaClient,
   uploadDir: string,
-  rawThesisId: string,
+  thesisId: string,
   rawSummaryOfChanges: unknown,
   file: RevisionUploadInputFile | undefined,
   actor: ActorContext,
 ): Promise<RevisionListItem> {
-  const thesisId = assertValidUuid(rawThesisId, 'thesisId');
+  if (actor.role !== 'MAHASISWA') {
+    throw new AppError(403, 'FORBIDDEN', 'Hanya mahasiswa pemilik skripsi yang dapat mengunggah revisi');
+  }
+
+  // Scope diperiksa sebelum isi berkas, agar skripsi milik orang lain selalu
+  // dibalas 404 apa pun berkas yang dikirim.
+  await assertThesisInScope(prisma, thesisId, actor);
+
   const summaryOfChanges = parseSummaryOfChanges(rawSummaryOfChanges);
   const validatedFile = validateRevisionFile(file);
   const storedFileName = generateStoredRevisionFileName(validatedFile.ext);
@@ -145,13 +135,11 @@ export async function uploadThesisRevision(
         FOR UPDATE
       `;
 
-      const thesis = await tx.thesis.findUnique({
-        where: { id: thesisId },
+      const thesis = await tx.thesis.findFirst({
+        where: { id: thesisId, ...scopeOf(actor) },
         select: {
           id: true,
-          studentId: true,
           status: true,
-          currentStage: true,
           supervisorAssignments: {
             where: { endedAt: null },
             select: { id: true },
@@ -163,14 +151,10 @@ export async function uploadThesisRevision(
         throw new AppError(404, 'NOT_FOUND', 'Data skripsi tidak ditemukan');
       }
 
-      if (actor.role !== 'MAHASISWA' || thesis.studentId !== actor.userId) {
-        throw new AppError(404, 'NOT_FOUND', 'Data skripsi tidak ditemukan');
-      }
-
-      // Jangan menulis berkas jika skripsi sudah final.
+      // Jangan menulis berkas jika skripsi sudah final (DCR-001).
       assertThesisWritable(thesis);
 
-      // Upload revisi hanya boleh dilakukan jika ada pembimbing aktif.
+      // Upload revisi hanya boleh dilakukan jika ada pembimbing aktif (CLR-002).
       if (thesis.supervisorAssignments.length === 0) {
         throw new AppError(
           409,
@@ -186,7 +170,6 @@ export async function uploadThesisRevision(
         select: { versionNumber: true },
       });
 
-      const isFirstRevision = latest === null;
       const nextVersionNumber = (latest?.versionNumber ?? 0) + 1;
 
       // Berkas baru ditulis setelah seluruh pemeriksaan akses dan status lolos.
@@ -203,38 +186,28 @@ export async function uploadThesisRevision(
           fileSizeBytes: file!.size,
           summaryOfChanges,
         },
-        select: {
-          id: true,
-          thesisId: true,
-          uploadedById: true,
-          versionNumber: true,
-          originalFileName: true,
-          mimeType: true,
-          fileSizeBytes: true,
-          summaryOfChanges: true,
-          uploadedAt: true,
-        },
+        select: REVISION_METADATA_SELECT,
       });
 
-      // Hanya upload pertama yang mencatat perpindahan tahap.
-      // Pembuatan revisi dan riwayat tahap berada dalam transaksi yang sama.
-      if (isFirstRevision) {
-        if (thesis.currentStage !== 'REVISION_IN_PROGRESS') {
-          await tx.thesis.update({
-            where: { id: thesisId },
-            data: { currentStage: 'REVISION_IN_PROGRESS' },
+      // Upload pertama memajukan tahap ke REVISION_IN_PROGRESS. Histori hanya
+      // dicatat bila tahap benar-benar maju (CLR-002), dalam transaksi yang sama.
+      if (latest === null) {
+        const advanced = await tx.thesis.updateMany({
+          where: { id: thesisId, currentStage: { in: STAGES_BEFORE_REVISION } },
+          data: { currentStage: 'REVISION_IN_PROGRESS' },
+        });
+
+        if (advanced.count > 0) {
+          await tx.thesisStageHistory.create({
+            data: {
+              thesisId,
+              actorId: actor.userId,
+              stage: 'REVISION_IN_PROGRESS',
+              sourceEvent: 'FIRST_REVISION_UPLOADED',
+              note: null,
+            },
           });
         }
-
-        await tx.thesisStageHistory.create({
-          data: {
-            thesisId,
-            actorId: actor.userId,
-            stage: 'REVISION_IN_PROGRESS',
-            sourceEvent: 'FIRST_REVISION_UPLOADED',
-            note: null,
-          },
-        });
       }
 
       return revision;
@@ -270,13 +243,12 @@ export async function uploadThesisRevision(
 
 export async function getRevisionDownloadMeta(
   prisma: PrismaClient,
-  rawRevisionId: string,
+  revisionId: string,
   actor: ActorContext,
 ): Promise<RevisionDownloadMeta> {
-  const revisionId = assertValidUuid(rawRevisionId, 'revisionId');
-
-  const revision = await prisma.revision.findUnique({
-    where: { id: revisionId },
+  // Unduhan tetap diizinkan untuk skripsi final jika pengguna berhak mengakses.
+  const revision = await prisma.revision.findFirst({
+    where: { id: revisionId, thesis: scopeOf(actor) },
     select: {
       id: true,
       thesisId: true,
@@ -290,9 +262,6 @@ export async function getRevisionDownloadMeta(
   if (!revision) {
     throw new AppError(404, 'NOT_FOUND', 'Berkas revisi tidak ditemukan');
   }
-
-  // Unduhan tetap diizinkan untuk skripsi final jika pengguna berhak mengakses.
-  await assertThesisAccess(prisma, revision.thesisId, actor);
 
   return revision;
 }

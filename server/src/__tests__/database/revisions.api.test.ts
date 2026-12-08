@@ -13,22 +13,15 @@ import {
   makeThesis,
   makeUser,
 } from './auth-helpers.js';
+import { DOCX_MIME, createDocxBuffer, createPdfBuffer } from '../revision-fixtures.js';
 
 const prisma = getPrismaClient();
 const suffix = `.sbs09-${randomUUID()}@test.example.test`;
 const ORIGIN = loadEnv().clientOrigin;
 const BASE = '/api/v1';
 
-const PDF = Buffer.concat([
-  Buffer.from('%PDF-1.4\n'),
-  Buffer.alloc(64, 0x20),
-]);
-const DOCX = Buffer.concat([
-  Buffer.from([0x50, 0x4b, 0x03, 0x04]),
-  Buffer.alloc(64, 0x00),
-]);
-const DOCX_MIME =
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PDF = createPdfBuffer();
+const DOCX = createDocxBuffer();
 
 let uploadDir = '';
 let app: ReturnType<typeof createApp>;
@@ -193,8 +186,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
     assert.match(response.headers['content-type'] ?? '', /pdf/i);
   });
   it('F5-02: menerima berkas tepat 10 MiB', async () => {
-    const exactSize = Buffer.alloc(10 * 1024 * 1024, 0x20);
-    exactSize.write('%PDF-1.4\n');
+    const exactSize = createPdfBuffer(10 * 1024 * 1024);
 
     const response = await upload(
       thesisId,
@@ -209,8 +201,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
   });
 
   it('F5-03: menolak berkas 10 MiB + 1 byte dengan 413 FILE_TOO_LARGE', async () => {
-    const oversized = Buffer.alloc(10 * 1024 * 1024 + 1, 0x20);
-    oversized.write('%PDF-1.4\n');
+    const oversized = createPdfBuffer(10 * 1024 * 1024 + 1);
 
     const response = await upload(
       thesisId,

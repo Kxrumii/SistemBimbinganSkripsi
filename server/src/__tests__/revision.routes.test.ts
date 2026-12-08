@@ -129,4 +129,40 @@ describe('Revision upload multipart middleware', () => {
     assert.equal(body.file.size, Buffer.byteLength(fileContent));
     assert.equal(body.file.content, fileContent);
   });
+
+  async function postRaw(disposition: string): Promise<{ originalname: string } | null> {
+    const boundary = 'sbs09-boundary';
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\n${disposition}\r\nContent-Type: application/pdf\r\n\r\n`, 'utf8'),
+      Buffer.from('%PDF-1.4\n%%EOF\n'),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const response = await fetch(`${baseUrl}/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+      body,
+    });
+    assert.equal(response.status, 200);
+    return ((await response.json()) as { file: { originalname: string } | null }).file;
+  }
+
+  it('membaca nama berkas non-ASCII sebagai UTF-8', async () => {
+    const name = 'Revisi Bab 1 – Ünïcödé 日本.pdf';
+    const form = new FormData();
+    form.append('file', new Blob(['%PDF-1.4\n%%EOF\n'], { type: 'application/pdf' }), name);
+
+    const response = await fetch(`${baseUrl}/upload`, { method: 'POST', body: form });
+    const body = (await response.json()) as { file: { originalname: string } | null };
+    assert.equal(body.file?.originalname, name);
+
+    const raw = await postRaw(`Content-Disposition: form-data; name="file"; filename="${name}"`);
+    assert.equal(raw?.originalname, name);
+  });
+
+  it('mengutamakan filename* (RFC 5987) bila dikirim', async () => {
+    const file = await postRaw(
+      `Content-Disposition: form-data; name="file"; filename="fallback.pdf"; filename*=UTF-8''Bab%201%20%E2%80%93%20%E6%97%A5%E6%9C%AC.pdf`,
+    );
+    assert.equal(file?.originalname, 'Bab 1 – 日本.pdf');
+  });
 });

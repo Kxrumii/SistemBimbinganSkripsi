@@ -22,8 +22,20 @@ function extractActor(req: Request): ActorContext {
   };
 }
 
-function sanitizeContentDispositionFilename(fileName: string): string {
-  return fileName.replace(/["\r\n\\]/g, '_');
+/**
+ * `filename` berisi cadangan ASCII untuk klien lama, `filename*` (RFC 6266/5987)
+ * membawa nama asli UTF-8 apa adanya.
+ */
+export function buildAttachmentDisposition(fileName: string): string {
+  const asciiFallback = fileName
+    .normalize('NFKD')
+    .replace(/[^\x20-\x7e]/g, '_')
+    .replace(/["\\]/g, '_');
+  const encoded = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export function createRevisionController(prisma: PrismaClient, uploadDir: string) {
@@ -32,7 +44,8 @@ export function createRevisionController(prisma: PrismaClient, uploadDir: string
     async upload(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
         const actor = extractActor(req);
-        const thesisId = String(req.params.id ?? '');
+        // ID sudah divalidasi middleware route (UUID).
+        const thesisId = String(req.params.id);
         const reqWithFile = req as Request & {
           file?: {
             originalname: string;
@@ -74,13 +87,14 @@ export function createRevisionController(prisma: PrismaClient, uploadDir: string
     async download(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
         const actor = extractActor(req);
-        const revisionId = String(req.params.id ?? '');
+        // ID sudah divalidasi middleware route (UUID).
+        const revisionId = String(req.params.id);
         const meta = await getRevisionDownloadMeta(prisma, revisionId, actor);
-        const stream = await createRevisionReadStream(uploadDir, meta.storedFileName);
+        const { stream, size } = await createRevisionReadStream(uploadDir, meta.storedFileName);
 
-        const safeName = sanitizeContentDispositionFilename(meta.originalFileName);
         res.setHeader('Content-Type', meta.mimeType);
-        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+        res.setHeader('Content-Length', String(size));
+        res.setHeader('Content-Disposition', buildAttachmentDisposition(meta.originalFileName));
 
         stream.on('error', (streamError) => {
           if (!res.headersSent) {
