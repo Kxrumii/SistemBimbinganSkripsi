@@ -1,189 +1,199 @@
-import { useState } from 'react';
-import {
-  Download,
-  FileArchive,
-  FileText,
-  Lock,
-  Search,
-  UploadCloud,
-} from 'lucide-react';
-import { DemoDataNotice } from '../../components/ui/DemoDataNotice';
+import { useState, type FormEvent } from 'react';
+import { Lock, UploadCloud } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { Input } from '../../components/ui/FormField';
-import { formatDate, formatFileSize } from '../../lib/format';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { Textarea } from '../../components/ui/FormField';
+import { LoadingState } from '../../components/ui/LoadingState';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { useApiData } from '../../hooks/useApiData';
+import { ApiClientError } from '../../lib/apiClient';
+import { formatFileSize } from '../../lib/format';
+import { fetchDashboardSummary } from '../../lib/monitoringApi';
+import {
+  checkRevisionFile,
+  REVISION_ACCEPT,
+  REVISION_SUMMARY_MAX,
+  uploadRevision,
+} from '../../lib/revisionApi';
 import { cn } from '../../lib/utils';
-import { DEMO_REVISIONS } from '../../mocks/demoData';
+import { RevisionHistory } from './RevisionHistory';
+import { useLatestRevisionVersion } from './useLatestRevisionVersion';
 
-const SORTED_REVISIONS = [...DEMO_REVISIONS].sort(
-  (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-);
-const LATEST_VERSION = SORTED_REVISIONS[0]?.versionNumber ?? 0;
+function uploadErrorMessage(err: unknown): string {
+  if (err instanceof ApiClientError) {
+    // 413 dari reverse proxy bisa tanpa body JSON, jadi pesannya ditetapkan di sini.
+    if (err.status === 413) return 'Ukuran berkas melebihi batas 10 MB.';
+    return err.message;
+  }
+  return err instanceof Error ? err.message : 'Berkas revisi gagal diunggah.';
+}
 
 export function MahasiswaRevisiView() {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [summary, setSummary] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formNotice, setFormNotice] = useState<string | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const filteredFiles = SORTED_REVISIONS.filter((file) => {
-    const keyword = searchTerm.toLowerCase();
-    return (
-      file.originalFileName.toLowerCase().includes(keyword) ||
-      (file.summaryOfChanges ?? '').toLowerCase().includes(keyword)
-    );
-  });
+  const summaryHook = useApiData(() => fetchDashboardSummary(), []);
+  const thesis = summaryHook.data?.role === 'MAHASISWA' ? summaryHook.data.thesis : null;
+  const thesisId = thesis?.id ?? null;
+  const latestVersion = useLatestRevisionVersion(thesisId, reloadKey);
+
+  if (summaryHook.loading) return <LoadingState label="Memuat berkas revisi..." />;
+  if (summaryHook.error) return <ErrorState message={summaryHook.error} onRetry={summaryHook.reload} />;
+
+  const writable = thesis?.status === 'ACTIVE';
+  const hasSupervisor = Boolean(thesis?.supervisorName);
+  const canUpload = writable && hasSupervisor;
+  const nextVersion = latestVersion === null ? null : latestVersion + 1;
+
+  const selectFile = (file: File | null) => {
+    setFormNotice(null);
+    setFormError(null);
+    setFileError(file ? checkRevisionFile(file) : null);
+    setSelectedFile(file);
+  };
+
+  const handleUpload = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!thesisId || !selectedFile || uploading) return;
+
+    const fileProblem = checkRevisionFile(selectedFile);
+    if (fileProblem) {
+      setFileError(fileProblem);
+      return;
+    }
+
+    setFormError(null);
+    setFormNotice(null);
+    setUploading(true);
+    try {
+      const created = await uploadRevision(thesisId, selectedFile, summary);
+      setSelectedFile(null);
+      setSummary('');
+      setFileInputKey((key) => key + 1);
+      setReloadKey((key) => key + 1);
+      setFormNotice(`Versi ${created.versionNumber} berhasil diunggah.`);
+    } catch (err) {
+      setFormError(uploadErrorMessage(err));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
-      <header className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sm:gap-6 pb-5 sm:pb-6 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2 h-2 rounded-full bg-primary"></span>
-            <span className="text-xs font-bold tracking-wider uppercase text-primary">Penyimpanan Privat Berversi</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Berkas Revisi Skripsi</h1>
-          <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-            Setiap unggahan menciptakan versi baru secara permanen. Berkas lama tetap tersimpan aman untuk jejak audit
-            bimbingan.
-          </p>
-        </div>
-
-        <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2.5 rounded-full shadow-sm shrink-0">
-          <Lock size={16} className="text-primary" />
-          <span className="text-xs font-semibold">PDF / DOCX • Maks. 10 MB</span>
-        </div>
-      </header>
-
-      <DemoDataNotice issue="SBS-09" />
-
-      <Card>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center">
-          <div className="lg:col-span-7">
-            <div className="group relative border-2 border-dashed border-slate-300 hover:border-primary hover:bg-primary/5 transition-all duration-300 rounded-2xl p-5 sm:p-8 flex flex-col sm:flex-row items-center sm:items-start gap-5 cursor-pointer">
-              <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                <UploadCloud size={24} />
-              </div>
-              <div className="text-center sm:text-left">
-                <h3 className="text-base font-bold text-slate-900">
-                  Unggah Versi Revisi Terbaru
-                  <span className="text-primary ml-1">(Versi {LATEST_VERSION + 1})</span>
-                </h3>
-                <p className="text-sm text-slate-500 mt-1">
-                  Seret berkas PDF atau DOCX ke sini, atau klik untuk memilih file dari perangkat.
-                </p>
-              </div>
-              <input
-                type="file"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                accept=".pdf,.docx"
-                aria-label="Pilih berkas revisi"
-              />
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 flex flex-col gap-4">
-            <Input
-              label="Ringkasan Perubahan"
-              hint="Opsional"
-              placeholder="Contoh: Perbaikan rumusan masalah..."
-            />
-            <Button className="w-full" disabled>
-              <UploadCloud size={18} /> Unggah Berkas
-            </Button>
-          </div>
-        </div>
-      </Card>
-
-      <Card
-        title="Riwayat Versi Berkas"
-        description="Daftar file yang tersimpan secara append-only."
+      <PageHeader
+        eyebrow="Penyimpanan Privat Berversi"
+        title="Berkas Revisi Skripsi"
+        description="Setiap unggahan menjadi versi baru. Berkas lama tetap tersimpan sebagai jejak bimbingan."
         actions={
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              type="text"
-              placeholder="Cari nama berkas..."
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-            />
-          </div>
+          <span className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-full text-xs font-semibold">
+            <Lock size={14} className="text-primary" aria-hidden="true" />
+            PDF / DOCX · Maks. 10 MB
+          </span>
         }
-        className="overflow-hidden"
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
-                <th className="py-4 px-4 sm:px-6 font-semibold whitespace-nowrap">Versi</th>
-                <th className="py-4 px-4 sm:px-6 font-semibold min-w-[250px]">Nama Berkas & Ukuran</th>
-                <th className="py-4 px-4 sm:px-6 font-semibold min-w-[200px]">Ringkasan</th>
-                <th className="py-4 px-4 sm:px-6 font-semibold">Waktu</th>
-                <th className="py-4 px-4 sm:px-6 font-semibold text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredFiles.map((file) => {
-                const isLatest = file.versionNumber === LATEST_VERSION;
-                const isPdf = file.mimeType === 'application/pdf';
-                return (
-                  <tr key={file.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-4 px-4 sm:px-6 align-top whitespace-nowrap">
-                      <span
-                        className={cn(
-                          'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold',
-                          isLatest ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 text-slate-600',
-                        )}
-                      >
-                        Versi {file.versionNumber} {isLatest && '(Terbaru)'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4 sm:px-6 align-top">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={cn(
-                            'w-8 h-8 rounded-lg flex items-center justify-center shrink-0',
-                            isPdf ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600',
-                          )}
-                        >
-                          {isPdf ? <FileText size={16} /> : <FileArchive size={16} />}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-slate-800">{file.originalFileName}</p>
-                          <p className="text-xs text-slate-500 mt-0.5">{formatFileSize(file.fileSizeBytes)}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 sm:px-6 align-top text-slate-600">
-                      {file.summaryOfChanges ?? 'Tidak ada ringkasan.'}
-                    </td>
-                    <td className="py-4 px-4 sm:px-6 align-top whitespace-nowrap text-slate-500">
-                      {formatDate(file.uploadedAt)}
-                    </td>
-                    <td className="py-4 px-4 sm:px-6 align-top text-right">
-                      <Button variant="outline" size="sm">
-                        <Download size={14} /> Unduh
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {filteredFiles.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500 text-sm">
-                    Tidak ada berkas yang cocok dengan pencarian Anda.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      />
 
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-center sm:justify-start gap-2 text-slate-500">
-          <Lock size={14} className="shrink-0" />
-          <p className="text-xs">
-            Semua file disimpan di volume privat terisolasi dan hanya dapat diunduh melalui endpoint terotorisasi.
-          </p>
-        </div>
-      </Card>
+      {!thesis ? (
+        <EmptyState
+          title="Belum ada skripsi aktif"
+          description="Berkas revisi dapat diunggah setelah judul disetujui dan pembimbing ditetapkan."
+        />
+      ) : (
+        <>
+          <Card title="Unggah Versi Baru" description={`Skripsi: ${thesis.title}`}>
+            {canUpload ? (
+              <form className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6" onSubmit={(event) => void handleUpload(event)}>
+                <div className="lg:col-span-7">
+                  <label
+                    className={cn(
+                      'relative flex flex-col sm:flex-row items-center sm:items-start gap-4 rounded-2xl border-2 border-dashed p-5 sm:p-6 transition-colors cursor-pointer',
+                      'border-slate-300 hover:border-primary hover:bg-primary/5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20',
+                      uploading && 'opacity-60 cursor-not-allowed',
+                    )}
+                  >
+                    <span className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                      <UploadCloud size={22} aria-hidden="true" />
+                    </span>
+                    <span className="text-center sm:text-left min-w-0">
+                      <span className="block text-base font-bold text-slate-900">
+                        Pilih berkas revisi
+                        {nextVersion !== null && <span className="text-primary"> (Versi {nextVersion})</span>}
+                      </span>
+                      <span className="block text-sm text-slate-500 mt-1">
+                        PDF atau DOCX dari perangkat Anda, maksimal 10 MB.
+                      </span>
+                      {selectedFile && (
+                        <span className="block text-sm font-semibold text-primary mt-3 wrap-anywhere">
+                          {selectedFile.name} · {formatFileSize(selectedFile.size)}
+                        </span>
+                      )}
+                    </span>
+                    <input
+                      key={fileInputKey}
+                      type="file"
+                      name="file"
+                      accept={REVISION_ACCEPT}
+                      className="sr-only"
+                      disabled={uploading}
+                      onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </div>
+
+                <div className="lg:col-span-5 flex flex-col gap-4">
+                  <Textarea
+                    label="Ringkasan Perubahan"
+                    hint="Opsional"
+                    rows={3}
+                    maxLength={REVISION_SUMMARY_MAX}
+                    placeholder="Contoh: Perbaikan rumusan masalah di Bab 1."
+                    value={summary}
+                    onChange={(event) => setSummary(event.target.value)}
+                    disabled={uploading}
+                  />
+
+                  {(fileError ?? formError) && (
+                    <p role="alert" className="text-xs font-medium text-rose-600 wrap-anywhere">
+                      {fileError ?? formError}
+                    </p>
+                  )}
+                  {formNotice && (
+                    <p role="status" className="text-xs font-medium text-emerald-700">
+                      {formNotice}
+                    </p>
+                  )}
+
+                  <Button type="submit" className="w-full" disabled={!selectedFile || Boolean(fileError) || uploading}>
+                    <UploadCloud size={18} aria-hidden="true" />
+                    {uploading ? 'Mengunggah...' : 'Unggah Berkas'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                {writable
+                  ? 'Pembimbing belum ditetapkan. Berkas revisi dapat diunggah setelah admin menetapkan pembimbing.'
+                  : `Skripsi sudah ${thesis.status === 'COMPLETED' ? 'selesai' : 'dihentikan'}, jadi riwayat revisi hanya dapat dilihat.`}
+              </p>
+            )}
+          </Card>
+
+          <RevisionHistory
+            key={`${thesis.id}:${reloadKey}`}
+            thesisId={thesis.id}
+            latestVersion={latestVersion}
+            emptyDescription="Versi yang Anda unggah akan tampil di sini."
+          />
+        </>
+      )}
     </div>
   );
 }

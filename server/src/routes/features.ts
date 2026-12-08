@@ -3,17 +3,12 @@ import type { AppEnv } from '../config/env.js';
 import { getPrismaClient } from '../database/prisma.js';
 import { createAuthMiddlewares } from '../middlewares/auth.js';
 import { createAuthRouter } from '../modules/auth/auth.route.js';
-import {
-  PrismaGuidanceRepository,
-} from '../modules/guidance/guidance.repository.js';
-import {
-  createGuidanceRouter,
-} from '../modules/guidance/guidance.route.js';
-import {
-  GuidanceService,
-} from '../modules/guidance/guidance.service.js';
+import { PrismaGuidanceRepository } from '../modules/guidance/guidance.repository.js';
+import { createGuidanceRouter } from '../modules/guidance/guidance.route.js';
+import { GuidanceService } from '../modules/guidance/guidance.service.js';
 import { createMonitoringRouter } from '../modules/monitoring/route.js';
 import { createSubmissionRouter } from '../modules/submission/submission.route.js';
+import { createRevisionRouter } from '../modules/revisions/revision.routes.js';
 
 export function createFeatureRouter(config: AppEnv): Router {
   const router = Router();
@@ -58,6 +53,9 @@ export function createFeatureRouter(config: AppEnv): Router {
       },
     }),
   );
+
+  // SBS-09: /theses/:id/revisions dan /revisions/:id/download
+  router.use(createRevisionRouter(undefined, config.uploadDir, config));
 
   // SBS-06 menambah /users dan PATCH /theses/:id/supervisor-assignment di sini
   return router;

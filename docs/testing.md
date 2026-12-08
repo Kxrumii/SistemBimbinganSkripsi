@@ -129,6 +129,40 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-09`: upload dan riwayat berkas revisi (8 Desember 2026, lokal)
+
+- **Perubahan (PR #50):**
+  - Modul `server/src/modules/revisions/`: upload `multipart/form-data` maksimal 10.485.760 byte, nomor versi dihitung setelah baris Thesis dikunci (`FOR UPDATE`), berkas ditulis setelah semua pemeriksaan lolos, lalu dihapus lagi bila transaksi gagal.
+  - Validasi berkas sesuai ADR-011: ekstensi, MIME, dan struktur. PDF wajib diawali `%PDF-` dan memiliki `%%EOF`. DOCX dibaca sebagai ZIP Office Open XML dan wajib memuat `[Content_Types].xml` dengan dokumen Word utama. ZIP biasa, `.docm` yang diganti nama, dan berkas makro ditolak `415`. Hasil inflate dibatasi agar aman dari zip bomb.
+  - Scope memakai helper `thesisScope` di ketiga endpoint. Skripsi di luar scope dibalas `404` sebelum isi berkas diperiksa. Pembimbing aktif wajib ada (`409 SUPERVISOR_REQUIRED`), dan Thesis `COMPLETED`/`CANCELLED` ditolak lewat `assertThesisWritable`.
+  - Upload pertama memajukan tahap ke `REVISION_IN_PROGRESS`. Histori `FIRST_REVISION_UPLOADED` hanya dicatat bila tahap benar-benar maju (CLR-002).
+  - Nama berkas non-ASCII dibaca sebagai UTF-8 (termasuk `filename*`), dan unduhan mengirim `filename*=UTF-8''` beserta `Content-Length`.
+  - ID bukan UUID dibalas `400 VALIDATION_ERROR` dengan `details`. `to` berupa tanggal saja mencakup satu hari penuh, sama seperti daftar pengajuan judul.
+  - Halaman revisi mahasiswa dan dosen memakai komponen bersama (`PageHeader`, `DataTable`, `Loading/Error/EmptyState`, `Pagination`) dan `lib/revisionApi.ts`. Kotak pencarian yang hanya menyaring halaman aktif diganti filter tanggal `from`/`to` (WIB).
+  - BOM di tiga file dan perubahan kosmetik di empat file `SBS-08` dikembalikan.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `220/220`, juga tanpa `DATABASE_URL`. Bagian revisi: `revisions.test.ts` `16/16`, `revision.routes.test.ts` `5/5`, `revision.auth.integration.test.ts` `5/5`.
+  - `npm run test:db --workspace=server` lulus `233/233`, termasuk `database/revisions.api.test.ts` `21/21`. Enam test baru gagal pada kode sebelum perbaikan (ID bukan UUID, berkas kosong, ZIP/DOCM/PDF terpotong, urutan `404`, nama UTF-8, dan `to` hari ini).
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host dan `gitleaks git`: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **Persistensi (F5-08):** 22 versi milik `mhs1` diunduh lewat API dan dihitung SHA-256-nya. Container PostgreSQL dev direstart, lalu proses API direstart. Jumlah record, nomor versi, status unduhan (`200`), dan hash isi berkas identik sebelum dan sesudah.
+- **UI (Playwright + Brave headless, 36 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `mhs4`, `mhs6`, `dosen1`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Pilih `.txt` atau berkas > 10 MB | Pesan langsung di browser, tombol unggah nonaktif |
+  | PDF terpotong, ZIP bernama `.docx` | Pesan `415` dari server tampil; tombol tetap aktif untuk mencoba lagi |
+  | Upload PDF dan DOCX bernama `Revisi Bab 2 – Tinjauan Pustaka ✓.docx` | Versi 1 dan 2 tersimpan, nama utuh di riwayat dan di berkas unduhan, ringkasan tampil, penanda "Terbaru" dan nomor versi berikutnya ikut maju |
+  | Filter tanggal | Rentang masa depan kosong, rentang terbalik ditolak, rentang hari ini (WIB) memuat unggahan hari ini |
+  | 22 versi | `Pagination` dua halaman; halaman 2 berisi Versi 2 dan 1 tanpa penanda "Terbaru" |
+  | Dosen pembimbing | Melihat riwayat dan mengunduh; tanpa input berkas maupun tombol unggah |
+  | `mhs4` tanpa pembimbing, `mhs6` dihentikan | Pesan alasan, tanpa input berkas |
+  | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal halaman. Di 375 px tabel riwayat bergulir di dalam kartunya, dan kolom berkas tetap selebar minimal 220 px sehingga nama berkas terbaca |
+  | Nama berkas `<img src=x onerror=alert(1)>.pdf` dan ringkasan `<script>` | Tampil sebagai teks, tanpa elemen `img` dan tanpa dialog (SEC-06) |
+
+  Revisi uji dan berkasnya dihapus dari database dev dan `server/storage/revisions/` setelahnya. Screenshot dilampirkan di PR #50, tidak disimpan di repository.
+
 ### Deploy manual `SBS-14`: `main` `616ddbf` ke server (7 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa jadwal bimbingan `SBS-08` (#51): modul `guidance` (state machine ADR-008, cek bentrok CLR-004 dan CLR-014, jadwal terlewat CLR-008) dan halaman jadwal mahasiswa serta dosen yang tersambung ke API. Tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
