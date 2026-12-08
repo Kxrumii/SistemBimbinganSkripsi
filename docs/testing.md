@@ -50,6 +50,42 @@ npm run test:db --workspace=server
 | `auth.test.ts` (`SBS-05`) | Login sukses/gagal (password salah, email tak terdaftar, akun `INACTIVE`), flag cookie development vs production, `/auth/me`, `/auth/csrf`, logout dengan/tanpa CSRF dan Origin sah, replay token setelah logout, sesi kedaluwarsa, akun dinonaktifkan saat sesi aktif, serta kode error sesuai kontrak (`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `CSRF_INVALID`, `VALIDATION_ERROR` + `details`) |
 | `rbac-scope.test.ts` (`SBS-05`) | Role check (`401`/`403`/`200`), ownership mahasiswa, akses dosen hanya untuk assignment aktif (mantan pembimbing ditolak), dan simulasi IDOR lintas mahasiswa/dosen yang dibalas `404` |
 | `monitoring.test.ts` (`SBS-11`) | Scope daftar `GET /theses` per role, allowlist filter/pagination/sort, `GET /theses/:id` + `/stage-history`, `POST /complete` (CLR-001), penolakan query param di `/dashboard/summary`, kode `CSRF_INVALID`, penyembunyian `sourceSubmission.decisions` untuk DOSEN (UC-12), filter `supervisorId` hanya pembimbing aktif, batas daftar turunan + `counts` di detail, `activeStudents` tanpa skripsi selesai, serta `POST /complete` bersamaan (tepat satu sukses) |
+### Laporan Uji SBS-06: Manajemen Pengguna dan Penetapan Pembimbing
+
+- **Tanggal:** 8 Desember 2026
+- **Lingkungan:** lokal (Node v24.11.1, PostgreSQL 16 via Docker, `NODE_ENV=test` untuk test database)
+- **Command:**
+  ```powershell
+  npm test --workspace=server
+  cd server; $env:NODE_ENV="test"
+  node --import tsx --test --test-reporter=tap "src/__tests__/database/*.test.ts"
+  ```
+  Perintah kedua setara dengan `npm run test:db`, dijalankan langsung karena PowerShell tidak mendukung prefix `NODE_ENV=`.
+- **Hasil aktual:**
+  - Unit test: 72 test, 72 lulus, 0 gagal, 0 dilewati (`test-log-sbs06-unit.txt`)
+  - Test database (HTTP ke PostgreSQL): 198 test, 198 lulus, 0 gagal, 0 dilewati (`test-log-sbs06.txt`)
+- **Berkas test SBS-06:** `database/users.api.test.ts` dan `database/supervisor-assignment.api.test.ts`. Logika SBS-06 diuji lewat HTTP, sehingga tidak ada unit test baru.
+
+| Skenario | ID matrix | Jenis | Status |
+|---|---|---|---|
+| Buat akun: email huruf kecil, password di-hash, tanpa passwordHash | F11-01 | Positif | Lulus |
+| Email ganda (beda huruf besar/kecil) → 409 EMAIL_ALREADY_USED | F11-02 | Negatif | Lulus |
+| Nonaktifkan akun: sesi dicabut, baris tetap ada | F11-03 | Positif | Lulus |
+| Admin menonaktifkan atau mengubah role akunnya sendiri → 409 | F11-04 | Negatif | Lulus |
+| Ubah role akun yang punya data akademik → 409 | F11-05 | Negatif | Lulus |
+| Nonaktifkan dosen pembimbing aktif atau mahasiswa skripsi ACTIVE → 409 | F11-06 | Negatif | Lulus |
+| DOSEN/MAHASISWA mengakses /users → 403 | F11-07 | Negatif | Lulus |
+| Tetapkan pembimbing pertama, tahap maju, riwayat tahap tercatat | F3-01 | Positif | Lulus |
+| Ganti pembimbing tanpa endReason → 400 | F3-02 | Negatif | Lulus |
+| Ganti pembimbing: assignment lama ditutup, mantan pembimbing 404 | F3-03 | Positif | Lulus |
+| Dua penetapan bersamaan: satu 200, satu 409, satu assignment aktif | F3-04 | Negatif | Lulus |
+| Skripsi COMPLETED/CANCELLED → 409 THESIS_COMPLETED/THESIS_CANCELLED | RBAC-08 | Negatif | Lulus |
+| RBAC dan CSRF pada endpoint pembimbing (403, 401, Origin asing) | CSRF-03 | Negatif | Lulus |
+
+**Pengujian UI (manual):** belum dijalankan. (Ganti dengan skenario, tanggal, dan hasil setelah diuji.)
+
+**Catatan:** tidak ada test gagal atau dilewati.
+
 | `title-submission.api.test.ts` (`SBS-07`) | Alur `/title-submissions` lewat HTTP: buat, ubah, kirim, tarik, ajukan ulang, mulai tinjau, tolak, dan setujui. Dua pembuatan bersamaan (satu `409 ACTIVE_SUBMISSION_EXISTS`), dua persetujuan bersamaan (satu Thesis), rollback saat pembuatan Thesis gagal, keputusan dari `SUBMITTED` ditolak (CLR-012), DCR-001 (`ACTIVE`/`COMPLETED` ditolak, `CANCELLED` boleh), RBAC-05/06, IDOR → `404`, CSRF, ID bukan UUID → `400`, serta kontrak daftar (`meta`, allowlist query, `from`/`to`) |
 
 ### Autentikasi & RBAC (`SBS-05`)
