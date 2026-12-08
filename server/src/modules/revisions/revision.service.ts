@@ -1,6 +1,6 @@
 import type { PrismaClient, ThesisStage, UserRole } from '../../generated/prisma/client.js';
 import { AppError } from '../../utils/appError.js';
-import { listMeta, type ListQuery } from '../../utils/query.js';
+import { listMeta } from '../../utils/query.js';
 import { isUniqueViolationOn } from '../../utils/prismaErrors.js';
 import { thesisScope } from '../../utils/scope.js';
 import { assertThesisWritable } from '../../utils/thesisGuard.js';
@@ -17,6 +17,7 @@ import type {
 import {
   parseSummaryOfChanges,
   validateRevisionFile,
+  type RevisionListQuery,
 } from './revision.validation.js';
 
 export interface ActorContext {
@@ -70,21 +71,15 @@ async function assertThesisInScope(
 export async function listRevisionsByThesis(
   prisma: PrismaClient,
   thesisId: string,
-  query: ListQuery,
+  query: RevisionListQuery,
   actor: ActorContext,
 ) {
   // Akses baca tetap diizinkan untuk skripsi COMPLETED maupun CANCELLED.
   await assertThesisInScope(prisma, thesisId, actor);
 
-  const uploadedAtFilter: { gte?: Date; lte?: Date } = {};
-  if (query.dates.from) uploadedAtFilter.gte = query.dates.from;
-  if (query.dates.to) uploadedAtFilter.lte = query.dates.to;
-
   const where = {
     thesisId,
-    ...(Object.keys(uploadedAtFilter).length > 0
-      ? { uploadedAt: uploadedAtFilter }
-      : {}),
+    ...(query.uploadedAt ? { uploadedAt: query.uploadedAt } : {}),
   };
 
   const [items, totalItems] = await Promise.all([

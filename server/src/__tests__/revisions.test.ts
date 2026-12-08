@@ -134,6 +134,19 @@ describe('Validasi berkas revisi (SBS-09, ADR-011)', () => {
     );
   });
 
+  it('to berupa tanggal saja mencakup satu hari penuh, waktu lengkap dipakai apa adanya', () => {
+    const dateOnly = parseRevisionListQuery({ from: '2026-12-08', to: '2026-12-08' });
+    assert.deepEqual(dateOnly.uploadedAt, {
+      gte: new Date('2026-12-08T00:00:00.000Z'),
+      lt: new Date('2026-12-09T00:00:00.000Z'),
+    });
+
+    const exact = parseRevisionListQuery({ to: '2026-12-08T10:00:00+07:00' });
+    assert.deepEqual(exact.uploadedAt, { lte: new Date('2026-12-08T03:00:00.000Z') });
+
+    assert.equal(parseRevisionListQuery({}).uploadedAt, undefined);
+  });
+
   it('Content-Disposition membawa cadangan ASCII dan filename* UTF-8', () => {
     const header = buildAttachmentDisposition('Bab 1 – "Revisi" 日本.pdf');
     assert.match(header, /^attachment; filename="[\x20-\x7e]+"; filename\*=UTF-8''/);

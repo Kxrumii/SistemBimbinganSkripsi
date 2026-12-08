@@ -15,13 +15,25 @@ export const DOCX_MIME_TYPE =
 const DOCX_MAIN_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 
-export function parseRevisionListQuery(raw: unknown): ListQuery {
-  const query = parseListQuery(raw, {
+export interface RevisionListQuery extends ListQuery {
+  uploadedAt?: { gte?: Date; lt?: Date; lte?: Date };
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Query riwayat revisi. `from`/`to` menyaring `uploadedAt`. Tanggal saja
+ * (`YYYY-MM-DD`) pada `to` dihitung inklusif satu hari penuh (UTC), sama seperti
+ * daftar pengajuan judul. Waktu lengkap ISO-8601 dipakai apa adanya.
+ */
+export function parseRevisionListQuery(raw: unknown): RevisionListQuery {
+  const query: RevisionListQuery = parseListQuery(raw, {
     dates: ['from', 'to'],
   });
 
-  const from = query.dates.from;
-  const to = query.dates.to;
+  const { from, to } = query.dates;
+  if (!from && !to) return query;
 
   if (from && to && from > to) {
     throw new AppError(
@@ -37,6 +49,13 @@ export function parseRevisionListQuery(raw: unknown): ListQuery {
     );
   }
 
+  const rawTo = (raw as Record<string, unknown>)['to'];
+  const toIsDateOnly = typeof rawTo === 'string' && DATE_ONLY.test(rawTo.trim());
+
+  query.uploadedAt = {
+    ...(from ? { gte: from } : {}),
+    ...(to ? (toIsDateOnly ? { lt: new Date(to.getTime() + ONE_DAY_MS) } : { lte: to }) : {}),
+  };
   return query;
 }
 

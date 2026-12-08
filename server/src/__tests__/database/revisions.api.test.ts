@@ -434,6 +434,14 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
     assert.equal(future.status, 200);
     assert.equal(future.body.meta.totalItems, 0);
 
+    // `to` tanggal saja mencakup unggahan hari itu juga (inklusif satu hari penuh UTC).
+    const today = new Date().toISOString().slice(0, 10);
+    const sameDay = await studentSession.agent.get(
+      `${BASE}/theses/${thesisId}/revisions?from=${today}&to=${today}`,
+    );
+    assert.equal(sameDay.status, 200);
+    assert.ok(sameDay.body.meta.totalItems > 0, 'Unggahan hari ini termasuk dalam to=hari ini');
+
     const reversed = await studentSession.agent.get(
       `${BASE}/theses/${thesisId}/revisions?from=2026-12-10T00:00:00.000Z&to=2026-12-01T00:00:00.000Z`,
     );
