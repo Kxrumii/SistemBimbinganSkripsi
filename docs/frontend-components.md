@@ -27,7 +27,6 @@ Dokumen ini menjelaskan komponen presentasional di `client/src/components/ui/` y
 | `EmptyState` | `title`, `description?`, `action?` | Kondisi data kosong |
 | `LoadingState` | `label?` | Kondisi memuat data |
 | `ErrorState` | `message`, `onRetry?` | Kondisi gagal memuat data |
-| `RolePlaceholder` | `issue`, `items` | Kerangka halaman yang diisi paket lain |
 | `StageTimeline` | `currentStage`, `history?` | Timeline tahapan skripsi tanpa persentase |
 | `SearchInput` | `value`, `onChange`, `placeholder?` | Input pencarian daftar (dikirim sebagai query `q`) |
 | `FilterSelect` | `value`, `onChange`, `options` | Dropdown filter; nilai `'all'` berarti tanpa filter |
@@ -36,6 +35,8 @@ Dokumen ini menjelaskan komponen presentasional di `client/src/components/ui/` y
 | `InactivityNotice` | `lastActivityAt`, `hint` | Penanda tanpa aktivitas lebih dari 30 hari (CLR-009) |
 | `ThesisCancelledNotice` | `reason`, `changedAt?`, `actorName?` | Pemberitahuan skripsi dihentikan prodi (`DCR-001`) |
 | `DateRangeFilter` | `value`, `onChange` | Filter `from`/`to` riwayat dengan tombol hapus dan pesan rentang terbalik |
+| `Dialog` | `title`, `description?`, `onClose`, `busy?`, `wide?` | Dialog modal; tertutup dengan Escape atau klik latar, terkunci saat `busy` |
+| `ActiveSupervisor` | `thesisId` | Nama dan email pembimbing aktif sebuah skripsi (`SBS-06`) |
 
 Komponen layout di `client/src/components/layout/`: `MainLayout` (kerangka halaman), `Sidebar` (navigasi desktop, `lg` ke atas), dan `MobileNav` (navigasi di bawah `lg`). `MainLayout` dipasang sekali di router dan merender `Sidebar` serta `MobileNav`, jadi halaman fitur tidak perlu mengimpor komponen layout.
 
@@ -162,16 +163,17 @@ const columns: DataTableColumn<Row>[] = [
 
 Gunakan ketiganya secara konsisten saat nanti terhubung ke API.
 
-## RolePlaceholder
-
-Dipakai untuk halaman yang kerangkanya disiapkan SBS-12 tetapi isinya dikerjakan paket lain.
+## Dialog
 
 ```tsx
-<RolePlaceholder
-  issue="SBS-06 (Package 3)"
-  items={['Tabel daftar pengguna (Nama, Email, Role, Status)', 'Form tambah dan edit akun pengguna']}
-/>
+import { Dialog } from '../../components/ui/Dialog';
+
+<Dialog title="Tetapkan Pembimbing" description="Andi: Sistem Informasi Bimbingan" busy={saving} onClose={close}>
+  <form onSubmit={handleSubmit}>...</form>
+</Dialog>
 ```
+
+Fokus berpindah ke dialog saat dibuka dan kembali ke tombol pemicu saat ditutup. Selama `busy`, Escape, klik latar, dan tombol tutup tidak menutup dialog. Pakai `wide` untuk isi berupa tabel, misalnya riwayat pembimbing.
 
 ## StageTimeline
 

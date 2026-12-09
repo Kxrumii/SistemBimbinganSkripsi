@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Calendar, Plus, Search, Send, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ActiveSupervisor } from '../../components/ui/ActiveSupervisor';
 import { Input, Textarea } from '../../components/ui/FormField';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
 import { ApiClientError, apiFetch } from '../../lib/apiClient';
@@ -653,19 +654,7 @@ useEffect(() => {
 
         <div className="lg:col-span-4 flex flex-col gap-4 sm:gap-6 lg:gap-8">
           <Card title="Dosen Pembimbing">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-primary text-white text-lg flex items-center justify-center font-bold shadow-sm">
-                —
-              </div>
-              <div>
-                <h4 className="text-base font-bold text-slate-900">
-                  Belum ditetapkan
-                </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Informasi pembimbing belum tersedia
-                </p>
-              </div>
-            </div>
+            <ActiveSupervisor thesisId={activeSubmission?.thesis?.id} />
 
             <div className="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-600">
               Pembimbing aktif ditetapkan oleh admin program studi berdasarkan

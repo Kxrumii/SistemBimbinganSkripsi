@@ -11,6 +11,8 @@ import { createSubmissionRouter } from '../modules/submission/submission.route.j
 import { createRevisionRouter } from '../modules/revisions/revision.routes.js';
 import { LecturerNotesService } from '../modules/lecturer-notes/lecturer-notes.service.js';
 import { createLecturerNotesRouter } from '../modules/lecturer-notes/lecturer-notes.route.js';
+import { createSupervisorsRouter } from '../modules/supervisors/supervisors.route.js';
+import { createUsersRouter } from '../modules/users/users.route.js';
 
 /** Actor dari sesi untuk router SBS-08 dan SBS-10; `null` bila belum login. */
 function sessionActor(request: Request) {
@@ -59,6 +61,9 @@ export function createFeatureRouter(config: AppEnv): Router {
     }),
   );
 
-  // SBS-06 menambah /users dan PATCH /theses/:id/supervisor-assignment di sini
+  // SBS-06: /users, PATCH /theses/:id/supervisor-assignment, GET /theses/:id/supervisor-assignments
+  router.use(createUsersRouter(config));
+  router.use(createSupervisorsRouter(config));
+
   return router;
 }

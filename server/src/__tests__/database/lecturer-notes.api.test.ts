@@ -253,7 +253,8 @@ describe('SBS-10 HTTP integration PostgreSQL', () => {
   });
 
   it('tautan lintas skripsi atau yang tidak ada dibalas 400 dengan pesan yang sama', async () => {
-    const before = await prisma.lecturerNote.count();
+    // Dihitung per skripsi: berkas test lain berjalan paralel dan ikut menulis catatan.
+    const before = await prisma.lecturerNote.count({ where: { thesisId } });
     const cases: Array<[string, string]> = [
       ['revisionId', foreignRevisionId],
       ['revisionId', randomUUID()],
@@ -272,7 +273,7 @@ describe('SBS-10 HTTP integration PostgreSQL', () => {
       errors.push(response.body.error.message);
     }
     assert.equal(new Set(errors).size, 1, 'Pesan sama untuk data asing dan data yang tidak ada');
-    assert.equal(await prisma.lecturerNote.count(), before);
+    assert.equal(await prisma.lecturerNote.count({ where: { thesisId } }), before);
   });
 
   it('validasi isi, UUID, dan query daftar', async () => {

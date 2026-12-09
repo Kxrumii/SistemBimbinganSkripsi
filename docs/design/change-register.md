@@ -224,11 +224,13 @@ Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Tekn
 
 - **Celah:** UC-02 dan `DELETE /users/:id` mengatur bahwa akun dinonaktifkan tanpa menghapus baris dan semua sesinya dicabut, tetapi belum mengatur akun yang masih terikat bimbingan berjalan. Dosen yang masih menjadi pembimbing aktif bisa dinonaktifkan sehingga skripsi bimbingannya kehilangan pembimbing tanpa jejak keputusan. Mahasiswa yang skripsinya masih `ACTIVE` juga bisa dinonaktifkan sehingga skripsinya terbuka tanpa pemilik yang dapat masuk.
 - **Aturan:** `DELETE /users/:id` ditolak `409 INVALID_STATE_TRANSITION` bila target:
-  - ber-role `DOSEN` dan masih memiliki `SupervisorAssignment` aktif (`endedAt` kosong);
+  - ber-role `DOSEN` dan masih memiliki `SupervisorAssignment` aktif (`endedAt` kosong) pada Thesis berstatus `ACTIVE`;
   - ber-role `MAHASISWA` dan masih memiliki Thesis berstatus `ACTIVE`.
 - **Jalan keluar:** admin lebih dulu mengganti pembimbing (UC-04, assignment lama ditutup dengan `endReason`) atau menghentikan skripsi (`DCR-001`), lalu menonaktifkan akun. Pesan penolakan menyebutkan alasannya.
-- **Yang tetap boleh:** dosen yang seluruh assignment-nya sudah ditutup, mahasiswa yang skripsinya `COMPLETED` atau `CANCELLED`, dan akun tanpa data akademik. Larangan admin menonaktifkan akunnya sendiri tetap berlaku.
+- **Yang tetap boleh:** dosen yang seluruh assignment-nya sudah ditutup atau hanya membimbing skripsi `COMPLETED`/`CANCELLED`, mahasiswa yang skripsinya `COMPLETED` atau `CANCELLED`, dan akun tanpa data akademik. Larangan admin menonaktifkan akunnya sendiri tetap berlaku.
+- **Diperjelas 2026-12-09 (`SBS-06`):** menyelesaikan skripsi (CLR-001) dan menghentikannya (`DCR-001`) tidak menutup assignment, agar riwayat pembimbing tetap terbaca. Karena itu assignment yang `endedAt`-nya kosong pada skripsi `COMPLETED`/`CANCELLED` tidak memblokir penonaktifan; bila memblokir, jalan keluar "menghentikan skripsi" di atas tidak akan pernah berlaku. Struktur, kode error, dan kontrak tidak berubah.
 - **Konsistensi:** pemeriksaan dan penonaktifan berjalan dalam satu transaksi, sehingga penetapan pembimbing atau persetujuan judul yang berlangsung bersamaan tidak lolos di antara keduanya. Sesi baru dicabut setelah penonaktifan berhasil.
+- **Ditegakkan 2026-12-09 (`SBS-06`):** mahasiswa tanpa skripsi tetap boleh dinonaktifkan walau pengajuannya masih menunggu keputusan. Agar akun `INACTIVE` tidak memperoleh skripsi `ACTIVE`, `PATCH /title-submissions/:id/review` dengan `APPROVED` untuk mahasiswa nonaktif ditolak `409 INVALID_STATE_TRANSITION`, diperiksa setelah baris mahasiswa dikunci. Keputusan `REJECTED` tetap boleh agar pengajuan tidak menggantung. Kode error dan struktur tidak berubah.
 - **Dampak:** tidak ada struktur yang berubah. Enum, tabel, dan diagram Use Case tetap. Kontrak `DELETE /users/:id` dan UC-02 disesuaikan.
 - **Implementasi:** `SBS-06`.
 

@@ -9,7 +9,7 @@ import { useApiData } from '../../hooks/useApiData';
 import { fetchDashboardSummary, fetchTheses } from '../../lib/monitoringApi';
 import {
   INACTIVITY_DAYS,
-  PROGRESS_STEPS,
+  stageLabel,
   SUBMISSION_STATUS_LABEL,
 } from '../../lib/labels';
 import type { TitleSubmissionStatus } from '../../types';
@@ -23,9 +23,6 @@ const SUBMISSION_STATUSES: TitleSubmissionStatus[] = [
   'WITHDRAWN',
 ];
 
-function stageLabel(stage: string): string {
-  return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
-}
 
 interface ThesisRow {
   id: string;
