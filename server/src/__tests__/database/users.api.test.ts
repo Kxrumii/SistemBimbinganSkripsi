@@ -5,7 +5,7 @@ import request from 'supertest';
 import { createApp } from '../../app.js';
 import { loadEnv } from '../../config/env.js';
 import { getPrismaClient } from '../../database/prisma.js';
-import { PASSWORD, cleanup, loginAs, makeThesis, makeUser } from './auth-helpers.js';
+import { cleanup, loginAs, makeThesis, makeUser } from './auth-helpers.js';
 
 /** SBS-06: kelola pengguna lewat HTTP (api-contract §2, CLR-007, CLR-013, F11-01..F11-07). */
 
@@ -243,6 +243,19 @@ describe('role dan penonaktifan (F11-03..F11-06)', () => {
     });
     await prisma.thesis.update({ where: { id: thesis.id }, data: { status: 'CANCELLED' } });
     assert.equal((await write(admin, 'delete', `/${lecturer.id}`)).status, 200);
+  });
+
+  it('F11-06: dosen yang pembimbing pada skripsi COMPLETED boleh dinonaktifkan (CLR-013)', async () => {
+    // Penyelesaian skripsi tidak menutup assignment, jadi yang memblokir hanya skripsi ACTIVE.
+    const { user: lecturer } = await login('DOSEN', 'off-dosen3');
+    const { user: student } = await login('MAHASISWA', 'off-dosen3-mhs');
+    const thesis = await makeThesis(student.id, 'Skripsi Selesai');
+    await prisma.supervisorAssignment.create({
+      data: { thesisId: thesis.id, supervisorId: lecturer.id, assignedById: adminId },
+    });
+    await prisma.thesis.update({ where: { id: thesis.id }, data: { status: 'COMPLETED' } });
+    assert.equal((await write(admin, 'delete', `/${lecturer.id}`)).status, 200);
+    assert.equal((await write(admin, 'delete', `/${student.id}`)).status, 200, 'mahasiswa dengan skripsi COMPLETED');
   });
 
   it('F11-06: mahasiswa dengan skripsi ACTIVE ditolak, berhasil setelah skripsi dihentikan', async () => {

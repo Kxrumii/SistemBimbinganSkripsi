@@ -195,6 +195,25 @@ describe('penetapan bersamaan (F3-04)', () => {
     const events = await prisma.thesisStageHistory.count({ where: { thesisId: thesis.id, sourceEvent: 'SUPERVISOR_ASSIGNED' } });
     assert.equal(events, 1);
   });
+  it('dua penetapan dosen berbeda bersamaan: satu 200, yang kalah 400 endReason, tepat satu assignment aktif', async () => {
+    // Request yang kalah menunggu kunci baris Thesis, lalu melihat pembimbing aktif yang
+    // baru dibuat sehingga diperlakukan sebagai penggantian tanpa endReason (F3-04).
+    const { thesis } = await newThesis('paralel-beda');
+    const results = await Promise.all([
+      assign(admin, thesis.id, { supervisorId: dosenB.user.id }),
+      assign(admin2, thesis.id, { supervisorId: dosenC.user.id }),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
+    const loser = results.find((r) => r.status === 400)!;
+    expectError(loser, 400, 'VALIDATION_ERROR');
+    assert.deepEqual(fields(loser), ['endReason']);
+    assert.equal(await activeCount(thesis.id), 1);
+    const winner = results.find((r) => r.status === 200)!;
+    const active = await prisma.supervisorAssignment.findFirstOrThrow({ where: { thesisId: thesis.id, endedAt: null } });
+    assert.equal(active.supervisorId, winner.body.data.supervisor.id);
+    const events = await prisma.thesisStageHistory.count({ where: { thesisId: thesis.id, sourceEvent: 'SUPERVISOR_ASSIGNED' } });
+    assert.equal(events, 1);
+  });
 });
 
 describe('skripsi final (DCR-001)', () => {
