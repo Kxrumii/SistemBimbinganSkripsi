@@ -76,3 +76,19 @@ export const INACTIVITY_DAYS = 30;
 export function guidanceSessionLabel(completed: number): string {
   return `${completed}/${MIN_GUIDANCE_SESSIONS} sesi`;
 }
+
+/** Peristiwa yang mengubah tahap skripsi (`thesis_stage_history.source_event`). */
+const SOURCE_EVENT_LABEL: Record<string, string> = {
+  TITLE_SUBMITTED: 'Judul diajukan',
+  TITLE_APPROVED: 'Judul disetujui admin prodi',
+  SUPERVISOR_ASSIGNED: 'Dosen pembimbing ditetapkan',
+  FIRST_GUIDANCE_COMPLETED: 'Sesi bimbingan pertama selesai',
+  FIRST_REVISION_UPLOADED: 'Berkas revisi pertama diunggah',
+  THESIS_COMPLETED: 'Skripsi dinyatakan selesai',
+  THESIS_CANCELLED: 'Skripsi dihentikan',
+  MANUAL_PERCENTAGE_UPDATE: 'Pembaruan tahap oleh admin',
+};
+
+export function sourceEventLabel(event: string): string {
+  return SOURCE_EVENT_LABEL[event] ?? 'Perubahan tahap';
+}

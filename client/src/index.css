@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -6,20 +6,24 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-heading: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
 
-  /* Primary Colors (Emerald) */
+  /* Primary Colors (Emerald) — identitas aplikasi, jangan diubah */
   --color-primary: #144536;
   --color-primary-hover: #1B5E48;
   --color-tertiary: #0D2D24;
+  --color-brand-top: #113D2F;
+  --color-brand-mid: #144536;
+  --color-brand-bottom: #1B5E48;
 
   /* Backgrounds & Surfaces */
   --color-canvas: #F8FAFC;
+  --color-frame: #F1F5F9;
   --color-surface: #FFFFFF;
   --color-surface-muted: #F1F5F9;
 
   /* Text Colors */
   --color-ink: #0F172A;       /* Headings */
   --color-carbon: #334155;    /* Body text */
-  --color-slate-muted: #64748B; /* Labels/Meta */
+  --color-slate-muted: #64748B; /* Labels/Meta (minimum untuk teks bermakna) */
 
   /* Borders */
   --color-border-subtle: #E2E8F0;
@@ -34,16 +38,96 @@
   --color-error-bg: #ffdad6;
 
   /* Shadows */
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
   --shadow-dropdown: 0 8px 24px -4px rgba(15, 23, 42, 0.08);
+  --shadow-sheet: -12px 0 40px -12px rgba(15, 23, 42, 0.25);
+
+  /* Motion — sama dengan konstanta di src/lib/motion.ts */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --animate-shimmer: shimmer 1.4s var(--ease-standard) infinite;
+
+  @keyframes shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+}
+
+/* Gradien hijau sidebar/drawer/tombol menu: satu sumber untuk semua shell. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(to bottom, var(--color-brand-top), var(--color-brand-mid), var(--color-brand-bottom));
 }
 
 @layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     @apply bg-canvas text-carbon font-sans antialiased;
   }
-  
+
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading text-ink font-bold;
+  }
+
+  /* Fokus keyboard selalu terlihat, termasuk elemen tanpa gaya fokus sendiri. */
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+/* Pengguna yang meminta gerak minimal: transisi dipersingkat menjadi instan. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+}
+
+/*
+ * Selama panel/dialog terbuka (`html[data-overlay]`, lihat lib/overlayRegistry.ts),
+ * toast pindah agar tidak menutupi tombol aksi di footer panel.
+ */
+html[data-overlay] .toast-region {
+  top: 0.75rem;
+  bottom: auto;
+}
+@media (min-width: 768px) {
+  html[data-overlay='md'] .toast-region,
+  html[data-overlay='lg'] .toast-region {
+    left: 1.25rem;
+    right: auto;
+    width: max(260px, min(380px, calc(100vw - 480px - 3rem)));
+  }
+  html[data-overlay='lg'] .toast-region {
+    width: max(260px, min(380px, calc(100vw - 640px - 3rem)));
+  }
+}
+@media (min-width: 1024px) {
+  html[data-overlay='md'] .toast-region,
+  html[data-overlay='lg'] .toast-region {
+    left: 7rem;
+    width: max(260px, min(380px, calc(100vw - 480px - 8.75rem)));
+  }
+  html[data-overlay='lg'] .toast-region {
+    width: max(260px, min(380px, calc(100vw - 640px - 8.75rem)));
   }
 }
