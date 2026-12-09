@@ -1,13 +1,13 @@
 ﻿import { Router } from 'express';
-import type { Request, RequestHandler, Response } from 'express';
-import { requireRole } from '../../middlewares/auth.js';
+import type { Request, RequestHandler } from 'express';
+import { asyncHandler, requireRole } from '../../middlewares/auth.js';
 import { AppError } from '../../utils/appError.js';
-import { parseListQuery } from '../../utils/query.js';
-import { sendList } from '../../utils/response.js';
+import { sendList, sendOk } from '../../utils/response.js';
 import { parseInput } from '../../utils/validate.js';
 import {
   createLecturerNoteBodySchema,
   lecturerNotesThesisIdParamSchema,
+  parseLecturerNoteListQuery,
 } from './lecturer-notes.validation.js';
 import type {
   LecturerNotesActor,
@@ -22,80 +22,43 @@ type RouterOptions = {
   getActor: (request: Request) => LecturerNotesActor | null;
 };
 
-function getActor(
-  request: Request,
-  extractor: RouterOptions['getActor'],
-): LecturerNotesActor {
-  const actor = extractor(request);
-
-  if (
-    !actor ||
-    typeof actor.id !== 'string' ||
-    !actor.id.trim() ||
-    !['MAHASISWA', 'DOSEN', 'ADMIN'].includes(actor.role)
-  ) {
-    throw new AppError(401, 'UNAUTHENTICATED', 'Autentikasi diperlukan');
-  }
-
-  return actor;
-}
-
-function getThesisId(request: Request): string {
-  return parseInput(
-    lecturerNotesThesisIdParamSchema,
-    request.params,
-  ).thesisId;
-}
-
-function asyncHandler(
-  handler: (request: Request, response: Response) => Promise<void>,
-): RequestHandler {
-  return (request, response, next) => {
-    void handler(request, response).catch(next);
-  };
-}
-
+/**
+ * Catatan dosen bersifat append-only (ADR-010): hanya `GET` dan `POST`,
+ * tanpa route `PATCH`/`PUT`/`DELETE`. Koreksi dibuat sebagai catatan baru
+ * dengan `correctsNoteId`.
+ */
 export function createLecturerNotesRouter(options: RouterOptions): Router {
   const router = Router();
 
   let resolvedService: LecturerNotesService | undefined;
-
   const getService = (): LecturerNotesService => {
     resolvedService ??=
-      typeof options.service === 'function'
-        ? options.service()
-        : options.service;
-
+      typeof options.service === 'function' ? options.service() : options.service;
     return resolvedService;
   };
+
+  const getActor = (request: Request): LecturerNotesActor => {
+    const actor = options.getActor(request);
+    if (!actor) {
+      throw new AppError(401, 'UNAUTHENTICATED', 'Autentikasi diperlukan');
+    }
+    return actor;
+  };
+
+  const getThesisId = (request: Request): string =>
+    parseInput(lecturerNotesThesisIdParamSchema, request.params).thesisId;
 
   router.get(
     '/theses/:thesisId/notes',
     options.authenticate,
     requireRole('MAHASISWA', 'DOSEN', 'ADMIN'),
     asyncHandler(async (req, res) => {
-      const actor = getActor(req, options.getActor);
-      const query = parseListQuery(req.query, { dates: ['from', 'to'] });
+      const actor = getActor(req);
+      const thesisId = getThesisId(req);
+      const query = parseLecturerNoteListQuery(req.query);
 
-      const result = await getService().list(
-        actor,
-        getThesisId(req),
-        {
-          page: query.page,
-          pageSize: query.pageSize,
-          skip: query.skip,
-          take: query.take,
-          from: query.dates['from'],
-          to: query.dates['to'],
-        },
-      );
-
-      sendList(
-        res,
-        result.data,
-        result.meta,
-        'Daftar catatan bimbingan berhasil diambil',
-      );
+      const result = await getService().list(actor, thesisId, query);
+      sendList(res, result.data, result.meta, 'Daftar catatan bimbingan berhasil diambil');
     }),
   );
 
@@ -106,20 +69,12 @@ export function createLecturerNotesRouter(options: RouterOptions): Router {
     options.csrfProtect,
     requireRole('DOSEN'),
     asyncHandler(async (req, res) => {
-      const actor = getActor(req, options.getActor);
+      const actor = getActor(req);
+      const thesisId = getThesisId(req);
       const body = parseInput(createLecturerNoteBodySchema, req.body);
 
-      const data = await getService().create(
-        actor,
-        getThesisId(req),
-        body,
-      );
-
-      res.status(201).json({
-        success: true,
-        message: 'Catatan bimbingan berhasil disimpan',
-        data,
-      });
+      const data = await getService().create(actor, thesisId, body);
+      sendOk(res, data, 'Catatan bimbingan berhasil disimpan', 201);
     }),
   );
 

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AppEnv } from '../config/env.js';
 import { getPrismaClient } from '../database/prisma.js';
 import { createAuthMiddlewares } from '../middlewares/auth.js';
@@ -11,6 +11,12 @@ import { createSubmissionRouter } from '../modules/submission/submission.route.j
 import { createRevisionRouter } from '../modules/revisions/revision.routes.js';
 import { LecturerNotesService } from '../modules/lecturer-notes/lecturer-notes.service.js';
 import { createLecturerNotesRouter } from '../modules/lecturer-notes/lecturer-notes.route.js';
+
+/** Actor dari sesi untuk router SBS-08 dan SBS-10; `null` bila belum login. */
+function sessionActor(request: Request) {
+  const user = request.auth?.user;
+  return user ? { id: user.id, role: user.role } : null;
+}
 
 export function createFeatureRouter(config: AppEnv): Router {
   const router = Router();
@@ -35,24 +41,7 @@ export function createFeatureRouter(config: AppEnv): Router {
       authenticate: auth.authenticate,
       originCheck: auth.originCheck,
       csrfProtect: auth.csrfProtect,
-      getActor: (request) => {
-        const user = request.auth?.user;
-
-        if (!user) return null;
-
-        if (
-          user.role !== 'MAHASISWA' &&
-          user.role !== 'DOSEN' &&
-          user.role !== 'ADMIN'
-        ) {
-          return null;
-        }
-
-        return {
-          id: user.id,
-          role: user.role,
-        };
-      },
+      getActor: sessionActor,
     }),
   );
 
@@ -66,24 +55,7 @@ export function createFeatureRouter(config: AppEnv): Router {
       authenticate: auth.authenticate,
       originCheck: auth.originCheck,
       csrfProtect: auth.csrfProtect,
-      getActor: (request) => {
-        const user = request.auth?.user;
-
-        if (!user) return null;
-
-        if (
-          user.role !== 'MAHASISWA' &&
-          user.role !== 'DOSEN' &&
-          user.role !== 'ADMIN'
-        ) {
-          return null;
-        }
-
-        return {
-          id: user.id,
-          role: user.role,
-        };
-      },
+      getActor: sessionActor,
     }),
   );
 

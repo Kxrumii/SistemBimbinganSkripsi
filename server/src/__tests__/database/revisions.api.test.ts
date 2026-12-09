@@ -451,7 +451,7 @@ describe('SBS-09 HTTP integration PostgreSQL', () => {
       `${BASE}/theses/${thesisId}/revisions?from=2026-12-10T00:00:00.000Z&to=2026-12-01T00:00:00.000Z`,
     );
     assert.equal(reversed.status, 400);
-    assert.equal(reversed.body.error.details[0].field, 'from');
+    assert.equal(reversed.body.error.details[0].field, 'to');
 
     const unknown = await studentSession.agent.get(`${BASE}/theses/${thesisId}/revisions?versionNumber=1`);
     assert.equal(unknown.status, 400);

@@ -2,7 +2,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { z } from 'zod';
 import { AppError } from '../../utils/appError.js';
-import { parseListQuery, type ListQuery } from '../../utils/query.js';
+import { dateRangeFilter, parseListQuery, type DateRange, type ListQuery } from '../../utils/query.js';
 import {
   ALLOWED_REVISION_EXTENSIONS,
   ALLOWED_REVISION_MIME_TYPES,
@@ -16,46 +16,14 @@ const DOCX_MAIN_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 
 export interface RevisionListQuery extends ListQuery {
-  uploadedAt?: { gte?: Date; lt?: Date; lte?: Date };
+  uploadedAt?: DateRange;
 }
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Query riwayat revisi. `from`/`to` menyaring `uploadedAt`. Tanggal saja
- * (`YYYY-MM-DD`) pada `to` dihitung inklusif satu hari penuh (UTC), sama seperti
- * daftar pengajuan judul. Waktu lengkap ISO-8601 dipakai apa adanya.
- */
+/** Query riwayat revisi; `from`/`to` menyaring `uploadedAt` lewat `dateRangeFilter`. */
 export function parseRevisionListQuery(raw: unknown): RevisionListQuery {
-  const query: RevisionListQuery = parseListQuery(raw, {
-    dates: ['from', 'to'],
-  });
-
-  const { from, to } = query.dates;
-  if (!from && !to) return query;
-
-  if (from && to && from > to) {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'Parameter from tidak boleh lebih besar dari to',
-      [
-        {
-          field: 'from',
-          message: 'Tanggal from tidak boleh lebih besar dari to',
-        },
-      ],
-    );
-  }
-
-  const rawTo = (raw as Record<string, unknown>)['to'];
-  const toIsDateOnly = typeof rawTo === 'string' && DATE_ONLY.test(rawTo.trim());
-
-  query.uploadedAt = {
-    ...(from ? { gte: from } : {}),
-    ...(to ? (toIsDateOnly ? { lt: new Date(to.getTime() + ONE_DAY_MS) } : { lte: to }) : {}),
-  };
+  const query: RevisionListQuery = parseListQuery(raw, { dates: ['from', 'to'] });
+  const uploadedAt = dateRangeFilter(raw, query);
+  if (uploadedAt) query.uploadedAt = uploadedAt;
   return query;
 }
 
