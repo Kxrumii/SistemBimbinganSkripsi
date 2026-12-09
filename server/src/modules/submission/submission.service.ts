@@ -235,7 +235,13 @@ export async function reviewSubmission(user: AuthUser, id: string, body: ReviewS
   let thesisId: string | null = null;
   try {
     thesisId = await prisma.$transaction(async (tx) => {
-      if (body.decision === 'APPROVED') await lockStudentAndAssertNoOpenThesis(tx, current.studentId);
+      if (body.decision === 'APPROVED') {
+        await lockStudentAndAssertNoOpenThesis(tx, current.studentId);
+        // CLR-013: akun mahasiswa yang sudah dinonaktifkan tidak boleh mendapat skripsi ACTIVE.
+        // Penolakan tetap boleh agar pengajuannya tidak menggantung.
+        const student = await tx.user.findUniqueOrThrow({ where: { id: current.studentId }, select: { status: true } });
+        if (student.status !== 'ACTIVE') invalidTransition('Akun mahasiswa sudah dinonaktifkan, pengajuan tidak dapat disetujui');
+      }
 
       const updated = await tx.titleSubmission.updateMany({
         where: { id, status: 'UNDER_REVIEW' },

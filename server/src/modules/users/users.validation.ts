@@ -70,4 +70,4 @@ export const userListSpec: ListQuerySpec = {
 
 export function parseUserListQuery(raw: unknown): ListQuery {
   return parseListQuery(raw, userListSpec);
-}   
+}

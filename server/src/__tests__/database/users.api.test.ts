@@ -266,6 +266,33 @@ describe('role dan penonaktifan (F11-03..F11-06)', () => {
     await prisma.thesis.update({ where: { id: thesis.id }, data: { status: 'CANCELLED' } });
     assert.equal((await write(admin, 'delete', `/${user.id}`)).status, 200);
   });
+
+  it('CLR-013: pengajuan mahasiswa yang sudah dinonaktifkan tidak dapat disetujui', async () => {
+    const { user } = await login('MAHASISWA', 'off-pending');
+    const submission = await prisma.titleSubmission.create({
+      data: { studentId: user.id, title: 'Judul Menunggu Keputusan', status: 'UNDER_REVIEW', submittedAt: new Date() },
+    });
+    // Belum punya skripsi, jadi penonaktifan sah.
+    assert.equal((await write(admin, 'delete', `/${user.id}`)).status, 200);
+
+    const res = await admin.agent
+      .patch(`/api/v1/title-submissions/${submission.id}/review`)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', admin.csrf)
+      .send({ decision: 'APPROVED' });
+    expectError(res, 409, 'INVALID_STATE_TRANSITION');
+    assert.equal(await prisma.thesis.count({ where: { studentId: user.id } }), 0, 'tidak ada skripsi untuk akun nonaktif');
+    const after = await prisma.titleSubmission.findUniqueOrThrow({ where: { id: submission.id } });
+    assert.equal(after.status, 'UNDER_REVIEW');
+
+    // Penolakan tetap boleh agar pengajuan tidak menggantung.
+    const reject = await admin.agent
+      .patch(`/api/v1/title-submissions/${submission.id}/review`)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', admin.csrf)
+      .send({ decision: 'REJECTED', note: 'Akun mahasiswa sudah dinonaktifkan' });
+    assert.equal(reject.status, 200, JSON.stringify(reject.body));
+  });
 });
 
 describe('RBAC dan CSRF (F11-07)', () => {

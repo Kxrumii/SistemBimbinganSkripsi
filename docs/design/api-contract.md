@@ -104,7 +104,7 @@ Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter
 | `POST` | `/title-submissions/:id/submit` | MAHASISWA (S) | UC-11 | `DRAFT → SUBMITTED`, isi `submittedAt` |
 | `POST` | `/title-submissions/:id/withdraw` | MAHASISWA (S) | UC-11 | Status aktif → `WITHDRAWN`, body `{ note? }` |
 | `POST` | `/title-submissions/:id/start-review` | ADMIN | UC-03 | `SUBMITTED → UNDER_REVIEW` |
-| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Hanya dari `UNDER_REVIEW` (CLR-012). Body `{ decision: "APPROVED" \| "REJECTED", note }`. `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId` |
+| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Hanya dari `UNDER_REVIEW` (CLR-012). Body `{ decision: "APPROVED" \| "REJECTED", note }`. `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId`. `APPROVED` untuk mahasiswa `INACTIVE` → `409 INVALID_STATE_TRANSITION` (CLR-013) |
 
 Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter, `note` (withdraw dan review) maks 500 karakter. State machine: CLR-005 dan CLR-012. `POST /title-submissions`, `/submit`, dan `review` dengan `APPROVED` ditolak `409 THESIS_ALREADY_EXISTS` bila mahasiswa sudah memiliki skripsi `ACTIVE`/`COMPLETED` (`DCR-001`).
 
