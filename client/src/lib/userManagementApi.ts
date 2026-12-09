@@ -1,5 +1,5 @@
 import type { UserRole } from '../types';
-import { ApiClientError, apiFetch, type ApiListMeta } from './apiClient';
+import { apiFetch, type ApiListMeta } from './apiClient';
 
 /**
  * API kelola pengguna dan pembimbing (SBS-06): `/users` (api-contract §2) dan
@@ -38,20 +38,7 @@ export interface UserListResult {
   meta: ApiListMeta;
 }
 
-export function errorMessage(error: unknown, fallback = 'Terjadi kesalahan. Coba lagi.'): string {
-  return error instanceof ApiClientError ? error.message : fallback;
-}
-
-/** Pesan per field dari `VALIDATION_ERROR` (`details`). */
-export function fieldErrors(error: unknown): Record<string, string> {
-  const result: Record<string, string> = {};
-  if (error instanceof ApiClientError) {
-    for (const detail of error.details) {
-      if (!(detail.field in result)) result[detail.field] = detail.message;
-    }
-  }
-  return result;
-}
+export { errorMessage, fieldErrors } from './errors';
 
 function toQuery(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
