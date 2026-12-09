@@ -704,3 +704,114 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
   | `GET /dashboard/summary` (dosen1) | `200`, `activeStudents: 1` |
 
 - **UI tiga role (Chromium headless, dashboard + monitoring progres):** tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login (pemulihan sesi, diharapkan). Kartu mahasiswa tetap menampilkan "2 Sesi, 1 Selesai", "2 Catatan", dan "8 Peristiwa" seperti sebelum perubahan.
+
+---
+
+## Log Uji Backup dan Restore (`SBS-15`)
+
+Diuji secara lokal (Windows, Docker Desktop, Compose project terpisah). Eksekusi di server dilakukan Project Owner. Perintah dijalankan dari root repository. Password tidak dicantumkan.
+
+### Unit test skrip
+
+```text
+python -m unittest infra.test_backup_restore
+Ran 14 tests in 0.723s
+OK (skipped=1)
+```
+
+`skipped=1` adalah test permission `700/600`, yang hanya dijalankan di sistem POSIX (CI Linux).
+
+### Backup
+
+Stack penuh project `sbs-local` (`db`, `api`, `web` semuanya `healthy`), lalu:
+
+```text
+python infra/backup_restore.py backup --project sbs-local --dest C:\sbs-backups
+OK   dump database -> database.dump
+OK   arsip volume upload -> uploads.tar
+OK   jumlah baris tabel -> rowcounts.txt
+OK   checksum -> SHA256SUMS
+Backup selesai: C:\sbs-backups\sbs-backup-20261209T213715Z
+```
+
+### Restore ke project terpisah (volume baru)
+
+```text
+python infra/backup_restore.py restore --project sbs-restore-test --from C:\sbs-backups\sbs-backup-20261209T213715Z
+OK   checksum database.dump
+OK   checksum uploads.tar
+OK   checksum rowcounts.txt
+OK   database dipulihkan
+OK   berkas upload dipulihkan
+OK   AuthSession: sumber=0 hasil restore=0
+OK   GuidanceSchedule: sumber=9 hasil restore=9
+OK   GuidanceScheduleEvent: sumber=26 hasil restore=26
+OK   LecturerNote: sumber=6 hasil restore=6
+OK   Revision: sumber=0 hasil restore=0
+OK   SubmissionDecision: sumber=5 hasil restore=5
+OK   SupervisorAssignment: sumber=4 hasil restore=4
+OK   Thesis: sumber=4 hasil restore=4
+OK   ThesisStageHistory: sumber=9 hasil restore=9
+OK   TitleSubmission: sumber=8 hasil restore=8
+OK   User: sumber=10 hasil restore=10
+OK   _prisma_migrations: sumber=2 hasil restore=2
+Restore selesai ke project 'sbs-restore-test'; checksum dan jumlah baris cocok.
+```
+
+Catatan: volume upload pada sumber kosong saat uji (`Revision` = 0), sehingga restore berkas upload terbukti berjalan tanpa error tetapi belum diuji dengan berkas nyata.
+
+### Restore menolak target yang sudah berisi data
+
+Perintah restore yang sama dijalankan sekali lagi ke project yang sudah dipulihkan:
+
+```text
+OK   checksum database.dump
+OK   checksum uploads.tar
+OK   checksum rowcounts.txt
+ERROR: target project 'sbs-restore-test' sudah berisi data (12 tabel, 0 entri upload); restore dibatalkan. Pakai project baru, atau --force-nonempty bila memang disengaja
+```
+
+### Verifikasi aplikasi pada hasil restore
+
+Project uji dinyalakan di port lain (`WEB_PORT=18080`, `CLIENT_ORIGIN=http://127.0.0.1:18080`):
+
+```text
+python infra/smoke_test.py --base-url http://127.0.0.1:18080
+PASS  login-admin      login 200 (httponly samesite=lax), /me 200 ADMIN, logout 200, replay 401
+PASS  login-dosen      login 200 (httponly samesite=lax), /me 200 DOSEN, logout 200, replay 401
+PASS  login-mahasiswa  login 200 (httponly samesite=lax), /me 200 MAHASISWA, logout 200, replay 401
+Ringkasan: 11 PASS, 0 FAIL, 2 SKIP
+```
+
+`SKIP` adalah `tls` dan `redirect-https` (lokal memakai HTTP).
+
+### Persistensi setelah recreate container
+
+```text
+docker compose -p sbs-restore-test up -d --force-recreate
+Container sbs-restore-test-db-1   Healthy
+Container sbs-restore-test-api-1  Healthy
+Container sbs-restore-test-web-1  Started
+```
+
+Smoke test dijalankan ulang setelah recreate: `11 PASS, 0 FAIL, 2 SKIP`, login tiga role tetap berhasil, sehingga data database bertahan pada volume `sbs_pgdata`.
+
+### Pemeriksaan log operasional
+
+```text
+docker compose -p sbs-restore-test logs --tail=20 api
+api-1  | [sbs-api] Listening on 0.0.0.0:3000 (production)
+```
+
+### Status migration pada hasil restore
+
+```text
+select migration_name, finished_at is not null as selesai from _prisma_migrations order by started_at;
+              migration_name               | selesai
+-------------------------------------------+---------
+ 20261130000000_init_baseline_v1_0         | t
+ 20261206000000_dcr001_thesis_cancellation | t
+(2 rows)
+```
+
+Kedua migration tercatat selesai pada database hasil restore, sama dengan sumber (`_prisma_migrations` = 2 baris).

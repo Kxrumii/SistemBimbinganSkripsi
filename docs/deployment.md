@@ -217,3 +217,54 @@ Semua perintah dijalankan di direktori repository server. `<project>` adalah nam
 - **Error validasi environment saat startup `api`:** Periksa `docker compose logs api`. Pastikan `DATABASE_URL` menggunakan skema `postgres://`/`postgresql://`, `API_HOST` berupa IP/hostname valid tanpa skema URL, dan `CLIENT_ORIGIN` berupa URL `http(s)` tanpa wildcard `*`.
 - **Semua pengguna mendapat `429 TOO_MANY_REQUESTS` saat login di server:** `TRUST_PROXY` kemungkinan masih `1`, sehingga semua pengunjung terbaca sebagai satu IP. Set `TRUST_PROXY=loopback,uniquelocal` di `.env` server, lalu jalankan ulang `api` (`docker compose up -d api`).
 - **Port `5432` atau `8080` sudah dipakai di host:** Pastikan instance database atau service lain di host tidak memakai port tersebut; untuk `web`, ubah `WEB_PORT` di `.env` (misalnya `8081`).
+
+---
+
+## 9. Backup dan Restore (`SBS-15`)
+
+Skrip [`infra/backup_restore.py`](../infra/backup_restore.py) hanya memakai Python standard library dan `docker compose`. Skrip tidak memuat host, path, atau port yang di-hardcode, tidak membaca atau mencetak password maupun `DATABASE_URL` (kredensial dibaca container `db` dari environment-nya sendiri), dan tidak pernah memakai `down`, `-v`, atau `prune`.
+
+### 9.1 Backup
+
+Stack harus berjalan (service `db` dan `api`). Jalankan dari root repository. Folder tujuan wajib di luar repository.
+
+```bash
+python infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>
+```
+
+Alternatif lewat variabel: `SBS_COMPOSE_PROJECT` dan `SBS_BACKUP_DIR`. Hasilnya satu folder `sbs-backup-<timestamp>` (folder `700`, berkas `600`, efektif di Linux/server):
+
+| Berkas | Isi |
+|---|---|
+| `database.dump` | `pg_dump -Fc` dari service `db` |
+| `uploads.tar` | arsip isi `/app/storage/revisions` dari service `api` |
+| `rowcounts.txt` | jumlah baris tiap tabel saat backup (bahan verifikasi restore) |
+| `SHA256SUMS` | checksum ketiga berkas di atas, bisa dicek dengan `sha256sum -c SHA256SUMS` |
+
+Jalankan backup saat tidak ada aktivitas tulis agar `rowcounts.txt` konsisten dengan dump. Bila backup gagal di tengah jalan, folder yang setengah jadi dihapus otomatis. Pola `*.dump` dan arsip `*.tar` ada di `.gitignore`.
+
+### 9.2 Uji restore di project terpisah
+
+Restore diuji pada project Compose baru (volume baru), tidak pernah ke project server maupun database development.
+
+```bash
+python infra/backup_restore.py restore --project sbs-restore-test --from <folder-backup>
+```
+
+Skrip memeriksa checksum, menyalakan `db` project uji, lalu **menolak** bila target sudah berisi tabel atau berkas upload. Flag `--force-nonempty` baru mengizinkan restore ke target berisi (memakai `pg_restore --clean --if-exists`), dan hanya dipakai dengan sengaja. Setelah restore, jumlah baris tiap tabel dibandingkan dengan `rowcounts.txt`.
+
+Verifikasi lanjutan (project uji, port bebas):
+
+```bash
+# prisma migrate status: lihat langkah 5 pada §7 (image migrate), harus "up to date"
+WEB_PORT=18080 CLIENT_ORIGIN=http://127.0.0.1:18080 docker compose -p sbs-restore-test up -d
+python infra/smoke_test.py --base-url http://127.0.0.1:18080 --prompt-secrets   # login akun seed harus PASS
+```
+
+Bersihkan project uji dengan `docker compose -p sbs-restore-test stop`, lalu hapus volume uji secara eksplisit lewat `docker volume rm sbs-restore-test_sbs_pgdata sbs-restore-test_sbs_uploads`. Jangan memakai `down -v` atau `prune`.
+
+### 9.3 Pemeriksaan log operasional dan rollback
+
+- Log container: `docker compose -p <project> logs --tail=100` atau `logs -f api`.
+- Rollback aplikasi mengikuti §7 (tag ulang image `rollback-<sha-lama>`). Bila data ikut berubah, pulihkan dari folder backup terakhir ke project baru, verifikasi, lalu arahkan trafik.
+- Eksekusi di server dilakukan Project Owner.
