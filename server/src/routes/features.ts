@@ -9,6 +9,8 @@ import { GuidanceService } from '../modules/guidance/guidance.service.js';
 import { createMonitoringRouter } from '../modules/monitoring/route.js';
 import { createSubmissionRouter } from '../modules/submission/submission.route.js';
 import { createRevisionRouter } from '../modules/revisions/revision.routes.js';
+import { LecturerNotesService } from '../modules/lecturer-notes/lecturer-notes.service.js';
+import { createLecturerNotesRouter } from '../modules/lecturer-notes/lecturer-notes.route.js';
 
 export function createFeatureRouter(config: AppEnv): Router {
   const router = Router();
@@ -56,6 +58,34 @@ export function createFeatureRouter(config: AppEnv): Router {
 
   // SBS-09: /theses/:id/revisions dan /revisions/:id/download
   router.use(createRevisionRouter(undefined, config.uploadDir, config));
+
+  // SBS-10: catatan bimbingan dosen (append-only)
+  router.use(
+    createLecturerNotesRouter({
+      service: () => new LecturerNotesService(getPrismaClient()),
+      authenticate: auth.authenticate,
+      originCheck: auth.originCheck,
+      csrfProtect: auth.csrfProtect,
+      getActor: (request) => {
+        const user = request.auth?.user;
+
+        if (!user) return null;
+
+        if (
+          user.role !== 'MAHASISWA' &&
+          user.role !== 'DOSEN' &&
+          user.role !== 'ADMIN'
+        ) {
+          return null;
+        }
+
+        return {
+          id: user.id,
+          role: user.role,
+        };
+      },
+    }),
+  );
 
   // SBS-06 menambah /users dan PATCH /theses/:id/supervisor-assignment di sini
   return router;
