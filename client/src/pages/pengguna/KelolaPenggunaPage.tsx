@@ -12,6 +12,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
+import { useAuth } from '../../contexts/useAuth';
 import { useApiData } from '../../hooks/useApiData';
 import { ACCOUNT_ROLE_LABEL } from '../../lib/labels';
 import {
@@ -52,6 +53,7 @@ const EMPTY_FORM: FormState = { name: '', email: '', identityNumber: '', role: '
 type Editor = { mode: 'create' } | { mode: 'edit'; user: ManagedUser } | null;
 
 export function KelolaPenggunaPage() {
+  const { user: me } = useAuth();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('all');
@@ -209,7 +211,8 @@ export function KelolaPenggunaPage() {
             <Pencil size={14} />
             Ubah
           </Button>
-          {row.status === 'ACTIVE' && (
+          {/* F11-04: admin tidak dapat menonaktifkan akunnya sendiri. */}
+          {row.status === 'ACTIVE' && row.id !== me?.id && (
             <Button
               size="sm"
               variant="danger"
@@ -229,6 +232,7 @@ export function KelolaPenggunaPage() {
 
   const meta = list.data?.meta;
   const editing = editor?.mode === 'edit';
+  const editingSelf = editor?.mode === 'edit' && editor.user.id === me?.id;
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
@@ -333,8 +337,15 @@ export function KelolaPenggunaPage() {
             <Select
               label="Role"
               value={form.role}
+              disabled={editingSelf}
               error={formFields['role']}
-              hint={editing ? 'Dapat diubah hanya bila akun belum punya data akademik' : undefined}
+              hint={
+                editingSelf
+                  ? 'Role akun sendiri tidak dapat diubah'
+                  : editing
+                    ? 'Dapat diubah hanya bila akun belum punya data akademik'
+                    : undefined
+              }
               onChange={(event) => setForm({ ...form, role: event.target.value as UserRole })}
             >
               <option value="MAHASISWA">Mahasiswa</option>
