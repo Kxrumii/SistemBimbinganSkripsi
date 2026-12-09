@@ -146,8 +146,8 @@ test('catatan tidak dapat menghubungkan revisi dari skripsi lain', async () => {
         revisionId: revision.id,
       },
     ),
-    404,
-    'NOT_FOUND',
+    400,
+    'VALIDATION_ERROR',
   );
 });
 
@@ -174,8 +174,8 @@ test('catatan tidak dapat menghubungkan jadwal dari skripsi lain', async () => {
         scheduleId: schedule.id,
       },
     ),
-    404,
-    'NOT_FOUND',
+    400,
+    'VALIDATION_ERROR',
   );
 });
 
@@ -200,8 +200,8 @@ test('catatan koreksi tidak dapat merujuk catatan dari skripsi lain', async () =
         correctsNoteId: original.id,
       },
     ),
-    404,
-    'NOT_FOUND',
+    400,
+    'VALIDATION_ERROR',
   );
 });
 
@@ -240,26 +240,5 @@ test('skripsi yang dibatalkan tidak menerima catatan baru', async () => {
     ),
     409,
     'THESIS_CANCELLED',
-  );
-});
-
-test('filter tanggal awal yang melewati tanggal akhir ditolak', async () => {
-  const scenario = await createScenario();
-
-  await assertAppError(
-    () => service.list(
-      { id: scenario.student.id, role: 'MAHASISWA' },
-      scenario.thesis.id,
-      {
-        page: 1,
-        pageSize: 20,
-        skip: 0,
-        take: 20,
-        from: new Date('2026-12-10T00:00:00.000Z'),
-        to: new Date('2026-12-05T00:00:00.000Z'),
-      },
-    ),
-    400,
-    'VALIDATION_ERROR',
   );
 });

@@ -133,18 +133,22 @@ test('GET catatan meneruskan thesisId dan filter tanggal ke service', async () =
     assert.equal(body.meta.page, 1);
     assert.equal(body.meta.pageSize, 20);
 
-    assert.deepEqual(received, {
-      actor: student,
-      thesisId,
-      input: {
-        page: 1,
-        pageSize: 20,
-        skip: 0,
-        take: 20,
-        from: new Date('2026-12-01T00:00:00.000Z'),
-        to: new Date('2026-12-09T00:00:00.000Z'),
-      },
+    assert.deepEqual(received?.actor, student);
+    assert.equal(received?.thesisId, thesisId);
+    assert.deepEqual(received?.input.createdAt, {
+      gte: new Date('2026-12-01T00:00:00.000Z'),
+      lte: new Date('2026-12-09T00:00:00.000Z'),
     });
+
+    // Tanggal saja pada `to` mencakup satu hari penuh.
+    await fetch(`${server.url}/theses/${thesisId}/notes?to=2026-12-09`);
+    assert.deepEqual(received?.input.createdAt, { lt: new Date('2026-12-10T00:00:00.000Z') });
+
+    const reversed = await fetch(`${server.url}/theses/${thesisId}/notes?from=2026-12-10&to=2026-12-01`);
+    assert.equal(reversed.status, 400);
+    const reversedBody = await reversed.json() as { error: { code: string; details: Array<{ field: string }> } };
+    assert.equal(reversedBody.error.code, 'VALIDATION_ERROR');
+    assert.equal(reversedBody.error.details[0]?.field, 'to');
   } finally {
     await server.close();
   }
