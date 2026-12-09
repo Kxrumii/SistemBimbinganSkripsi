@@ -179,6 +179,8 @@ Panel untuk form dan detail. Di ≥768 px meluncur dari kanan (`md` 480 px, `lg`
 
 `Dialog` juga dipakai untuk **membaca** sesuatu tanpa meninggalkan halaman. Contohnya `SessionNotesDialog` (`pages/jadwal/`): tombol **Lihat Catatan** pada sesi berstatus Selesai di halaman Jadwal (mahasiswa dan dosen) membuka dialog `wide` berisi catatan sesi itu saja, termasuk koreksinya. Footer berisi tautan "Semua catatan" (`/app/catatan?thesis=<id>`), dan untuk dosen juga "Tulis Catatan Sesi" (`?schedule=<id>&open=new`). Untuk menulis atau mengubah tetap memakai `Sheet`.
 
+Form koreksi (`NoteFormSheet` dengan `correcting`) mewarisi `scheduleId` dan `revisionId` catatan asal, sehingga koreksi tetap berada di sesi dan berkas yang sama, termasuk di kartu bimbingan.
+
 ## Toast
 
 ```tsx

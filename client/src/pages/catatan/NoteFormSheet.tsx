@@ -21,7 +21,7 @@ export interface NoteFormSheetProps {
   thesis: ThesisView;
   /** Catatan yang dikoreksi; `null` untuk catatan baru. */
   correcting: LecturerNote | null;
-  /** Sesi yang ditautkan otomatis (dari tombol "Tulis catatan sesi"). */
+  /** Sesi yang ditautkan otomatis (dari tombol "Tulis catatan sesi"). Koreksi memakai tautan catatan asal. */
   initialScheduleId?: string;
   onClose: () => void;
   onSaved: (note: LecturerNote) => void;
@@ -39,8 +39,10 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
     setLastOpen(open);
     if (open) {
       setContent('');
-      setRevisionId('');
-      setScheduleId(initialScheduleId ?? '');
+      // Koreksi mewarisi tautan catatan asal agar tetap muncul di sesi dan berkas yang sama
+      // (mis. di kartu bimbingan); dosen masih dapat mengubahnya.
+      setRevisionId(correcting?.revisionId ?? '');
+      setScheduleId(correcting?.scheduleId ?? initialScheduleId ?? '');
       setError(null);
       setErrors({});
     }
@@ -145,7 +147,7 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
 
         <Select
           label="Tautkan ke berkas revisi"
-          hint="Opsional"
+          hint={correcting?.revisionId ? 'Mengikuti catatan yang dikoreksi' : 'Opsional'}
           value={revisionId}
           onChange={(event) => setRevisionId(event.target.value)}
           disabled={busy || options.loading}
@@ -161,7 +163,7 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
 
         <Select
           label="Terkait sesi bimbingan"
-          hint="Opsional"
+          hint={correcting?.scheduleId ? 'Mengikuti catatan yang dikoreksi' : 'Opsional'}
           value={scheduleId}
           onChange={(event) => setScheduleId(event.target.value)}
           disabled={busy || options.loading}
