@@ -177,6 +177,8 @@ Panel untuk form dan detail. Di ≥768 px meluncur dari kanan (`md` 480 px, `lg`
 - `onConfirm` boleh mengembalikan Promise. Selama berjalan, dialog terkunci dan tombol menampilkan status memuat. Bila Promise ditolak, pesan error tampil di dalam dialog dan dialog tetap terbuka.
 - Dengan `reason`, alasan diperiksa saat tombol konfirmasi ditekan. Bila kosong (untuk alasan wajib) atau kurang dari `minLength`, pesan tampil di dialog dan `onConfirm` tidak dipanggil. Alasan opsional boleh kosong.
 
+`Dialog` juga dipakai untuk **membaca** sesuatu tanpa meninggalkan halaman. Contohnya `SessionNotesDialog` (`pages/jadwal/`): tombol **Lihat Catatan** pada sesi berstatus Selesai di halaman Jadwal (mahasiswa dan dosen) membuka dialog `wide` berisi catatan sesi itu saja, termasuk koreksinya. Footer berisi tautan "Semua catatan" (`/app/catatan?thesis=<id>`), dan untuk dosen juga "Tulis Catatan Sesi" (`?schedule=<id>&open=new`). Untuk menulis atau mengubah tetap memakai `Sheet`.
+
 ## Toast
 
 ```tsx

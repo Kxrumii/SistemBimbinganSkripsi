@@ -1,4 +1,5 @@
-import { Ban, CalendarClock, CheckCircle2, Check, X } from 'lucide-react';
+import { useState } from 'react';
+import { Ban, CalendarClock, CheckCircle2, Check, MessageSquare, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -13,6 +14,7 @@ import {
   type GuidanceScheduleListItem,
 } from '../../lib/guidanceApi';
 import { ScheduleBoard } from './ScheduleBoard';
+import { SessionNotesDialog } from './SessionNotesDialog';
 import { withProposers, type ActionKind, type ActionValues } from './scheduleShared';
 
 async function runAction(schedule: GuidanceScheduleListItem, kind: ActionKind, values: ActionValues) {
@@ -44,6 +46,7 @@ async function runAction(schedule: GuidanceScheduleListItem, kind: ActionKind, v
 
 export function DosenJadwalView() {
   const { user } = useAuth();
+  const [notesFor, setNotesFor] = useState<GuidanceScheduleListItem | null>(null);
 
   return (
     <PageContainer>
@@ -65,6 +68,12 @@ export function DosenJadwalView() {
         // Tombol mengikuti tabel transisi ADR-008 (`database/erd.md`) untuk dosen pembimbing aktif.
         actionsFor={(schedule, proposerId, open) => {
           switch (schedule.status) {
+            case 'COMPLETED':
+              return [
+                <Button key="notes" variant="ghost" size="sm" className="text-primary" onClick={() => setNotesFor(schedule)}>
+                  <MessageSquare size={14} aria-hidden="true" /> Lihat Catatan
+                </Button>,
+              ];
             case 'PENDING':
               return [
                 <Button key="reject" variant="ghost" size="sm" className="text-rose-700" onClick={() => open('reject')}>
@@ -134,6 +143,12 @@ export function DosenJadwalView() {
           description: 'Permintaan jadwal dari mahasiswa bimbingan akan tampil di sini.',
         }}
         emptyActionable="Permintaan jadwal baru dan usulan ganti waktu dari mahasiswa akan muncul di sini."
+      />
+      <SessionNotesDialog
+        schedule={notesFor}
+        counterpart={notesFor?.student.name}
+        canWrite
+        onClose={() => setNotesFor(null)}
       />
     </PageContainer>
   );

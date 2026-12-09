@@ -23,6 +23,7 @@ import {
 import { fetchDashboardSummary } from '../../lib/monitoringApi';
 import { ScheduleBoard } from './ScheduleBoard';
 import { ScheduleFormSheet } from './ScheduleFormSheet';
+import { SessionNotesDialog } from './SessionNotesDialog';
 import { withProposers, type ActionKind, type ActionValues } from './scheduleShared';
 
 async function runAction(schedule: GuidanceScheduleListItem, kind: ActionKind, values: ActionValues) {
@@ -52,6 +53,7 @@ export function MahasiswaJadwalView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [formOpen, setFormOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [notesFor, setNotesFor] = useState<GuidanceScheduleListItem | null>(null);
 
   const summaryHook = useApiData(() => fetchDashboardSummary(), []);
   const thesis = summaryHook.data?.role === 'MAHASISWA' ? summaryHook.data.thesis : null;
@@ -150,9 +152,9 @@ export function MahasiswaJadwalView() {
         actionsFor={(schedule, proposerId, open) => {
           if (schedule.status === 'COMPLETED') {
             return [
-              <Link key="notes" to="/app/catatan" className={buttonClassName('ghost', 'sm', 'text-primary')}>
+              <Button key="notes" variant="ghost" size="sm" className="text-primary" onClick={() => setNotesFor(schedule)}>
                 <MessageSquare size={14} aria-hidden="true" /> Lihat Catatan
-              </Link>,
+              </Button>,
             ];
           }
           if (!writable) return [];
@@ -224,6 +226,11 @@ export function MahasiswaJadwalView() {
           }}
         />
       )}
+      <SessionNotesDialog
+        schedule={notesFor}
+        counterpart={thesis.supervisorName ?? undefined}
+        onClose={() => setNotesFor(null)}
+      />
     </PageContainer>
   );
 }
