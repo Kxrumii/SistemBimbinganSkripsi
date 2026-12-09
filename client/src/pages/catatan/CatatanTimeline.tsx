@@ -1,11 +1,13 @@
-﻿import { Clock, FileText, Link2, MessageSquare } from 'lucide-react';
+import { Clock, FileText, Link2, MessageSquare } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
 import { formatDateTime } from '../../lib/format';
-import type { LecturerNote } from '../../lib/lecturerNotesApi';
+import { shortNoteId, type LecturerNote } from '../../lib/lecturerNotesApi';
 import { cn } from '../../lib/utils';
 
 interface CatatanTimelineProps {
+  /** Sudah diurutkan server: terbaru lebih dulu. */
   notes: LecturerNote[];
-  canWrite?: boolean;
+  /** Tombol "Buat Koreksi" hanya tampil bila diisi (dosen pembimbing, skripsi aktif). */
   onCorrect?: (note: LecturerNote) => void;
 }
 
@@ -16,33 +18,11 @@ function noteType(note: LecturerNote): string {
   return 'Catatan';
 }
 
-function shortId(id: string): string {
-  return id.slice(-4).toUpperCase();
+function snippet(content: string, max = 120): string {
+  return content.length > max ? `${content.slice(0, max)}…` : content;
 }
 
-export function CatatanTimeline({
-  notes,
-  canWrite = false,
-  onCorrect,
-}: CatatanTimelineProps) {
-  const sortedNotes = [...notes].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
-
-  const notesById = new Map(sortedNotes.map((note) => [note.id, note]));
-
-  if (sortedNotes.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-        <MessageSquare className="mx-auto mb-3 text-slate-400" size={28} />
-        <p className="text-sm font-semibold text-slate-700">Belum ada catatan</p>
-        <p className="text-xs text-slate-500 mt-1">
-          Catatan dosen akan muncul di sini setelah disimpan.
-        </p>
-      </div>
-    );
-  }
-
+export function CatatanTimeline({ notes, onCorrect }: CatatanTimelineProps) {
   return (
     <div className="relative pl-8 space-y-6">
       <div
@@ -50,11 +30,9 @@ export function CatatanTimeline({
         aria-hidden="true"
       />
 
-      {sortedNotes.map((note, index) => {
+      {notes.map((note, index) => {
         const type = noteType(note);
-        const reference = note.correctsNoteId
-          ? note.correctsNote ?? notesById.get(note.correctsNoteId)
-          : undefined;
+        const reference = note.correctsNote;
 
         const initials = note.author.name
           .split(' ')
@@ -107,7 +85,7 @@ export function CatatanTimeline({
                     {type}
                   </span>
                   <span className="text-xs font-mono text-slate-400 font-semibold px-2 py-1 rounded bg-slate-100">
-                    #{shortId(note.id)}
+                    {shortNoteId(note.id)}
                   </span>
                 </div>
               </div>
@@ -127,33 +105,29 @@ export function CatatanTimeline({
               )}
 
               {reference && (
-                <div className="my-4 p-3 rounded-xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <div className="flex items-center gap-2 text-slate-600">
-                    <Link2 size={16} className="text-primary" />
+                <div className="my-4 p-3 rounded-xl bg-amber-50/60 border border-amber-100 text-sm">
+                  <p className="flex flex-wrap items-center gap-2 text-slate-600">
+                    <Link2 size={16} className="text-amber-600 shrink-0" aria-hidden="true" />
                     <span>
-                      Merujuk Catatan <strong>#{shortId(reference.id)}</strong> (
-                      {formatDateTime(reference.createdAt)})
+                      Mengoreksi catatan <strong>{shortNoteId(reference.id)}</strong> (
+                      {formatDateTime(reference.createdAt)} WIB)
                     </span>
-                  </div>
-                  <span className="text-primary font-semibold text-xs flex items-center gap-1">
-                    Koreksi <FileText size={12} />
-                  </span>
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500 italic whitespace-pre-wrap wrap-anywhere">
+                    “{snippet(reference.content)}”
+                  </p>
                 </div>
               )}
 
-              <p className="text-sm text-slate-700 leading-relaxed mt-4 whitespace-pre-wrap">
+              <p className="text-sm text-slate-700 leading-relaxed mt-4 whitespace-pre-wrap wrap-anywhere">
                 {note.content}
               </p>
 
-              {canWrite && onCorrect && (
+              {onCorrect && (
                 <div className="pt-4 mt-4 border-t border-slate-100 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => onCorrect(note)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors"
-                  >
+                  <Button variant="outline" size="sm" onClick={() => onCorrect(note)}>
                     <MessageSquare size={14} /> Buat Koreksi
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>

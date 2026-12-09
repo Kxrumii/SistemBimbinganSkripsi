@@ -82,7 +82,6 @@ SistemBimbinganSkripsi/
 │       ├── config/navigation.ts   # Menu sidebar per role
 │       ├── contexts/              # AuthContext (sesi, CSRF, pemulihan lewat /auth/me)
 │       ├── hooks/                 # Hook bersama, mis. useApiData
-│       ├── mocks/demoData.ts      # Data contoh halaman yang belum terhubung API (catatan)
 │       ├── pages/                 # Halaman fitur per menu (judul, progres, jadwal, dll.)
 │       ├── types/                 # Tipe data bersama
 │       └── lib/                   # apiClient (prefix /api/v1), API monitoring, label, format

@@ -1,4 +1,4 @@
-﻿import { apiFetch, type ApiListMeta } from './apiClient';
+import { apiFetch, type ApiListMeta } from './apiClient';
 
 export interface LecturerNote {
   id: string;
@@ -27,6 +27,11 @@ export interface LecturerNote {
     content: string;
     createdAt: string;
   } | null;
+}
+
+/** Penanda singkat catatan untuk rujukan koreksi, mis. `#A1B2`. */
+export function shortNoteId(id: string): string {
+  return `#${id.slice(-4).toUpperCase()}`;
 }
 
 export interface LecturerNoteListResult {
