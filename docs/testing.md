@@ -165,6 +165,116 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-10`: catatan dosen append-only (9 Desember 2026, lokal)
+
+- **Perubahan (PR #53):**
+  - Modul `server/src/modules/lecturer-notes/`: `GET` dan `POST /theses/:id/notes` saja, tanpa route ubah atau hapus (ADR-010). Penulis diambil dari sesi; field lain di body diabaikan.
+  - Tautan `revisionId`, `scheduleId`, atau `correctsNoteId` yang tidak ada atau milik skripsi lain dibalas `400 VALIDATION_ERROR` dengan pesan yang sama dan `details` per field, sehingga keberadaan data skripsi lain tidak bocor.
+  - Baris Thesis dikunci `FOR SHARE` selama catatan ditulis. Thesis `COMPLETED`/`CANCELLED` ditolak lewat `assertThesisWritable`. Respons `POST` berbentuk sama dengan item daftar.
+  - Rentang `from`/`to` dipindah ke helper bersama `dateRangeFilter` (`server/src/utils/query.ts`) dan dipakai daftar pengajuan, revisi, dan catatan. `to` berupa tanggal saja mencakup satu hari penuh; rentang terbalik dibalas `400` dengan `details` pada field `to`.
+  - Halaman `/app/catatan` untuk mahasiswa, dosen, dan admin memakai riwayat ber-`Pagination` (5 per halaman agar halaman tidak memanjang) dengan filter tanggal, `Loading/Error/EmptyState`, dan `DateRangeFilter` yang juga dipakai halaman revisi. Dosen membuat koreksi dari tombol "Buat Koreksi"; pada skripsi selesai atau dihentikan, form diganti pesan baca-saja. Admin membaca lewat pencarian skripsi, tanpa form.
+  - `mocks/demoData.ts` dan `DemoDataNotice` dihapus karena tidak ada lagi halaman yang memakainya. BOM di tujuh file dibuang.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `226/226`, juga tanpa `DATABASE_URL`, termasuk `lecturer-notes.route.test.ts` `6/6`.
+  - `npm run test:db --workspace=server` lulus `249/249`, termasuk `database/lecturer-notes.api.test.ts` `7/7` dan `database/lecturer-notes.service.test.ts` `9/9`. Pada kode sebelum perbaikan, tiga test API gagal (bentuk respons `POST`, tautan lintas skripsi `404`, dan `to` hari ini).
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host dan `gitleaks git`: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **UI (Playwright + Brave headless, 35 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `mhs6`, `dosen1`, `dosen2`, `admin`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Dosen menulis catatan bertaut revisi dan sesi | Tersimpan, tautan versi dan sesi tampil di riwayat |
+  | Buat koreksi dari catatan lama | Koreksi tampil dengan cuplikan catatan yang dikoreksi; catatan asli tetap ada |
+  | Isi lebih dari 5.000 karakter | Tombol Simpan nonaktif |
+  | Filter tanggal terbalik | Ditolak di UI tanpa request |
+  | Lebih dari 5 catatan | `Pagination` muncul; halaman 2 dapat dibuka mahasiswa |
+  | `dosen2` dengan skripsi `mhs6` dihentikan | Pesan baca-saja, tanpa tombol Simpan |
+  | Mahasiswa dan admin | Hanya membaca, tanpa form maupun tombol koreksi; admin mencari skripsi lewat nama mahasiswa |
+  | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal; di 375 px form berada di bawah riwayat dan digulir otomatis saat koreksi dipilih |
+  | Catatan berisi `<img src=x onerror=alert(1)>` dan `<script>` | Tampil sebagai teks di riwayat dan cuplikan koreksi, tanpa elemen `img` dan tanpa dialog (SEC-06) |
+
+  Catatan, revisi, dan histori tahap hasil uji dihapus dari database dev setelahnya, lalu `database/integrity.test.ts` dijalankan ulang (lulus). Screenshot dilampirkan di PR #53, tidak disimpan di repository.
+
+### Verifikasi `SBS-09`: upload dan riwayat berkas revisi (8 Desember 2026, lokal)
+
+- **Perubahan (PR #50):**
+  - Modul `server/src/modules/revisions/`: upload `multipart/form-data` maksimal 10.485.760 byte, nomor versi dihitung setelah baris Thesis dikunci (`FOR UPDATE`), berkas ditulis setelah semua pemeriksaan lolos, lalu dihapus lagi bila transaksi gagal.
+  - Validasi berkas sesuai ADR-011: ekstensi, MIME, dan struktur. PDF wajib diawali `%PDF-` dan memiliki `%%EOF`. DOCX dibaca sebagai ZIP Office Open XML dan wajib memuat `[Content_Types].xml` dengan dokumen Word utama. ZIP biasa, `.docm` yang diganti nama, dan berkas makro ditolak `415`. Hasil inflate dibatasi agar aman dari zip bomb.
+  - Scope memakai helper `thesisScope` di ketiga endpoint. Skripsi di luar scope dibalas `404` sebelum isi berkas diperiksa. Pembimbing aktif wajib ada (`409 SUPERVISOR_REQUIRED`), dan Thesis `COMPLETED`/`CANCELLED` ditolak lewat `assertThesisWritable`.
+  - Upload pertama memajukan tahap ke `REVISION_IN_PROGRESS`. Histori `FIRST_REVISION_UPLOADED` hanya dicatat bila tahap benar-benar maju (CLR-002).
+  - Nama berkas non-ASCII dibaca sebagai UTF-8 (termasuk `filename*`), dan unduhan mengirim `filename*=UTF-8''` beserta `Content-Length`.
+  - ID bukan UUID dibalas `400 VALIDATION_ERROR` dengan `details`. `to` berupa tanggal saja mencakup satu hari penuh, sama seperti daftar pengajuan judul.
+  - Halaman revisi mahasiswa dan dosen memakai komponen bersama (`PageHeader`, `DataTable`, `Loading/Error/EmptyState`, `Pagination`) dan `lib/revisionApi.ts`. Kotak pencarian yang hanya menyaring halaman aktif diganti filter tanggal `from`/`to` (WIB).
+  - BOM di tiga file dan perubahan kosmetik di empat file `SBS-08` dikembalikan.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `220/220`, juga tanpa `DATABASE_URL`. Bagian revisi: `revisions.test.ts` `16/16`, `revision.routes.test.ts` `5/5`, `revision.auth.integration.test.ts` `5/5`.
+  - `npm run test:db --workspace=server` lulus `233/233`, termasuk `database/revisions.api.test.ts` `21/21`. Enam test baru gagal pada kode sebelum perbaikan (ID bukan UUID, berkas kosong, ZIP/DOCM/PDF terpotong, urutan `404`, nama UTF-8, dan `to` hari ini).
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host dan `gitleaks git`: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **Persistensi (F5-08):** 22 versi milik `mhs1` diunduh lewat API dan dihitung SHA-256-nya. Container PostgreSQL dev direstart, lalu proses API direstart. Jumlah record, nomor versi, status unduhan (`200`), dan hash isi berkas identik sebelum dan sesudah.
+- **UI (Playwright + Brave headless, 36 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `mhs4`, `mhs6`, `dosen1`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Pilih `.txt` atau berkas > 10 MB | Pesan langsung di browser, tombol unggah nonaktif |
+  | PDF terpotong, ZIP bernama `.docx` | Pesan `415` dari server tampil; tombol tetap aktif untuk mencoba lagi |
+  | Upload PDF dan DOCX bernama `Revisi Bab 2 – Tinjauan Pustaka ✓.docx` | Versi 1 dan 2 tersimpan, nama utuh di riwayat dan di berkas unduhan, ringkasan tampil, penanda "Terbaru" dan nomor versi berikutnya ikut maju |
+  | Filter tanggal | Rentang masa depan kosong, rentang terbalik ditolak, rentang hari ini (WIB) memuat unggahan hari ini |
+  | 22 versi | `Pagination` dua halaman; halaman 2 berisi Versi 2 dan 1 tanpa penanda "Terbaru" |
+  | Dosen pembimbing | Melihat riwayat dan mengunduh; tanpa input berkas maupun tombol unggah |
+  | `mhs4` tanpa pembimbing, `mhs6` dihentikan | Pesan alasan, tanpa input berkas |
+  | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal halaman. Di 375 px tabel riwayat bergulir di dalam kartunya, dan kolom berkas tetap selebar minimal 220 px sehingga nama berkas terbaca |
+  | Nama berkas `<img src=x onerror=alert(1)>.pdf` dan ringkasan `<script>` | Tampil sebagai teks, tanpa elemen `img` dan tanpa dialog (SEC-06) |
+
+  Revisi uji dan berkasnya dihapus dari database dev dan `server/storage/revisions/` setelahnya. Screenshot dilampirkan di PR #50, tidak disimpan di repository.
+
+### Deploy manual `SBS-14`: `main` `616ddbf` ke server (7 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa jadwal bimbingan `SBS-08` (#51): modul `guidance` (state machine ADR-008, cek bentrok CLR-004 dan CLR-014, jadwal terlewat CLR-008) dan halaman jadwal mahasiswa serta dosen yang tersambung ke API. Tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
+
+| | `616ddbf` (#51) |
+|---|---|
+| Verifikasi sebelum merge (lokal) | Lihat "Verifikasi `SBS-08`" di bawah: `typecheck`, `lint`, `build` bersih; `npm test` 194/194; `test:db` 212/212; self-test Python dan hygiene scan bersih; uji browser 26 PASS, 0 FAIL. CI PR #51 dan CI `main` hijau (4 job) |
+| Kondisi awal | `bc4a0a4`, repository bersih, `api`/`web`/`db` `healthy` |
+| Titik rollback | Backup `pg_dump -Fc` (`600`, di luar repository), tag `rollback-bc4a0a4` |
+| Server | `merge --ff-only`, `build api web`, `up -d --no-build --wait`. `db` tidak dibuat ulang. Migration dan seed tidak dijalankan karena tidak ada migration baru |
+| Probe read-only | `/healthz` `200`, `/api/v1/health` `200`, `GET /api/v1/schedules` tanpa sesi `401`, bundle JS memuat teks halaman jadwal ("Kirim Pengajuan", "Usulkan Waktu Lain"), `_prisma_migrations` 2/2 selesai, data tetap 10 `User`, 4 `Thesis`, dan 9 `GuidanceSchedule` dari seed |
+| Log `api` | Tanpa `password`, `DATABASE_URL`, `JWT_SECRET`, maupun cookie sesi |
+| Smoke test domain | 16:35 UTC dengan kredensial (Project Owner): 13 PASS, 0 FAIL, 0 SKIP |
+
+### Verifikasi `SBS-08`: jadwal bimbingan (7 Desember 2026, lokal)
+
+- **Perubahan (PR #51):**
+  - Modul `server/src/modules/guidance/` mengikuti ADR-008 (`database/erd.md`): `updateMany` dijaga status asal, cek bentrok slot 60 menit dengan kunci per dosen (CLR-004), aturan jadwal terlewat (CLR-008), `assertThesisWritable` (DCR-001), dan jadwal `COMPLETED` pertama memajukan tahap ke `GUIDANCE_IN_PROGRESS` (CLR-002).
+  - Scope diperiksa paling awal memakai helper `thesisScope`: jadwal atau skripsi di luar scope dibalas `404` sebelum aturan role atau status. ADMIN dapat membaca daftar dan detail jadwal sesuai `rbac-matrix.md`.
+  - Penerima usulan reschedule ditentukan dari pengusul, sehingga usulan dari dosen yang sudah diganti tetap dapat dijawab mahasiswa.
+  - Jadwal `CONFIRMED` yang sedang menunggu jawaban usulan reschedule tetap memesan slot lamanya (CLR-014). Sebelumnya slot itu bisa dikonfirmasi untuk mahasiswa lain, lalu usulan ditolak dan dua jadwal `CONFIRMED` menempati slot yang sama.
+  - Body divalidasi zod + `parseInput`, jadi `VALIDATION_ERROR` membawa `details` dengan nama field kontrak (`proposedTime`, `action`, `reason`).
+  - Halaman jadwal mahasiswa dan dosen tersambung ke API: banner data contoh dihapus, pencarian dan filter status di server, `Pagination`, panel aksi inline menggantikan `window.prompt`, dan waktu usulan reschedule ditampilkan. Tombol aksi mengikuti tabel transisi ADR-008 per role.
+  - Sembilan file di luar fitur yang tersimpan ulang dengan BOM dan karakter rusak (mis. "Â·" di kartu bimbingan) dikembalikan ke versi `main`.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `194/194`, juga tanpa `DATABASE_URL`.
+  - `npm run test:db --workspace=server` lulus `212/212`, termasuk `guidance.http.test.ts` `35/35` dan `guidance.repository.test.ts` `16/16`. Test CLR-014 di kedua file gagal bila perbaikannya dilepas.
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **Cakupan test HTTP jadwal** (`guidance.http.test.ts`, PostgreSQL): autentikasi, Origin dan CSRF, ID bukan UUID, `details` pada body tidak valid, `meta` pagination, batas `q` dan allowlist query, IDOR baca dan tulis (`404`), ADMIN baca saja, field kepemilikan di body diabaikan, seluruh transisi utama, dua konfirmasi bersamaan pada slot yang sama, konfirmasi dan penolakan bersamaan pada jadwal yang sama, usulan reschedule bentrok, slot jadwal terkonfirmasi yang sedang diusulkan ulang (CLR-014), skripsi `CANCELLED`/`COMPLETED`, serta pergantian pembimbing.
+- **UI (Playwright + Brave headless, 26 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `dosen1`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Tampilan 375 px dan 1280 px, mahasiswa dan dosen | Tanpa banner data contoh, tanpa scroll horizontal |
+  | Mahasiswa mengajukan, dosen mengusulkan waktu lain | Dosen tidak melihat tombol Batalkan pada `PENDING` maupun `RESCHEDULE_PROPOSED`; waktu usulan dan pengusul tampil di kedua sisi |
+  | Mahasiswa menerima usulan | Status menjadi Terkonfirmasi |
+  | Pengajuan pada slot yang bentrok | Ditolak dengan pesan "Jadwal dosen bertabrakan dengan jadwal bimbingan lain" |
+  | Pembatalan oleh mahasiswa | Tombol kirim nonaktif sampai alasan diisi, lalu status Dibatalkan |
+  | Dosen menandai selesai | Status Selesai |
+  | Halaman progres dan kartu bimbingan | Tanpa karakter rusak; kartu menampilkan "Aktif · Bimbingan Berjalan" |
+
+  Jadwal uji ("Uji PR51 …") dihapus dari database dev setelahnya, karena jadwal selesai milik `mhs1` mengubah hitungan sesi yang diperiksa `integrity.test.ts`. Screenshot dilampirkan di PR #51, tidak disimpan di repository.
+
 ### Deploy manual `SBS-14`: `main` `bc4a0a4` ke server (6 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perapihan tampilan `SBS-12` (#48): layout responsif dengan menu hamburger di bawah `lg`, aksesibilitas drawer, label "Data contoh" di halaman jadwal, revisi, dan catatan, serta sinkronisasi dokumen. Perubahan server hanya dua komentar di `server/src/routes/`, tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
