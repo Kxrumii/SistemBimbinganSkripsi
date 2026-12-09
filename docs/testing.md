@@ -50,43 +50,9 @@ npm run test:db --workspace=server
 | `auth.test.ts` (`SBS-05`) | Login sukses/gagal (password salah, email tak terdaftar, akun `INACTIVE`), flag cookie development vs production, `/auth/me`, `/auth/csrf`, logout dengan/tanpa CSRF dan Origin sah, replay token setelah logout, sesi kedaluwarsa, akun dinonaktifkan saat sesi aktif, serta kode error sesuai kontrak (`UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `CSRF_INVALID`, `VALIDATION_ERROR` + `details`) |
 | `rbac-scope.test.ts` (`SBS-05`) | Role check (`401`/`403`/`200`), ownership mahasiswa, akses dosen hanya untuk assignment aktif (mantan pembimbing ditolak), dan simulasi IDOR lintas mahasiswa/dosen yang dibalas `404` |
 | `monitoring.test.ts` (`SBS-11`) | Scope daftar `GET /theses` per role, allowlist filter/pagination/sort, `GET /theses/:id` + `/stage-history`, `POST /complete` (CLR-001), penolakan query param di `/dashboard/summary`, kode `CSRF_INVALID`, penyembunyian `sourceSubmission.decisions` untuk DOSEN (UC-12), filter `supervisorId` hanya pembimbing aktif, batas daftar turunan + `counts` di detail, `activeStudents` tanpa skripsi selesai, serta `POST /complete` bersamaan (tepat satu sukses) |
-### Laporan Uji SBS-06: Manajemen Pengguna dan Penetapan Pembimbing
-
-- **Tanggal:** 8 Desember 2026
-- **Lingkungan:** lokal (Node v24.11.1, PostgreSQL 16 via Docker, `NODE_ENV=test` untuk test database)
-- **Command:**
-  ```powershell
-  npm test --workspace=server
-  cd server; $env:NODE_ENV="test"
-  node --import tsx --test --test-reporter=tap "src/__tests__/database/*.test.ts"
-  ```
-  Perintah kedua setara dengan `npm run test:db`, dijalankan langsung karena PowerShell tidak mendukung prefix `NODE_ENV=`.
-- **Hasil aktual:**
-  - Unit test: 72 test, 72 lulus, 0 gagal, 0 dilewati (`test-log-sbs06-unit.txt`)
-  - Test database (HTTP ke PostgreSQL): 198 test, 198 lulus, 0 gagal, 0 dilewati (`test-log-sbs06.txt`)
-- **Berkas test SBS-06:** `database/users.api.test.ts` dan `database/supervisor-assignment.api.test.ts`. Logika SBS-06 diuji lewat HTTP, sehingga tidak ada unit test baru.
-
-| Skenario | ID matrix | Jenis | Status |
-|---|---|---|---|
-| Buat akun: email huruf kecil, password di-hash, tanpa passwordHash | F11-01 | Positif | Lulus |
-| Email ganda (beda huruf besar/kecil) → 409 EMAIL_ALREADY_USED | F11-02 | Negatif | Lulus |
-| Nonaktifkan akun: sesi dicabut, baris tetap ada | F11-03 | Positif | Lulus |
-| Admin menonaktifkan atau mengubah role akunnya sendiri → 409 | F11-04 | Negatif | Lulus |
-| Ubah role akun yang punya data akademik → 409 | F11-05 | Negatif | Lulus |
-| Nonaktifkan dosen pembimbing aktif atau mahasiswa skripsi ACTIVE → 409 | F11-06 | Negatif | Lulus |
-| DOSEN/MAHASISWA mengakses /users → 403 | F11-07 | Negatif | Lulus |
-| Tetapkan pembimbing pertama, tahap maju, riwayat tahap tercatat | F3-01 | Positif | Lulus |
-| Ganti pembimbing tanpa endReason → 400 | F3-02 | Negatif | Lulus |
-| Ganti pembimbing: assignment lama ditutup, mantan pembimbing 404 | F3-03 | Positif | Lulus |
-| Dua penetapan bersamaan: satu 200, satu 409, satu assignment aktif | F3-04 | Negatif | Lulus |
-| Skripsi COMPLETED/CANCELLED → 409 THESIS_COMPLETED/THESIS_CANCELLED | RBAC-08 | Negatif | Lulus |
-| RBAC dan CSRF pada endpoint pembimbing (403, 401, Origin asing) | CSRF-03 | Negatif | Lulus |
-
-**Pengujian UI (manual):** belum dijalankan. (Ganti dengan skenario, tanggal, dan hasil setelah diuji.)
-
-**Catatan:** tidak ada test gagal atau dilewati.
-
 | `title-submission.api.test.ts` (`SBS-07`) | Alur `/title-submissions` lewat HTTP: buat, ubah, kirim, tarik, ajukan ulang, mulai tinjau, tolak, dan setujui. Dua pembuatan bersamaan (satu `409 ACTIVE_SUBMISSION_EXISTS`), dua persetujuan bersamaan (satu Thesis), rollback saat pembuatan Thesis gagal, keputusan dari `SUBMITTED` ditolak (CLR-012), DCR-001 (`ACTIVE`/`COMPLETED` ditolak, `CANCELLED` boleh), RBAC-05/06, IDOR → `404`, CSRF, ID bukan UUID → `400`, serta kontrak daftar (`meta`, allowlist query, `from`/`to`) |
+| `users.api.test.ts` (`SBS-06`) | `/users` lewat HTTP: buat, ubah, daftar, dan detail akun tanpa `passwordHash`, email ganda beda huruf besar/kecil (`409`), ganti password mencabut sesi lama, CLR-007 (role akun dengan data akademik dan role admin sendiri), CLR-013 (dosen pembimbing aktif dan mahasiswa dengan skripsi `ACTIVE` ditolak; skripsi selesai atau dihentikan tidak menghalangi), penonaktifan mencabut sesi, RBAC, CSRF, serta allowlist query |
+| `supervisor-assignment.api.test.ts` (`SBS-06`) | Penetapan dan penggantian pembimbing lewat HTTP: tahap maju ke `SUPERVISOR_ASSIGNED`, penggantian wajib `endReason`, assignment lama ditutup dan mantan pembimbing `404`, riwayat lengkap hanya untuk ADMIN, dua penetapan bersamaan (dosen sama dan dosen berbeda) menyisakan tepat satu assignment aktif, skripsi final ditolak, RBAC, CSRF, dan `assignedById` dari sesi |
 
 ### Autentikasi & RBAC (`SBS-05`)
 
@@ -164,6 +130,44 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 ---
 
 ## 5. Log Hasil Pengujian
+
+### Verifikasi `SBS-06`: kelola pengguna dan penetapan pembimbing (9 Desember 2026, lokal)
+
+- **Perubahan (PR #54):**
+  - Modul `server/src/modules/users/`: `GET`/`POST /users`, `GET`/`PATCH`/`DELETE /users/:id`. Email disimpan huruf kecil dan unik tanpa memandang huruf besar/kecil, password di-hash bcrypt, dan respons tidak memuat `passwordHash`. Ganti password dan penonaktifan mencabut semua sesi akun tersebut.
+  - CLR-007: role tidak dapat diubah bila akun sudah punya data akademik, dan admin tidak dapat mengubah role atau menonaktifkan akunnya sendiri (`409`).
+  - CLR-013: penonaktifan ditolak bila dosen masih menjadi pembimbing aktif pada skripsi `ACTIVE` atau mahasiswa masih punya skripsi `ACTIVE`. Teks CLR-013 di `change-register.md` diperjelas: skripsi selesai atau dihentikan tidak menutup assignment, jadi assignment pada skripsi itu tidak menghalangi penonaktifan.
+  - Modul `server/src/modules/supervisors/`: `PATCH /theses/:id/supervisor-assignment` dan `GET /theses/:id/supervisor-assignments`. Baris Thesis dikunci `FOR UPDATE` dan baris dosen `FOR SHARE`. Penggantian wajib `endReason`, assignment lama ditutup, dan penetapan pertama memajukan tahap ke `SUPERVISOR_ASSIGNED`. Skripsi `COMPLETED`/`CANCELLED` ditolak (DCR-001). ADMIN melihat seluruh riwayat; dosen dan mahasiswa dalam scope hanya melihat assignment aktif.
+  - F3-04: bila dua admin bersamaan menetapkan dosen yang **berbeda** untuk skripsi tanpa pembimbing, request yang kalah dibalas `400 VALIDATION_ERROR` pada field `endReason`, karena saat diproses skripsi itu sudah punya pembimbing sehingga request berubah menjadi penggantian tanpa alasan. Untuk dosen yang sama, request yang kalah dibalas `409`. Keduanya menyisakan tepat satu assignment aktif.
+  - Halaman `/app/pengguna` dan `/app/skripsi` (ADMIN), daftar `/app/bimbingan` (DOSEN), dan kartu "Dosen Pembimbing" di `/app/judul` (MAHASISWA). Client memakai `useApiData`, `monitoringApi.fetchTheses`, `stageLabel`/`formatDateTime` bersama, dan `encodeURIComponent` untuk ID di URL. `useFetched` dan `RolePlaceholder` dihapus. `Dialog` memindahkan fokus ke dialog saat dibuka dan mengembalikannya ke tombol pemicu saat ditutup. Tombol "Nonaktifkan" tidak tampil pada akun admin sendiri, dan pilihan role akun sendiri dikunci.
+  - Branch digabung dengan `main` (SBS-08, SBS-09, SBS-10). Konflik hanya di `server/src/routes/features.ts`; keempat router fitur terpasang.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `226/226`, juga tanpa `DATABASE_URL`.
+  - `npm run test:db --workspace=server` lulus `288/288`, termasuk `database/users.api.test.ts` `23/23` dan `database/supervisor-assignment.api.test.ts` `16/16`. Lima kali dijalankan berturut-turut, test penetapan bersamaan tetap stabil.
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host dan `gitleaks git`: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **UI (Playwright + Brave headless, 46 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`admin`, `dosen1`–`dosen3`, `mhs4`, `mhs6`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Daftar dan cari pengguna | Semua akun seed tampil tanpa `passwordHash`; cari `NIM-SEED-004` menyisakan satu baris |
+  | Tambah akun dosen dengan email huruf besar | Tersimpan, email tampil huruf kecil |
+  | Email yang sama dengan huruf berbeda | Ditolak, pesan tampil di dialog |
+  | Ubah nama | Tersimpan dan daftar diperbarui |
+  | Nonaktifkan `dosen1` (pembimbing aktif `mhs1`) | Ditolak dengan pesan CLR-013 di dialog, akun tetap aktif |
+  | Nonaktifkan akun baru | Status menjadi Nonaktif, tombol Nonaktifkan hilang |
+  | Akun admin sendiri | Tanpa tombol Nonaktifkan; pilihan role terkunci saat diubah |
+  | Tetapkan pembimbing `mhs4` | Form tidak terkirim tanpa dosen; dosen nonaktif tidak ditawarkan; setelah `dosen3` ditetapkan, tahap menjadi "Pembimbing Ditetapkan" |
+  | Ganti ke `dosen2` | Dosen aktif tidak ditawarkan lagi; alasan kosong atau hanya spasi ditolak; setelah diganti, riwayat berisi assignment lama beserta alasannya dan assignment aktif |
+  | Skripsi `mhs6` dihentikan | Tombol penetapan nonaktif |
+  | `dosen2` dan `dosen3` di `/app/bimbingan` | `mhs4` muncul untuk `dosen2`, tidak untuk mantan pembimbing `dosen3` |
+  | `mhs4` di `/app/judul` | Kartu "Dosen Pembimbing" menampilkan nama dan email `dosen2`, tanpa mantan pembimbing |
+  | `Dialog` | Fokus masuk ke dialog saat dibuka; Escape menutup dan fokus kembali ke tombol pemicu |
+  | Tampilan 375 px dan 1280 px | Halaman tanpa scroll horizontal; tabel admin bergulir di dalam kartunya; dialog muat di layar 375 px |
+
+  Assignment, histori tahap, akun uji, dan sesinya dihapus dari database dev setelahnya, tahap `mhs4` dikembalikan ke `TITLE_APPROVED`, lalu `database/integrity.test.ts` dijalankan ulang (lulus). Screenshot dilampirkan di PR #54, tidak disimpan di repository.
+- **Di luar scope `SBS-06` (dicatat, tidak diubah):** di lebar 375 px, kolom "Judul" pada tabel Riwayat Pengajuan di `/app/judul` (`SBS-07`) terlalu sempit sehingga judul terpecah per beberapa huruf.
 
 ### Verifikasi `SBS-10`: catatan dosen append-only (9 Desember 2026, lokal)
 
