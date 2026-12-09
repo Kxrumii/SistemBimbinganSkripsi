@@ -12,9 +12,9 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
-import { useFetched } from '../../hooks/useFetched';
+import { useApiData } from '../../hooks/useApiData';
+import { ACCOUNT_ROLE_LABEL } from '../../lib/labels';
 import {
-  ROLE_LABEL,
   createUser,
   deactivateUser,
   errorMessage,
@@ -24,6 +24,7 @@ import {
   type ManagedUser,
   type UpdateUserInput,
   type UserRole,
+  type UserStatus,
 } from '../../lib/userManagementApi';
 
 const ROLE_FILTER: FilterOption[] = [
@@ -77,18 +78,15 @@ export function KelolaPenggunaPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const list = useFetched(
-    (signal) =>
-      fetchUsers(
-        {
-          q: query,
-          role: role === 'all' ? undefined : role,
-          status: status === 'all' ? undefined : status,
-          page,
-        },
-        signal,
-      ),
-    `${query}|${role}|${status}|${page}`,
+  const list = useApiData(
+    () =>
+      fetchUsers({
+        q: query || undefined,
+        role: role === 'all' ? undefined : (role as UserRole),
+        status: status === 'all' ? undefined : (status as UserStatus),
+        page,
+      }),
+    [query, role, status, page],
   );
 
   function openCreate() {
@@ -190,7 +188,7 @@ export function KelolaPenggunaPage() {
     {
       key: 'role',
       header: 'Role',
-      render: (row) => <StatusBadge label={ROLE_LABEL[row.role]} tone={ROLE_TONE[row.role]} />,
+      render: (row) => <StatusBadge label={ACCOUNT_ROLE_LABEL[row.role]} tone={ROLE_TONE[row.role]} />,
     },
     {
       key: 'status',
@@ -399,5 +397,3 @@ export function KelolaPenggunaPage() {
     </div>
   );
 }
-
-export default KelolaPenggunaPage;

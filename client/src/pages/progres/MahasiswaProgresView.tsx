@@ -20,7 +20,7 @@ import { StageTimeline } from '../../components/ui/StageTimeline';
 import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDateTime, formatDate, formatFileSize } from '../../lib/format';
-import { MIN_GUIDANCE_SESSIONS, PROGRESS_STEPS, SCHEDULE_STATUS_LABEL } from '../../lib/labels';
+import { MIN_GUIDANCE_SESSIONS, SCHEDULE_STATUS_LABEL, stageLabel } from '../../lib/labels';
 import {
   fetchDashboardSummary,
   fetchStageHistory,
@@ -62,9 +62,6 @@ const FILTERS: { key: 'semua' | ActivityType; label: string }[] = [
 
 type TimeFilter = 'all' | '30d' | 'month';
 
-function stageLabel(stage: ProgressStep): string {
-  return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
-}
 
 function stageActivityType(stage: ProgressStep): ActivityType {
   if (stage === 'GUIDANCE_IN_PROGRESS') return 'jadwal';

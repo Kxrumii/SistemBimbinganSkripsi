@@ -653,7 +653,7 @@ useEffect(() => {
         </div>
 
         <div className="lg:col-span-4 flex flex-col gap-4 sm:gap-6 lg:gap-8">
-            <Card title="Dosen Pembimbing">
+          <Card title="Dosen Pembimbing">
             <ActiveSupervisor thesisId={activeSubmission?.thesis?.id} />
 
             <div className="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-600">

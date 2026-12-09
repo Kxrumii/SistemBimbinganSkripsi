@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from './Button';
@@ -15,6 +15,14 @@ export interface DialogProps {
 
 export function Dialog({ title, description, onClose, busy = false, wide = false, children }: DialogProps) {
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Fokus pindah ke dialog saat dibuka dan kembali ke elemen pemicu saat ditutup.
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+    return () => previous?.focus();
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -32,11 +40,13 @@ export function Dialog({ title, description, onClose, busy = false, wide = false
       }}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={titleId}
         className={cn(
-          'w-full max-h-[85vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl',
+          'w-full max-h-[85vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl outline-none',
           wide ? 'max-w-3xl' : 'max-w-lg',
         )}
       >

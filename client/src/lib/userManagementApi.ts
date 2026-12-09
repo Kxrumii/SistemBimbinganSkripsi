@@ -1,6 +1,13 @@
+import type { UserRole } from '../types';
 import { ApiClientError, apiFetch, type ApiListMeta } from './apiClient';
 
-export type UserRole = 'ADMIN' | 'DOSEN' | 'MAHASISWA';
+/**
+ * API kelola pengguna dan pembimbing (SBS-06): `/users` (api-contract §2) dan
+ * penetapan pembimbing `/theses/:id/supervisor-assignment(s)` (api-contract §4).
+ * Daftar skripsi memakai `fetchTheses` dari `monitoringApi`.
+ */
+
+export type { UserRole };
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface ManagedUser {
@@ -14,68 +21,28 @@ export interface ManagedUser {
   updatedAt: string;
 }
 
-export interface PersonRef {
-  id: string;
-  name: string;
-  email?: string;
-}
-
-export interface ThesisRow {
-  id: string;
-  title: string;
-  currentStage: string;
-  status: string;
-  student: PersonRef;
-  supervisor: PersonRef | null;
-}
-
 export interface SupervisorAssignment {
   id: string;
   thesisId: string;
   assignedAt: string;
   endedAt: string | null;
+  /** Hanya untuk ADMIN. */
   endReason?: string | null;
-  supervisor: PersonRef;
+  supervisor: { id: string; name: string; email: string };
+  /** Hanya untuk ADMIN. */
   assignedBy?: { id: string; name: string };
 }
 
-export interface ListResult<T> {
-  items: T[];
-  meta: ApiListMeta | null;
+export interface UserListResult {
+  items: ManagedUser[];
+  meta: ApiListMeta;
 }
-
-export const ROLE_LABEL: Record<UserRole, string> = {
-  ADMIN: 'Admin',
-  DOSEN: 'Dosen',
-  MAHASISWA: 'Mahasiswa',
-};
-
-const STAGE_LABEL: Record<string, string> = {
-  TITLE_APPROVED: 'Judul Disetujui',
-  SUPERVISOR_ASSIGNED: 'Pembimbing Ditetapkan',
-  GUIDANCE_IN_PROGRESS: 'Bimbingan Berjalan',
-  REVISION_IN_PROGRESS: 'Revisi Berjalan',
-  COMPLETED: 'Selesai',
-};
-
-const THESIS_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: 'Aktif',
-  COMPLETED: 'Selesai',
-  CANCELLED: 'Dihentikan',
-};
-
-export const stageLabel = (code: string): string => STAGE_LABEL[code] ?? (code || '-');
-export const thesisStatusLabel = (code: string): string => THESIS_STATUS_LABEL[code] ?? (code || '-');
-
-// ---------------------------------------------------------------------------
-// Pesan error dan format
-// ---------------------------------------------------------------------------
 
 export function errorMessage(error: unknown, fallback = 'Terjadi kesalahan. Coba lagi.'): string {
   return error instanceof ApiClientError ? error.message : fallback;
 }
 
-/** Pesan per field dari VALIDATION_ERROR (details). */
+/** Pesan per field dari `VALIDATION_ERROR` (`details`). */
 export function fieldErrors(error: unknown): Record<string, string> {
   const result: Record<string, string> = {};
   if (error instanceof ApiClientError) {
@@ -84,13 +51,6 @@ export function fieldErrors(error: unknown): Record<string, string> {
     }
   }
   return result;
-}
-
-export function formatWhen(iso: string | null | undefined): string {
-  if (!iso) return '-';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '-';
-  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 function toQuery(params: Record<string, string | number | undefined>): string {
@@ -102,21 +62,25 @@ function toQuery(params: Record<string, string | number | undefined>): string {
   return text ? `?${text}` : '';
 }
 
-// ---------------------------------------------------------------------------
-// Pengguna (api-contract §2)
-// ---------------------------------------------------------------------------
+const userPath = (id: string) => `/users/${encodeURIComponent(id)}`;
+const thesisPath = (id: string) => `/theses/${encodeURIComponent(id)}`;
+
+// --- Pengguna (api-contract §2) --------------------------------------------
 
 export interface UserListParams {
   q?: string;
-  role?: string;
-  status?: string;
+  role?: UserRole;
+  status?: UserStatus;
   page?: number;
   pageSize?: number;
 }
 
-export async function fetchUsers(params: UserListParams, signal?: AbortSignal): Promise<ListResult<ManagedUser>> {
-  const res = await apiFetch<ManagedUser[]>(`/users${toQuery({ ...params })}`, { signal });
-  return { items: res.data, meta: res.meta ?? null };
+export async function fetchUsers(params: UserListParams = {}): Promise<UserListResult> {
+  const res = await apiFetch<ManagedUser[]>(`/users${toQuery({ ...params })}`);
+  return {
+    items: res.data,
+    meta: res.meta ?? { page: 1, pageSize: res.data.length, totalItems: res.data.length, totalPages: 1 },
+  };
 }
 
 export interface CreateUserInput {
@@ -127,13 +91,7 @@ export interface CreateUserInput {
   role: UserRole;
 }
 
-export interface UpdateUserInput {
-  name?: string;
-  email?: string;
-  identityNumber?: string | null;
-  password?: string;
-  role?: UserRole;
-}
+export type UpdateUserInput = Partial<CreateUserInput>;
 
 export async function createUser(body: CreateUserInput): Promise<ManagedUser> {
   const res = await apiFetch<ManagedUser>('/users', { method: 'POST', body: JSON.stringify(body) });
@@ -141,65 +99,21 @@ export async function createUser(body: CreateUserInput): Promise<ManagedUser> {
 }
 
 export async function updateUser(id: string, body: UpdateUserInput): Promise<ManagedUser> {
-  const res = await apiFetch<ManagedUser>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  const res = await apiFetch<ManagedUser>(userPath(id), { method: 'PATCH', body: JSON.stringify(body) });
   return res.data;
 }
 
-/** DELETE /users/:id = menonaktifkan akun (bukan menghapus baris). */
+/** `DELETE /users/:id` menonaktifkan akun dan mencabut sesinya, baris tidak dihapus. */
 export async function deactivateUser(id: string): Promise<ManagedUser> {
-  const res = await apiFetch<ManagedUser>(`/users/${id}`, { method: 'DELETE' });
+  const res = await apiFetch<ManagedUser>(userPath(id), { method: 'DELETE' });
   return res.data;
 }
 
-// ---------------------------------------------------------------------------
-// Skripsi dan pembimbing (api-contract §4)
-// ---------------------------------------------------------------------------
+// --- Pembimbing (api-contract §4) ------------------------------------------
 
-type Rec = Record<string, unknown>;
-const isRec = (value: unknown): value is Rec => typeof value === 'object' && value !== null;
-const str = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
-
-function person(value: unknown): PersonRef | null {
-  if (!isRec(value)) return null;
-  const id = str(value['id']);
-  if (!id) return null;
-  const email = value['email'];
-  return { id, name: str(value['name'], '-'), ...(typeof email === 'string' ? { email } : {}) };
-}
-
-/**
- * Satu-satunya tempat yang menebak bentuk item GET /theses.
- * Kalau nama field di backend berbeda, ubah di sini saja.
- */
-export function toThesisRow(raw: unknown): ThesisRow {
-  const row: Rec = isRec(raw) ? raw : {};
-  const assignments = Array.isArray(row['supervisorAssignments']) ? row['supervisorAssignments'] : [];
-  const first = assignments.find(isRec);
-  return {
-    id: str(row['id']),
-    title: str(row['title'], '-'),
-    currentStage: str(row['currentStage']),
-    status: str(row['status']),
-    student: person(row['student']) ?? { id: '', name: '-' },
-    supervisor:
-      person(row['supervisor']) ?? person(row['activeSupervisor']) ?? (first ? person(first['supervisor']) : null),
-  };
-}
-
-export interface ThesisListParams {
-  q?: string;
-  status?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export async function fetchTheses(params: ThesisListParams, signal?: AbortSignal): Promise<ListResult<ThesisRow>> {
-  const res = await apiFetch<unknown[]>(`/theses${toQuery({ ...params })}`, { signal });
-  return { items: res.data.map(toThesisRow), meta: res.meta ?? null };
-}
-
-export async function fetchAssignments(thesisId: string, signal?: AbortSignal): Promise<SupervisorAssignment[]> {
-  const res = await apiFetch<SupervisorAssignment[]>(`/theses/${thesisId}/supervisor-assignments`, { signal });
+/** ADMIN menerima seluruh riwayat; DOSEN dan MAHASISWA hanya assignment aktif. */
+export async function fetchAssignments(thesisId: string): Promise<SupervisorAssignment[]> {
+  const res = await apiFetch<SupervisorAssignment[]>(`${thesisPath(thesisId)}/supervisor-assignments`);
   return res.data;
 }
 
@@ -209,5 +123,5 @@ export interface AssignSupervisorInput {
 }
 
 export async function assignSupervisor(thesisId: string, body: AssignSupervisorInput): Promise<void> {
-  await apiFetch(`/theses/${thesisId}/supervisor-assignment`, { method: 'PATCH', body: JSON.stringify(body) });
+  await apiFetch(`${thesisPath(thesisId)}/supervisor-assignment`, { method: 'PATCH', body: JSON.stringify(body) });
 }

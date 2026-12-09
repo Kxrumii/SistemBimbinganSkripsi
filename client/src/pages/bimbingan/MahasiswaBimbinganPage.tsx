@@ -8,9 +8,10 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { useFetched } from '../../hooks/useFetched';
+import { useApiData } from '../../hooks/useApiData';
 import { buttonClassName } from '../../lib/buttonStyles';
-import { fetchTheses, stageLabel, thesisStatusLabel, type ThesisRow } from '../../lib/userManagementApi';
+import { stageLabel, THESIS_STATUS_LABEL } from '../../lib/labels';
+import { fetchTheses, type ThesisView } from '../../lib/monitoringApi';
 
 export function MahasiswaBimbinganPage() {
   const [search, setSearch] = useState('');
@@ -25,18 +26,14 @@ export function MahasiswaBimbinganPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const list = useFetched((signal) => fetchTheses({ q: query, page }, signal), `${query}|${page}`);
+  // GET /theses sudah ter-scope ke bimbingan aktif dosen (RBAC-07).
+  const list = useApiData(() => fetchTheses({ q: query || undefined, page }), [query, page]);
 
-  const columns: DataTableColumn<ThesisRow>[] = [
+  const columns: DataTableColumn<ThesisView>[] = [
     {
       key: 'student',
       header: 'Mahasiswa',
-      render: (row) => (
-        <>
-          <p className="text-sm font-semibold text-slate-900 wrap-anywhere">{row.student.name}</p>
-          {row.student.email && <p className="text-xs text-slate-400 wrap-anywhere">{row.student.email}</p>}
-        </>
-      ),
+      render: (row) => <p className="text-sm font-semibold text-slate-900 wrap-anywhere">{row.studentName}</p>,
     },
     { key: 'title', header: 'Judul', className: 'max-w-md wrap-anywhere' },
     {
@@ -49,7 +46,7 @@ export function MahasiswaBimbinganPage() {
       header: 'Status',
       render: (row) => (
         <StatusBadge
-          label={thesisStatusLabel(row.status)}
+          label={THESIS_STATUS_LABEL[row.status]}
           tone={row.status === 'ACTIVE' ? 'success' : row.status === 'CANCELLED' ? 'danger' : 'neutral'}
         />
       ),
@@ -99,5 +96,3 @@ export function MahasiswaBimbinganPage() {
     </div>
   );
 }
-
-export default MahasiswaBimbinganPage;

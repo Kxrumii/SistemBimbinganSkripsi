@@ -12,6 +12,13 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   MAHASISWA: 'Mahasiswa',
 };
 
+/** Label singkat role untuk tabel pengguna (dosen di sini belum tentu pembimbing). */
+export const ACCOUNT_ROLE_LABEL: Record<UserRole, string> = {
+  ADMIN: 'Admin',
+  DOSEN: 'Dosen',
+  MAHASISWA: 'Mahasiswa',
+};
+
 // Urutan ini dipakai StageTimeline. Tidak ada persentase.
 export const PROGRESS_STEPS: { key: ProgressStep; label: string }[] = [
   { key: 'TITLE_SUBMITTED', label: 'Pengajuan Judul' },
@@ -21,6 +28,11 @@ export const PROGRESS_STEPS: { key: ProgressStep; label: string }[] = [
   { key: 'REVISION_IN_PROGRESS', label: 'Revisi Berjalan' },
   { key: 'COMPLETED', label: 'Selesai' },
 ];
+
+/** Label tahap skripsi; kode yang tidak dikenal ditampilkan apa adanya. */
+export function stageLabel(stage: string): string {
+  return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
+}
 
 /**
  * Opsi filter tahap untuk GET /theses. Hanya nilai enum ThesisStage —

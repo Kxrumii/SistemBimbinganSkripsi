@@ -12,19 +12,17 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { useFetched } from '../../hooks/useFetched';
+import { useApiData } from '../../hooks/useApiData';
+import { formatDateTime } from '../../lib/format';
+import { THESIS_STATUS_LABEL, stageLabel } from '../../lib/labels';
+import { fetchTheses, type ThesisStatus, type ThesisView } from '../../lib/monitoringApi';
 import {
   assignSupervisor,
   errorMessage,
   fetchAssignments,
-  fetchTheses,
   fetchUsers,
   fieldErrors,
-  formatWhen,
-  stageLabel,
-  thesisStatusLabel,
   type SupervisorAssignment,
-  type ThesisRow,
 } from '../../lib/userManagementApi';
 
 const STATUS_FILTER: FilterOption[] = [
@@ -43,22 +41,19 @@ function AssignDialog({
   onClose,
   onDone,
 }: {
-  thesis: ThesisRow;
+  thesis: ThesisView;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
-  const lecturers = useFetched(
-    (signal) => fetchUsers({ role: 'DOSEN', status: 'ACTIVE', pageSize: 100 }, signal),
-    'dosen-aktif',
-  );
+  const lecturers = useApiData(() => fetchUsers({ role: 'DOSEN', status: 'ACTIVE', pageSize: 100 }), []);
   const [supervisorId, setSupervisorId] = useState('');
   const [endReason, setEndReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
 
-  const replacing = thesis.supervisor !== null;
-  const options = (lecturers.data?.items ?? []).filter((item) => item.id !== thesis.supervisor?.id);
+  const replacing = thesis.supervisorId !== null;
+  const options = (lecturers.data?.items ?? []).filter((item) => item.id !== thesis.supervisorId);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,7 +85,7 @@ function AssignDialog({
   return (
     <Dialog
       title={replacing ? 'Ganti Pembimbing' : 'Tetapkan Pembimbing'}
-      description={`${thesis.student.name}: ${thesis.title}`}
+      description={`${thesis.studentName}: ${thesis.title}`}
       busy={saving}
       onClose={onClose}
     >
@@ -103,7 +98,7 @@ function AssignDialog({
         {lecturers.error && <p className="text-sm text-rose-600">{lecturers.error}</p>}
         {replacing && (
           <p className="text-sm text-slate-600">
-            Pembimbing saat ini: <strong>{thesis.supervisor?.name}</strong>. Penugasan lama akan ditutup dan tetap
+            Pembimbing saat ini: <strong>{thesis.supervisorName}</strong>. Penugasan lama akan ditutup dan tetap
             tersimpan sebagai riwayat, dan akses dosen lama langsung dicabut.
           </p>
         )}
@@ -149,8 +144,8 @@ function AssignDialog({
 // Dialog riwayat pembimbing (ADMIN melihat seluruh riwayat)
 // ---------------------------------------------------------------------------
 
-function HistoryDialog({ thesis, onClose }: { thesis: ThesisRow; onClose: () => void }) {
-  const history = useFetched((signal) => fetchAssignments(thesis.id, signal), `riwayat|${thesis.id}`);
+function HistoryDialog({ thesis, onClose }: { thesis: ThesisView; onClose: () => void }) {
+  const history = useApiData(() => fetchAssignments(thesis.id), [thesis.id]);
 
   const columns: DataTableColumn<SupervisorAssignment>[] = [
     {
@@ -158,19 +153,19 @@ function HistoryDialog({ thesis, onClose }: { thesis: ThesisRow; onClose: () => 
       header: 'Dosen',
       render: (row) => <span className="font-semibold text-slate-900">{row.supervisor.name}</span>,
     },
-    { key: 'assignedAt', header: 'Ditetapkan', className: 'whitespace-nowrap', render: (row) => formatWhen(row.assignedAt) },
+    { key: 'assignedAt', header: 'Ditetapkan', className: 'whitespace-nowrap', render: (row) => formatDateTime(row.assignedAt) },
     {
       key: 'endedAt',
       header: 'Berakhir',
       className: 'whitespace-nowrap',
-      render: (row) => (row.endedAt ? formatWhen(row.endedAt) : <StatusBadge label="Aktif" tone="success" />),
+      render: (row) => (row.endedAt ? formatDateTime(row.endedAt) : <StatusBadge label="Aktif" tone="success" />),
     },
     { key: 'endReason', header: 'Alasan', className: 'wrap-anywhere', render: (row) => row.endReason ?? '-' },
     { key: 'assignedBy', header: 'Oleh', render: (row) => row.assignedBy?.name ?? '-' },
   ];
 
   return (
-    <Dialog title="Riwayat Pembimbing" description={`${thesis.student.name}: ${thesis.title}`} wide onClose={onClose}>
+    <Dialog title="Riwayat Pembimbing" description={`${thesis.studentName}: ${thesis.title}`} wide onClose={onClose}>
       {history.error ? (
         <ErrorState message={history.error} onRetry={history.reload} />
       ) : history.loading ? (
@@ -197,8 +192,8 @@ export function SkripsiPembimbingPage() {
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
-  const [assigning, setAssigning] = useState<ThesisRow | null>(null);
-  const [historyOf, setHistoryOf] = useState<ThesisRow | null>(null);
+  const [assigning, setAssigning] = useState<ThesisView | null>(null);
+  const [historyOf, setHistoryOf] = useState<ThesisView | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -208,21 +203,21 @@ export function SkripsiPembimbingPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const list = useFetched(
-    (signal) => fetchTheses({ q: query, status: status === 'all' ? undefined : status, page }, signal),
-    `${query}|${status}|${page}`,
+  const list = useApiData(
+    () =>
+      fetchTheses({
+        q: query || undefined,
+        status: status === 'all' ? undefined : (status as ThesisStatus),
+        page,
+      }),
+    [query, status, page],
   );
 
-  const columns: DataTableColumn<ThesisRow>[] = [
+  const columns: DataTableColumn<ThesisView>[] = [
     {
       key: 'student',
       header: 'Mahasiswa',
-      render: (row) => (
-        <>
-          <p className="text-sm font-semibold text-slate-900 wrap-anywhere">{row.student.name}</p>
-          {row.student.email && <p className="text-xs text-slate-400 wrap-anywhere">{row.student.email}</p>}
-        </>
-      ),
+      render: (row) => <span className="text-sm font-semibold text-slate-900 wrap-anywhere">{row.studentName}</span>,
     },
     { key: 'title', header: 'Judul', className: 'max-w-md wrap-anywhere' },
     {
@@ -232,7 +227,7 @@ export function SkripsiPembimbingPage() {
         <div className="flex flex-col items-start gap-1">
           <StatusBadge label={stageLabel(row.currentStage)} tone="info" />
           {row.status !== 'ACTIVE' && (
-            <StatusBadge label={thesisStatusLabel(row.status)} tone={row.status === 'CANCELLED' ? 'danger' : 'neutral'} />
+            <StatusBadge label={THESIS_STATUS_LABEL[row.status]} tone={row.status === 'CANCELLED' ? 'danger' : 'neutral'} />
           )}
         </div>
       ),
@@ -241,8 +236,8 @@ export function SkripsiPembimbingPage() {
       key: 'supervisor',
       header: 'Pembimbing aktif',
       render: (row) =>
-        row.supervisor ? (
-          <span className="font-semibold text-slate-900">{row.supervisor.name}</span>
+        row.supervisorName ? (
+          <span className="font-semibold text-slate-900">{row.supervisorName}</span>
         ) : (
           <span className="text-slate-400">Belum ditetapkan</span>
         ),
@@ -260,7 +255,7 @@ export function SkripsiPembimbingPage() {
             onClick={() => setAssigning(row)}
           >
             <UserCheck size={14} />
-            {row.supervisor ? 'Ganti' : 'Tetapkan'}
+            {row.supervisorId ? 'Ganti' : 'Tetapkan'}
           </Button>
           <Button size="sm" variant="outline" onClick={() => setHistoryOf(row)}>
             <History size={14} />
@@ -335,5 +330,3 @@ export function SkripsiPembimbingPage() {
     </div>
   );
 }
-
-export default SkripsiPembimbingPage;
