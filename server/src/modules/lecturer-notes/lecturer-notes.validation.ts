@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { dateRangeFilter, parseListQuery, type DateRange, type ListQuery } from '../../utils/query.js';
 
 export const lecturerNotesThesisIdParamSchema = z.object({

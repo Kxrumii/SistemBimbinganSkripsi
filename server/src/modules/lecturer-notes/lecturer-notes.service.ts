@@ -1,4 +1,4 @@
-﻿import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError, type AppErrorDetail } from '../../utils/appError.js';
 import { listMeta } from '../../utils/query.js';
 import { thesisScope } from '../../utils/scope.js';

@@ -1,4 +1,4 @@
-﻿import { Router } from 'express';
+import { Router } from 'express';
 import type { Request, RequestHandler } from 'express';
 import { asyncHandler, requireRole } from '../../middlewares/auth.js';
 import { AppError } from '../../utils/appError.js';
