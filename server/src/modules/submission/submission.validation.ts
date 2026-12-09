@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { TitleSubmissionStatus } from '../../generated/prisma/enums.js';
-import { AppError } from '../../utils/appError.js';
-import { parseListQuery, type ListQuery, type ListQuerySpec } from '../../utils/query.js';
+import { dateRangeFilter, parseListQuery, type DateRange, type ListQuery, type ListQuerySpec } from '../../utils/query.js';
 
 /** Parameter path `:id`: UUID wajib (api-contract §1: ID tidak valid → 400). */
 export const idParamSchema = z.object({ id: z.uuid({ error: 'Harus berupa UUID' }) });
@@ -77,33 +76,13 @@ export const submissionListSpec: ListQuerySpec = {
 
 export interface SubmissionListQuery extends ListQuery {
   /** Rentang `createdAt` hasil `from`/`to`. */
-  createdAt?: { gte?: Date; lt?: Date; lte?: Date };
+  createdAt?: DateRange;
 }
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Query daftar pengajuan. `from`/`to` berupa tanggal saja (`YYYY-MM-DD`) dihitung inklusif
- * satu hari penuh (UTC). Waktu lengkap ISO-8601 dipakai apa adanya.
- */
+/** Query daftar pengajuan; `from`/`to` menyaring `createdAt` lewat `dateRangeFilter`. */
 export function parseSubmissionListQuery(raw: unknown): SubmissionListQuery {
   const query: SubmissionListQuery = parseListQuery(raw, submissionListSpec);
-  const { from, to } = query.dates;
-  if (!from && !to) return query;
-
-  const rawTo = (raw as Record<string, unknown>)['to'];
-  const toIsDateOnly = typeof rawTo === 'string' && DATE_ONLY.test(rawTo.trim());
-
-  if (from && to && from > to) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Input tidak valid: to', [
-      { field: 'to', message: 'Tidak boleh lebih awal dari from' },
-    ]);
-  }
-
-  query.createdAt = {
-    ...(from ? { gte: from } : {}),
-    ...(to ? (toIsDateOnly ? { lt: new Date(to.getTime() + ONE_DAY_MS) } : { lte: to }) : {}),
-  };
+  const createdAt = dateRangeFilter(raw, query);
+  if (createdAt) query.createdAt = createdAt;
   return query;
 }

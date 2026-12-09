@@ -130,7 +130,7 @@ describe('Validasi berkas revisi (SBS-09, ADR-011)', () => {
   it('menolak rentang from > to dengan details', () => {
     assert.throws(
       () => parseRevisionListQuery({ from: '2026-12-10', to: '2026-12-01' }),
-      hasFieldDetail('from'),
+      hasFieldDetail('to'),
     );
   });
 

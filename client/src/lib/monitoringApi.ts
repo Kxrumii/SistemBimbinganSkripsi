@@ -9,7 +9,7 @@ import { apiFetch, type ApiListMeta } from './apiClient';
 /**
  * Lapisan API monitoring progres (SBS-11): daftar skripsi, detail, riwayat
  * tahap, penyelesaian, dan ringkasan dashboard peran. Semua berasal dari
- * endpoint server; tidak ada data tiruan (mocks/demoData) di sini.
+ * endpoint server.
  */
 
 /** `CANCELLED`: dihentikan prodi, baca-saja (DCR-001). */

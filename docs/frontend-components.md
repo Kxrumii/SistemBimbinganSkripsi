@@ -35,7 +35,7 @@ Dokumen ini menjelaskan komponen presentasional di `client/src/components/ui/` y
 | `GuidanceCardLink` | `thesisId`, `size?`, `label?` | Tautan ke kartu bimbingan yang dapat dicetak (CLR-010) |
 | `InactivityNotice` | `lastActivityAt`, `hint` | Penanda tanpa aktivitas lebih dari 30 hari (CLR-009) |
 | `ThesisCancelledNotice` | `reason`, `changedAt?`, `actorName?` | Pemberitahuan skripsi dihentikan prodi (`DCR-001`) |
-| `DemoDataNotice` | `issue` | Penanda halaman yang masih memakai data contoh (`client/src/mocks/`) |
+| `DateRangeFilter` | `value`, `onChange` | Filter `from`/`to` riwayat dengan tombol hapus dan pesan rentang terbalik |
 
 Komponen layout di `client/src/components/layout/`: `MainLayout` (kerangka halaman), `Sidebar` (navigasi desktop, `lg` ke atas), dan `MobileNav` (navigasi di bawah `lg`). `MainLayout` dipasang sekali di router dan merender `Sidebar` serta `MobileNav`, jadi halaman fitur tidak perlu mengimpor komponen layout.
 
@@ -222,15 +222,18 @@ Dipakai bersama di halaman daftar (monitoring progres, pengajuan judul). Nilai p
 - `InactivityNotice` hanya indikator (CLR-009): sistem tidak menegur atau memblokir apa pun.
 - `ThesisCancelledNotice` ditampilkan di atas riwayat; data skripsi tetap baca-saja.
 
-## DemoDataNotice
+## DateRangeFilter
 
-Pasang satu kali di bawah header halaman yang datanya masih dari `client/src/mocks/demoData.ts`. Tombol yang belum menyimpan apa pun diberi `disabled`.
+Filter tanggal untuk riwayat yang memakai query `from`/`to`. Nilai disimpan sebagai `YYYY-MM-DD`; `dateRangeParams` (`client/src/lib/dateRange.ts`) mengubahnya menjadi rentang satu hari penuh WIB untuk API.
 
 ```tsx
-<DemoDataNotice issue="SBS-10" />
+const [range, setRange] = useState<DateRangeValue>(EMPTY_DATE_RANGE);
+
+<DateRangeFilter value={range} onChange={(value) => { setRange(value); setPage(1); }} />
+// fetchThesisRevisions(thesisId, { page, ...dateRangeParams(range) })
 ```
 
-Saat halaman sudah terhubung ke API, hapus `DemoDataNotice`, impor `mocks/demoData`, dan atribut `disabled` tersebut.
+Jangan memanggil API selama `isDateRangeInvalid(range)` bernilai `true`; komponen sudah menampilkan pesannya.
 
 ## MobileNav
 

@@ -5,17 +5,16 @@ import { Card } from '../../components/ui/Card';
 import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { Input } from '../../components/ui/FormField';
+import { DateRangeFilter } from '../../components/ui/DateRangeFilter';
 import { LoadingState } from '../../components/ui/LoadingState';
 import { Pagination } from '../../components/ui/Pagination';
 import { useApiData } from '../../hooks/useApiData';
+import { dateRangeParams, EMPTY_DATE_RANGE, isDateRangeInvalid, type DateRangeValue } from '../../lib/dateRange';
 import { formatDateTime, formatFileSize } from '../../lib/format';
 import { downloadRevision, fetchThesisRevisions, type RevisionItem } from '../../lib/revisionApi';
 import { cn } from '../../lib/utils';
 
 const REVISION_PAGE_SIZE = 20;
-// Rentang tanggal dibaca dalam WIB, sama dengan zona waktu tampilan riwayat.
-const WIB_OFFSET = '+07:00';
 
 export interface RevisionHistoryProps {
   thesisId: string;
@@ -30,13 +29,12 @@ export interface RevisionHistoryProps {
  */
 export function RevisionHistory({ thesisId, latestVersion, emptyDescription }: RevisionHistoryProps) {
   const [page, setPage] = useState(1);
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [range, setRange] = useState<DateRangeValue>(EMPTY_DATE_RANGE);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  const rangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
-  const filtered = Boolean(fromDate || toDate);
+  const rangeInvalid = isDateRangeInvalid(range);
+  const filtered = Boolean(range.from || range.to);
 
   const listHook = useApiData(
     () =>
@@ -45,23 +43,13 @@ export function RevisionHistory({ thesisId, latestVersion, emptyDescription }: R
         : fetchThesisRevisions(thesisId, {
             page,
             pageSize: REVISION_PAGE_SIZE,
-            from: fromDate ? `${fromDate}T00:00:00${WIB_OFFSET}` : undefined,
-            to: toDate ? `${toDate}T23:59:59.999${WIB_OFFSET}` : undefined,
+            ...dateRangeParams(range),
           }),
-    [thesisId, page, fromDate, toDate, rangeInvalid],
+    [thesisId, page, range, rangeInvalid],
   );
 
-  const changeFrom = (value: string) => {
-    setFromDate(value);
-    setPage(1);
-  };
-  const changeTo = (value: string) => {
-    setToDate(value);
-    setPage(1);
-  };
-  const resetFilter = () => {
-    setFromDate('');
-    setToDate('');
+  const changeRange = (value: DateRangeValue) => {
+    setRange(value);
     setPage(1);
   };
 
@@ -167,35 +155,7 @@ export function RevisionHistory({ thesisId, latestVersion, emptyDescription }: R
       title="Riwayat Versi Berkas"
       description="Setiap unggahan menjadi versi baru. Versi lama tidak dapat diubah atau dihapus."
     >
-      <div className="flex flex-col sm:flex-row sm:items-end gap-3 mb-4">
-        <Input
-          label="Dari tanggal"
-          type="date"
-          value={fromDate}
-          max={toDate || undefined}
-          onChange={(event) => changeFrom(event.target.value)}
-          className="sm:w-44"
-        />
-        <Input
-          label="Sampai tanggal"
-          type="date"
-          value={toDate}
-          min={fromDate || undefined}
-          onChange={(event) => changeTo(event.target.value)}
-          className="sm:w-44"
-        />
-        {filtered && (
-          <Button variant="secondary" size="sm" onClick={resetFilter} className="sm:mb-1.5">
-            Hapus filter
-          </Button>
-        )}
-      </div>
-
-      {rangeInvalid && (
-        <p role="alert" className="text-sm font-medium text-rose-600 mb-4">
-          Tanggal awal tidak boleh setelah tanggal akhir.
-        </p>
-      )}
+      <DateRangeFilter value={range} onChange={changeRange} />
 
       {downloadError && (
         <p role="alert" className="text-sm font-medium text-rose-600 mb-4 wrap-anywhere">
