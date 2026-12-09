@@ -5,7 +5,7 @@ Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), serta upload dan riwayat berkas revisi (`SBS-09`). Manajemen pengguna dan pembimbing (`SBS-06`) dan catatan dosen (`SBS-10`) masih dikerjakan pada Issue masing-masing. Aplikasi berjalan di domain sebagai staging (`SBS-14`), backup/restore menyusul di `SBS-15`.
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), serta catatan dosen (`SBS-10`). Manajemen pengguna dan pembimbing (`SBS-06`) masih dikerjakan pada Issue-nya. Aplikasi berjalan di domain sebagai staging (`SBS-14`), backup/restore menyusul di `SBS-15`.
 
 ---
 

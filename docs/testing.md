@@ -129,6 +129,37 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-10`: catatan dosen append-only (9 Desember 2026, lokal)
+
+- **Perubahan (PR #53):**
+  - Modul `server/src/modules/lecturer-notes/`: `GET` dan `POST /theses/:id/notes` saja, tanpa route ubah atau hapus (ADR-010). Penulis diambil dari sesi; field lain di body diabaikan.
+  - Tautan `revisionId`, `scheduleId`, atau `correctsNoteId` yang tidak ada atau milik skripsi lain dibalas `400 VALIDATION_ERROR` dengan pesan yang sama dan `details` per field, sehingga keberadaan data skripsi lain tidak bocor.
+  - Baris Thesis dikunci `FOR SHARE` selama catatan ditulis. Thesis `COMPLETED`/`CANCELLED` ditolak lewat `assertThesisWritable`. Respons `POST` berbentuk sama dengan item daftar.
+  - Rentang `from`/`to` dipindah ke helper bersama `dateRangeFilter` (`server/src/utils/query.ts`) dan dipakai daftar pengajuan, revisi, dan catatan. `to` berupa tanggal saja mencakup satu hari penuh; rentang terbalik dibalas `400` dengan `details` pada field `to`.
+  - Halaman `/app/catatan` untuk mahasiswa, dosen, dan admin memakai riwayat ber-`Pagination` (10 per halaman) dengan filter tanggal, `Loading/Error/EmptyState`, dan `DateRangeFilter` yang juga dipakai halaman revisi. Dosen membuat koreksi dari tombol "Buat Koreksi"; pada skripsi selesai atau dihentikan, form diganti pesan baca-saja. Admin membaca lewat pencarian skripsi, tanpa form.
+  - `mocks/demoData.ts` dan `DemoDataNotice` dihapus karena tidak ada lagi halaman yang memakainya. BOM di tujuh file dibuang.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `226/226`, juga tanpa `DATABASE_URL`, termasuk `lecturer-notes.route.test.ts` `6/6`.
+  - `npm run test:db --workspace=server` lulus `249/249`, termasuk `database/lecturer-notes.api.test.ts` `7/7` dan `database/lecturer-notes.service.test.ts` `9/9`. Pada kode sebelum perbaikan, tiga test API gagal (bentuk respons `POST`, tautan lintas skripsi `404`, dan `to` hari ini).
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host dan `gitleaks git`: bersih.
+  - Tidak ada perubahan schema atau migration.
+- **UI (Playwright + Brave headless, 35 pemeriksaan lulus):** dev server + PostgreSQL lokal dengan seed sintetis (`mhs1`, `mhs6`, `dosen1`, `dosen2`, `admin`).
+
+  | Alur | Yang diperiksa |
+  |---|---|
+  | Dosen menulis catatan bertaut revisi dan sesi | Tersimpan, tautan versi dan sesi tampil di riwayat |
+  | Buat koreksi dari catatan lama | Koreksi tampil dengan cuplikan catatan yang dikoreksi; catatan asli tetap ada |
+  | Isi lebih dari 5.000 karakter | Tombol Simpan nonaktif |
+  | Filter tanggal terbalik | Ditolak di UI tanpa request |
+  | Lebih dari 10 catatan | `Pagination` muncul; halaman 2 dapat dibuka mahasiswa |
+  | `dosen2` dengan skripsi `mhs6` dihentikan | Pesan baca-saja, tanpa tombol Simpan |
+  | Mahasiswa dan admin | Hanya membaca, tanpa form maupun tombol koreksi; admin mencari skripsi lewat nama mahasiswa |
+  | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal; di 375 px form berada di bawah riwayat dan digulir otomatis saat koreksi dipilih |
+  | Catatan berisi `<img src=x onerror=alert(1)>` dan `<script>` | Tampil sebagai teks di riwayat dan cuplikan koreksi, tanpa elemen `img` dan tanpa dialog (SEC-06) |
+
+  Catatan, revisi, dan histori tahap hasil uji dihapus dari database dev setelahnya, lalu `database/integrity.test.ts` dijalankan ulang (lulus). Screenshot dilampirkan di PR #53, tidak disimpan di repository.
+
 ### Verifikasi `SBS-09`: upload dan riwayat berkas revisi (8 Desember 2026, lokal)
 
 - **Perubahan (PR #50):**
