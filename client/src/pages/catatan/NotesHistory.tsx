@@ -10,7 +10,8 @@ import { dateRangeParams, EMPTY_DATE_RANGE, isDateRangeInvalid, type DateRangeVa
 import { fetchThesisLecturerNotes, type LecturerNote } from '../../lib/lecturerNotesApi';
 import { CatatanTimeline } from './CatatanTimeline';
 
-const NOTE_PAGE_SIZE = 10;
+// Lima catatan per halaman agar riwayat tidak memanjang, terutama di layar sempit.
+const NOTE_PAGE_SIZE = 5;
 
 export interface NotesHistoryProps {
   thesisId: string;

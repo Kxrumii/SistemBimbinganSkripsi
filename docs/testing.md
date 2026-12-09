@@ -136,7 +136,7 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   - Tautan `revisionId`, `scheduleId`, atau `correctsNoteId` yang tidak ada atau milik skripsi lain dibalas `400 VALIDATION_ERROR` dengan pesan yang sama dan `details` per field, sehingga keberadaan data skripsi lain tidak bocor.
   - Baris Thesis dikunci `FOR SHARE` selama catatan ditulis. Thesis `COMPLETED`/`CANCELLED` ditolak lewat `assertThesisWritable`. Respons `POST` berbentuk sama dengan item daftar.
   - Rentang `from`/`to` dipindah ke helper bersama `dateRangeFilter` (`server/src/utils/query.ts`) dan dipakai daftar pengajuan, revisi, dan catatan. `to` berupa tanggal saja mencakup satu hari penuh; rentang terbalik dibalas `400` dengan `details` pada field `to`.
-  - Halaman `/app/catatan` untuk mahasiswa, dosen, dan admin memakai riwayat ber-`Pagination` (10 per halaman) dengan filter tanggal, `Loading/Error/EmptyState`, dan `DateRangeFilter` yang juga dipakai halaman revisi. Dosen membuat koreksi dari tombol "Buat Koreksi"; pada skripsi selesai atau dihentikan, form diganti pesan baca-saja. Admin membaca lewat pencarian skripsi, tanpa form.
+  - Halaman `/app/catatan` untuk mahasiswa, dosen, dan admin memakai riwayat ber-`Pagination` (5 per halaman agar halaman tidak memanjang) dengan filter tanggal, `Loading/Error/EmptyState`, dan `DateRangeFilter` yang juga dipakai halaman revisi. Dosen membuat koreksi dari tombol "Buat Koreksi"; pada skripsi selesai atau dihentikan, form diganti pesan baca-saja. Admin membaca lewat pencarian skripsi, tanpa form.
   - `mocks/demoData.ts` dan `DemoDataNotice` dihapus karena tidak ada lagi halaman yang memakainya. BOM di tujuh file dibuang.
 - **Gate aplikasi:**
   - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
@@ -152,7 +152,7 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
   | Buat koreksi dari catatan lama | Koreksi tampil dengan cuplikan catatan yang dikoreksi; catatan asli tetap ada |
   | Isi lebih dari 5.000 karakter | Tombol Simpan nonaktif |
   | Filter tanggal terbalik | Ditolak di UI tanpa request |
-  | Lebih dari 10 catatan | `Pagination` muncul; halaman 2 dapat dibuka mahasiswa |
+  | Lebih dari 5 catatan | `Pagination` muncul; halaman 2 dapat dibuka mahasiswa |
   | `dosen2` dengan skripsi `mhs6` dihentikan | Pesan baca-saja, tanpa tombol Simpan |
   | Mahasiswa dan admin | Hanya membaca, tanpa form maupun tombol koreksi; admin mencari skripsi lewat nama mahasiswa |
   | Tampilan 375 px dan 1280 px | Tanpa scroll horizontal; di 375 px form berada di bawah riwayat dan digulir otomatis saat koreksi dipilih |
