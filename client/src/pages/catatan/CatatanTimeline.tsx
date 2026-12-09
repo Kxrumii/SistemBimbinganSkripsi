@@ -1,7 +1,9 @@
-import { Clock, FileText, Link2, MessageSquare } from 'lucide-react';
+import { CalendarClock, CornerDownRight, FileText, PenLine } from 'lucide-react';
+import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
+import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
 import { formatDateTime } from '../../lib/format';
-import { shortNoteId, type LecturerNote } from '../../lib/lecturerNotesApi';
+import type { LecturerNote } from '../../lib/lecturerNotesApi';
 import { cn } from '../../lib/utils';
 
 interface CatatanTimelineProps {
@@ -11,129 +13,86 @@ interface CatatanTimelineProps {
   onCorrect?: (note: LecturerNote) => void;
 }
 
-function noteType(note: LecturerNote): string {
-  if (note.correctsNoteId) return 'Koreksi';
-  if (note.scheduleId) return 'Sesi Bimbingan';
-  if (note.revisionId) return 'Umpan Balik Berkas';
-  return 'Catatan';
+function noteType(note: LecturerNote): { label: string; tone: StatusTone } {
+  if (note.correctsNoteId) return { label: 'Koreksi', tone: 'warning' };
+  if (note.scheduleId) return { label: 'Sesi bimbingan', tone: 'info' };
+  if (note.revisionId) return { label: 'Umpan balik berkas', tone: 'success' };
+  return { label: 'Catatan', tone: 'neutral' };
 }
 
-function snippet(content: string, max = 120): string {
+function snippet(content: string, max = 140): string {
   return content.length > max ? `${content.slice(0, max)}…` : content;
 }
 
 export function CatatanTimeline({ notes, onCorrect }: CatatanTimelineProps) {
   return (
-    <div className="relative pl-8 space-y-4">
-      <div
-        className="absolute left-[11px] top-4 bottom-6 w-0.5 bg-slate-200"
-        aria-hidden="true"
-      />
-
-      {notes.map((note, index) => {
+    <ol className="relative space-y-3">
+      {notes.map((note) => {
         const type = noteType(note);
         const reference = note.correctsNote;
-
-        const initials = note.author.name
-          .split(' ')
-          .filter((part) => /^[A-Z]/.test(part))
-          .slice(0, 2)
-          .map((part) => part[0])
-          .join('');
-
         return (
-          <article key={note.id} className="relative">
-            <div
+          <li key={note.id}>
+            <article
               className={cn(
-                'absolute -left-[30px] top-5 w-6 h-6 rounded-full border-4 border-white flex items-center justify-center shadow-sm',
-                index === 0 ? 'bg-primary' : 'bg-slate-300',
+                'rounded-2xl border bg-white p-4 sm:p-5',
+                note.correctsNoteId ? 'border-amber-200' : 'border-slate-200',
               )}
             >
-              {index === 0 && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
-            </div>
+              <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Avatar name={note.author.name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-semibold text-slate-900">{note.author.name}</h3>
+                  <p className="text-xs text-slate-500">
+                    <time dateTime={note.createdAt}>{formatDateTime(note.createdAt)} WIB</time>
+                  </p>
+                </div>
+                <StatusBadge tone={type.tone} label={type.label} />
+              </header>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-primary text-white flex items-center justify-center font-bold text-sm">
-                    {initials || '?'}
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-bold text-slate-900">
-                        {note.author.name}
-                      </h3>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-wider">
-                        Pembimbing
+              {(note.revision || note.schedule) && (
+                <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600">
+                  {note.revision && (
+                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5">
+                      <FileText size={14} className="shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">
+                        Versi {note.revision.versionNumber} · {note.revision.originalFileName}
                       </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-                      <Clock size={12} /> {formatDateTime(note.createdAt)} WIB
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      'px-3 py-1 rounded-full text-xs font-semibold border',
-                      type === 'Koreksi'
-                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                        : 'bg-slate-50 text-slate-600 border-slate-200',
-                    )}
-                  >
-                    {type}
-                  </span>
-                  <span className="text-xs font-mono text-slate-400 font-semibold px-2 py-1 rounded bg-slate-100">
-                    {shortNoteId(note.id)}
-                  </span>
-                </div>
-              </div>
-
-              {note.revision && (
-                <div className="mt-3 flex items-center gap-2 text-xs text-slate-600">
-                  <FileText size={14} className="text-primary" />
-                  Versi {note.revision.versionNumber} - {note.revision.originalFileName}
-                </div>
-              )}
-
-              {note.schedule && (
-                <div className="mt-2 flex items-center gap-2 text-xs text-slate-600">
-                  <Clock size={14} className="text-primary" />
-                  {note.schedule.topic} - {formatDateTime(note.schedule.scheduledAt)}
+                    </span>
+                  )}
+                  {note.schedule && (
+                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5">
+                      <CalendarClock size={14} className="shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">
+                        {note.schedule.topic} · {formatDateTime(note.schedule.scheduledAt)}
+                      </span>
+                    </span>
+                  )}
                 </div>
               )}
 
               {reference && (
-                <div className="mt-3 p-3 rounded-xl bg-amber-50/60 border border-amber-100 text-sm">
-                  <p className="flex flex-wrap items-center gap-2 text-slate-600">
-                    <Link2 size={16} className="text-amber-600 shrink-0" aria-hidden="true" />
-                    <span>
-                      Mengoreksi catatan <strong>{shortNoteId(reference.id)}</strong> (
-                      {formatDateTime(reference.createdAt)} WIB)
-                    </span>
+                <blockquote className="mt-3 rounded-xl border-l-4 border-amber-300 bg-amber-50/60 px-3 py-2 text-sm">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                    <CornerDownRight size={14} aria-hidden="true" />
+                    Mengoreksi catatan {formatDateTime(reference.createdAt)} WIB
                   </p>
-                  <p className="mt-2 text-xs text-slate-500 italic whitespace-pre-wrap wrap-anywhere">
-                    “{snippet(reference.content)}”
-                  </p>
-                </div>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-slate-600">“{snippet(reference.content)}”</p>
+                </blockquote>
               )}
 
-              <p className="text-sm text-slate-700 leading-relaxed mt-3 whitespace-pre-wrap wrap-anywhere">
-                {note.content}
-              </p>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">{note.content}</p>
 
               {onCorrect && (
-                <div className="pt-3 mt-3 border-t border-slate-100 flex justify-end">
-                  <Button variant="outline" size="sm" onClick={() => onCorrect(note)}>
-                    <MessageSquare size={14} /> Buat Koreksi
+                <div className="mt-3 flex justify-end">
+                  <Button variant="ghost" size="sm" onClick={() => onCorrect(note)}>
+                    <PenLine size={14} aria-hidden="true" /> Buat Koreksi
                   </Button>
                 </div>
               )}
-            </div>
-          </article>
+            </article>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }
