@@ -1,6 +1,6 @@
 # Panduan Deployment & Operasional Kontainer — Sistem Bimbingan Skripsi (Kelompok A4)
 
-> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Domain `sbs.kxrumii.my.id` dengan HTTPS dan Cloudflare Tunnel sudah berjalan sebagai staging yang dikunci Basic Auth (rantai proxy §5.1, rilis manual §7). Finalisasi deployment tetap di `SBS-14`, sedangkan backup dan restore pada `SBS-15`.
+> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Domain `sbs.kxrumii.my.id` dengan HTTPS dan Cloudflare Tunnel sudah berjalan sebagai staging yang dikunci Basic Auth (rantai proxy §5.1, rilis manual §7). Finalisasi deployment tetap di `SBS-14`. Backup dan restore (`SBS-15`) memakai `infra/backup_restore.py` (§9).
 
 ---
 
@@ -197,13 +197,13 @@ Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanp
 
 Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server, dan network internalnya bernama `<project>_internal`.
 
-1. **Backup dan titik rollback:**
+1. **Backup dan titik rollback.** Backup database dan volume upload dengan skrip §9, ke folder di luar repository:
    ```bash
-   docker compose -p <project> exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' </dev/null > backup-<tanggal>.dump
+   python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>
    docker tag <project>-api:latest <project>-api:rollback-<sha-lama>
    docker tag <project>-web:latest <project>-web:rollback-<sha-lama>
    ```
-   Simpan dump di luar repository dengan permission `600`.
+   Lanjutkan hanya bila backup berakhir dengan `Backup selesai`. Catat nama folder `sbs-backup-<timestamp>` yang dihasilkan.
 2. **Update kode dan build:**
    ```bash
    git fetch origin && git merge --ff-only origin/main
@@ -221,7 +221,7 @@ Semua perintah dijalankan di direktori repository server. `<project>` adalah nam
 4. **Jalankan versi baru:** `docker compose -p <project> up -d --no-build`, lalu tunggu `docker compose -p <project> ps` menunjukkan ketiga service `healthy`.
 5. **Verifikasi:** `npx prisma migrate status` (dari image `migrate`) melaporkan *up to date*, lalu jalankan smoke test §6. Setelah itu hapus image `migrate` dengan `docker image rm`. Jangan memakai `prune` pada server bersama.
 
-**Rollback:** tag ulang image `rollback-<sha-lama>` menjadi `latest`, lalu `docker compose -p <project> up -d --no-build`. Bila migration sudah mengubah data, pulihkan database dari dump langkah 1 dengan `pg_restore --clean`.
+**Rollback:** tag ulang image `rollback-<sha-lama>` menjadi `latest`, lalu `docker compose -p <project> up -d --no-build`. Bila migration sudah mengubah data, pulihkan dari backup langkah 1 mengikuti §9.4.
 
 > Gunakan `</dev/null` pada `docker compose exec`/`run` di dalam skrip heredoc yang dikirim lewat SSH. Tanpa itu, perintah Docker ikut membaca stdin dan sisa skrip tidak pernah dijalankan.
 
@@ -233,3 +233,87 @@ Semua perintah dijalankan di direktori repository server. `<project>` adalah nam
 - **Error validasi environment saat startup `api`:** Periksa `docker compose logs api`. Pastikan `DATABASE_URL` menggunakan skema `postgres://`/`postgresql://`, `API_HOST` berupa IP/hostname valid tanpa skema URL, dan `CLIENT_ORIGIN` berupa URL `http(s)` tanpa wildcard `*`.
 - **Semua pengguna mendapat `429 TOO_MANY_REQUESTS` saat login di server:** `TRUST_PROXY` kemungkinan masih `1`, sehingga semua pengunjung terbaca sebagai satu IP. Set `TRUST_PROXY=loopback,uniquelocal` di `.env` server, lalu jalankan ulang `api` (`docker compose up -d api`).
 - **Port `5432` atau `8080` sudah dipakai di host:** Pastikan instance database atau service lain di host tidak memakai port tersebut; untuk `web`, ubah `WEB_PORT` di `.env` (misalnya `8081`).
+
+---
+
+## 9. Backup dan Restore (`SBS-15`)
+
+Skrip [`infra/backup_restore.py`](../infra/backup_restore.py) hanya memakai Python standard library dan `docker compose`. Skrip tidak memuat host, path, atau port yang di-hardcode. Password maupun `DATABASE_URL` tidak dibaca atau dicetak, karena kredensial dibaca container `db` dari environment-nya sendiri. Skrip juga tidak pernah memakai `down`, `-v`, atau `prune`.
+
+> **Backup berisi data pribadi.** Dump memuat data akun (termasuk hash password), sesi login, dan seluruh catatan bimbingan. Arsip upload memuat berkas skripsi mahasiswa. Simpan hanya di server atau media milik tim, di luar repository, dan jangan dikirim lewat chat, issue, atau email. Simpan paling banyak tiga backup terakhir, lalu hapus yang lebih lama.
+
+### 9.1 Backup
+
+Stack harus berjalan (service `db` dan `api`). Jalankan dari root repository. Folder tujuan wajib di luar repository; skrip menolak folder di dalamnya.
+
+```bash
+python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>
+```
+
+Alternatif lewat variabel: `SBS_COMPOSE_PROJECT` dan `SBS_BACKUP_DIR`. Hasilnya satu folder `sbs-backup-<timestamp>` (folder `700`, berkas `600`, efektif di Linux/server):
+
+| Berkas | Isi |
+|---|---|
+| `database.dump` | `pg_dump -Fc` dari service `db` |
+| `uploads.tar` | arsip isi `/app/storage/revisions` dari service `api` |
+| `rowcounts.txt` | jumlah baris tiap tabel saat backup (bahan verifikasi restore) |
+| `SHA256SUMS` | checksum ketiga berkas di atas, bisa dicek dengan `sha256sum -c SHA256SUMS` |
+
+**Konsistensi.** Database di-dump lebih dulu, baru volume upload diarsipkan. Aplikasi menulis berkas revisi sebelum baris `Revision` di-commit, sehingga setiap revisi di dump pasti punya berkasnya di arsip. Jumlah baris dihitung sebelum dump dan sesudah arsip. Bila berbeda, artinya ada penulisan selama backup: folder dihapus dan skrip gagal dengan pesan `data berubah selama backup`. Jalankan ulang saat tidak ada aktivitas, misalnya di luar jam bimbingan.
+
+Bila backup gagal di tengah jalan, folder yang setengah jadi dihapus otomatis. Pola `*.dump`, `*.tar`, dan `sbs-backup-*/` ada di `.gitignore` sebagai pengaman tambahan.
+
+### 9.2 Uji restore di project terpisah
+
+Restore diuji pada project Compose baru dengan volume baru, tidak pernah ke project server maupun database development. Pakai port yang tidak dipakai project lain.
+
+```bash
+WEB_PORT=18081 CLIENT_ORIGIN=http://127.0.0.1:18081 \
+  python3 infra/backup_restore.py restore --project <project-uji> --from <folder-backup>
+```
+
+Skrip memeriksa checksum, membangun image `api`, dan menyalakan `db` project uji. Bila target sudah berisi tabel atau berkas upload, restore ditolak. Database dipulihkan dengan `pg_restore --single-transaction`, sehingga restore yang gagal dibatalkan seluruhnya. Setelah itu berkas upload dipulihkan, dan jumlah baris tiap tabel dibandingkan dengan `rowcounts.txt`.
+
+`--force-nonempty` mengizinkan restore ke target berisi (`pg_restore --clean --if-exists`). Flag ini **hanya untuk project uji**: berkas upload lama yang tidak ada di backup tidak dihapus dan tetap tertinggal di volume. Untuk pemulihan sungguhan, selalu pakai project baru (§9.4).
+
+**Verifikasi hasil restore.** Pakai image `migrate` dari §7 langkah 2, dengan network project uji:
+
+```bash
+set -a; . ./.env; set +a
+export DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public"
+docker run --rm --network <project-uji>_internal -e DATABASE_URL <project>-migrate:<sha> sh -c 'cd server && npx prisma migrate status'   # harus "Database schema is up to date!"
+WEB_PORT=18081 CLIENT_ORIGIN=http://127.0.0.1:18081 docker compose -p <project-uji> up -d --wait
+python3 infra/smoke_test.py --base-url http://127.0.0.1:18081 --prompt-secrets   # login tiga role harus PASS
+```
+
+Unduh salah satu revisi lama sebagai dosen pembimbing, lalu pastikan isinya sama dengan sebelum backup.
+
+**Membersihkan project uji.** `down` tanpa `-v` hanya menghapus container dan network project uji. Volume tidak bisa dihapus selama container yang sudah di-`stop` masih ada, jadi `stop` saja tidak cukup:
+
+```bash
+docker compose -p <project-uji> down
+docker volume rm <project-uji>_sbs_pgdata <project-uji>_sbs_uploads
+docker image rm <project-uji>-api <project-uji>-web
+```
+
+Periksa ulang nama project sebelum menjalankannya, dan jangan memakai `down -v` atau `prune`.
+
+### 9.3 Pemeriksaan log operasional
+
+- Log container: `docker compose -p <project> logs --tail=100`, atau `logs -f api` untuk mengikuti log API.
+- Status service: `docker compose -p <project> ps`, ketiga service harus `healthy`.
+- Eksekusi di server dilakukan Project Owner.
+
+### 9.4 Pemulihan produksi
+
+Dipakai bila data production rusak atau rilis harus dibatalkan setelah migration mengubah data. Project lama tidak ditimpa, sehingga selalu ada jalan kembali.
+
+1. **Backup kondisi sekarang** (§9.1), walaupun datanya dianggap rusak, sebagai bahan analisis.
+2. **Restore ke project baru**, misalnya `<project>-restore-<tanggal>`, di port lain (§9.2), dari folder backup yang dipilih.
+3. **Verifikasi project baru:** `prisma migrate status` *up to date*, smoke test PASS di port tersebut, dan sampel data serta unduhan revisi sesuai.
+4. **Hentikan project lama:** `docker compose -p <project> stop`. Jangan `down`: container dan volumenya disimpan untuk kembali.
+5. **Jalankan project baru di port production:** `docker compose -p <project>-restore-<tanggal> down`, lalu `WEB_PORT=<port-production> CLIENT_ORIGIN=<origin-production> docker compose -p <project>-restore-<tanggal> up -d --wait`. Nginx host tetap mengarah ke port yang sama. Jalankan smoke test domain (§6).
+6. **Simpan project dan volume lama** sampai aplikasi berjalan normal beberapa hari. Setelah itu hapus volumenya secara eksplisit seperti di §9.2.
+7. **Bila gagal**, hentikan project baru, lalu `docker compose -p <project> start` untuk kembali ke project lama.
+
+Setelah pemulihan, nama project production berubah. Catat nama project baru di catatan operasional server dan pakai di perintah berikutnya.

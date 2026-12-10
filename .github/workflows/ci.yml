@@ -39,7 +39,7 @@ jobs:
         id: validator_tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
-      - name: Run deployment smoke test self-tests
+      - name: Run infra self-tests (smoke test, backup and restore)
         run: python3 -m unittest discover -s infra -p 'test_*.py' -v
 
       - name: Verify Prisma 7.10.1 root .env discovery

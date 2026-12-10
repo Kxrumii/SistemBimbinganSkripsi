@@ -143,3 +143,13 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | SUITE-03 | `npm run test:db` (PostgreSQL 16) | CI job `Database Integration` | Lulus (otomatis) |
 | SUITE-04 | Stack Compose `healthy` dan endpoint lewat Nginx | CI job `Docker Compose Integration` | Lulus (otomatis) |
 | SUITE-05 | End-to-end tiga role lewat browser di domain online | Menunggu fitur `SBS-06`–`SBS-11` dan `SBS-14` | Belum diuji |
+
+## 8. Operasional: persistensi, backup, dan restore (`SBS-15`)
+
+| ID | Skenario | Hasil diharapkan | Bukti | Status |
+|---|---|---|---|---|
+| OPS-01 | Stack Compose penuh di-`restart`, `up -d --force-recreate`, dan `down` (tanpa `-v`) lalu `up` | Jumlah baris tiap tabel dan SHA-256 berkas upload tidak berubah, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" (persistensi volume) | Lulus (manual, lokal) |
+| OPS-02 | Backup database dan volume upload | Folder `700`, berkas `600`, `SHA256SUMS` valid, arsip memuat semua berkas, password tidak tercetak, tanpa `down`/`-v`/`prune` | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |
+| OPS-03 | Restore ke project Compose baru | Checksum dan jumlah baris cocok, berkas upload identik, `prisma migrate status` *up to date*, smoke test login tiga role PASS, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" | Lulus (manual, lokal) |
+| OPS-04 | Restore ke target berisi, checksum rusak, folder tujuan di dalam repository, data berubah selama backup | Ditolak tanpa mengubah target; folder backup setengah jadi dihapus | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |
+| OPS-05 | Backup project server sebelum rilis | `Backup selesai`, folder di luar repository | `deployment.md` §7 langkah 1, rilis berikutnya `SBS-14` | Belum diuji |
