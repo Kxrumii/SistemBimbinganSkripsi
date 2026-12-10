@@ -211,7 +211,7 @@ Image `api` production sengaja tidak membawa CLI Prisma (`devDependency`), sehin
 - `DATABASE_URL` dibentuk dari `.env` dengan host `db:5432`, sama seperti service `api`. `SEED_DEMO_PASSWORD` diteruskan dari environment, sehingga secret tidak muncul di argumen command line maupun log.
 - Perintah bawaan: `npm run db:migrate:deploy --workspace=server`. Perintah lain (seed, status) diberikan saat `run`.
 
-Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server. Image `migrate` dibangun otomatis oleh Compose, jadi tidak perlu `docker build` manual.
+Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server. Image `migrate` dibangun lewat Compose pada langkah 2 (`--profile tools build migrate`), tanpa `docker build` manual.
 
 1. **Backup dan titik rollback.** Backup database dan volume upload dengan skrip §9, ke folder di luar repository:
    ```bash
