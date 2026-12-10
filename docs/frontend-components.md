@@ -64,11 +64,11 @@ Halaman membaca parameter URL agar tautan dari dashboard, badge menu, dan toast 
 |---|---|---|
 | `?open=new` | Jadwal, Catatan, Pengajuan Judul | Membuka Sheet form baru |
 | `?open=upload` | Berkas Revisi (mahasiswa) | Membuka Sheet unggah |
-| `?thesis=<id>` | Jadwal, Revisi, Catatan, Progres (dosen/admin) | Memilih skripsi; konteks dibawa antar halaman |
+| `?thesis=<id>` | Jadwal, Revisi, Catatan, Progres (dosen/admin) | Memilih skripsi; konteks dibawa antar halaman. Bila tidak ada di daftar bimbingan, `ThesisPicker` menampilkan pemberitahuan dan form tidak dibuka |
 | `?schedule=<id>` | Catatan (dosen) | Sheet catatan dengan sesi tertaut |
 | `?assign=<id>` | Skripsi & Pembimbing | Membuka Sheet tetapkan pembimbing |
 | `?view=unassigned` | Skripsi & Pembimbing | Tab "Tanpa pembimbing" |
-| `?tab=perlu` | Jadwal | Tab "Perlu tanggapan" |
+| `?tab=perlu` | Jadwal | Tab "Perlu tanggapan". Tanpa parameter, tab bawaan dipilih sekali dari jumlah badge saat halaman dibuka |
 | `?status=`, `?stage=`, `?activity=inactive` | Monitoring Progres (admin) | Filter daftar |
 
 ## Ringkasan komponen
@@ -177,7 +177,7 @@ Panel untuk form dan detail. Di ≥768 px meluncur dari kanan (`md` 480 px, `lg`
 - `onConfirm` boleh mengembalikan Promise. Selama berjalan, dialog terkunci dan tombol menampilkan status memuat. Bila Promise ditolak, pesan error tampil di dalam dialog dan dialog tetap terbuka.
 - Dengan `reason`, alasan diperiksa saat tombol konfirmasi ditekan. Bila kosong (untuk alasan wajib) atau kurang dari `minLength`, pesan tampil di dialog dan `onConfirm` tidak dipanggil. Alasan opsional boleh kosong.
 
-`Dialog` juga dipakai untuk **membaca** sesuatu tanpa meninggalkan halaman. Contohnya `SessionNotesDialog` (`pages/jadwal/`): tombol **Lihat Catatan** pada sesi berstatus Selesai di halaman Jadwal (mahasiswa dan dosen) membuka dialog `wide` berisi catatan sesi itu saja, termasuk koreksinya. Footer berisi tautan "Semua catatan" (`/app/catatan?thesis=<id>`), dan untuk dosen juga "Tulis Catatan Sesi" (`?schedule=<id>&open=new`). Untuk menulis atau mengubah tetap memakai `Sheet`.
+`Dialog` juga dipakai untuk **membaca** sesuatu tanpa meninggalkan halaman. Contohnya `SessionNotesDialog` (`pages/jadwal/`): tombol **Lihat Catatan** pada sesi berstatus Selesai di halaman Jadwal (mahasiswa dan dosen) membuka dialog `wide` berisi catatan sesi itu saja, termasuk koreksinya. Footer berisi tautan "Semua catatan" (`/app/catatan?thesis=<id>`), dan untuk dosen juga "Tulis Catatan Sesi" (`?schedule=<id>&open=new`) bila skripsinya masih aktif. Catatan yang sudah dikoreksi diberi tanda "Sudah dikoreksi" (`CatatanTimeline markCorrected`). Untuk menulis atau mengubah tetap memakai `Sheet`.
 
 Form koreksi (`NoteFormSheet` dengan `correcting`) mewarisi `scheduleId` dan `revisionId` catatan asal, sehingga koreksi tetap berada di sesi dan berkas yang sama. Kartu bimbingan memberi label "Koreksi" pada koreksi dan mencoret catatan yang sudah diralat ("diralat").
 
