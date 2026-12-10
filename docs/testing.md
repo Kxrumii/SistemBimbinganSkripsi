@@ -131,6 +131,25 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `2c942ad` ke server (10 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa upload dan riwayat revisi `SBS-09` (#50), catatan dosen `SBS-10` (#53), kelola pengguna dan penetapan pembimbing `SBS-06` (#54), perbaikan UI/UX `SBS-23` (#56), dan skrip backup/restore `SBS-15` (#57). Tanpa perubahan `server/prisma`, seed, `package*.json`, compose, maupun `nginx.conf`. `client/Dockerfile` hanya menambah build argument `VITE_SHOW_DEMO_ACCOUNTS` (default `true`, daftar akun demo tampil di staging; password tidak ditampilkan).
+
+| | `2c942ad` |
+|---|---|
+| Verifikasi sebelum merge (lokal) | Lihat "Verifikasi `SBS-15`", "Verifikasi `SBS-23`", "Verifikasi `SBS-06`", "Verifikasi `SBS-10`", dan "Verifikasi `SBS-09`". CI tiap PR dan CI `main` hijau (4 job) |
+| Kondisi awal | `616ddbf`, repository bersih, `api`/`web`/`db` `healthy` |
+| Urutan | `merge --ff-only` lebih dulu, karena skrip backup baru tersedia di `2c942ad`. Container yang berjalan belum berubah saat backup diambil |
+| Titik rollback (OPS-05) | `python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>`: 4× `OK`, `sha256sum -c` tiga `OK`, folder `700` dan berkas `600`, password tidak muncul di output. `rowcounts.txt`: 10 `User`, 4 `Thesis`, 0 `Revision`. Tag image `rollback-616ddbf` |
+| Server | `config --quiet`, `build api web`, image `migrate` dari tahap `builder`, `prisma migrate status`: `2 migrations found`, `Database schema is up to date!`. Migration dan seed tidak dijalankan. `up -d --no-build --wait`: `api` dan `web` dibuat ulang, `db` tidak disentuh. Image `migrate` dihapus tanpa `prune` |
+| Probe lewat listener loopback `web` | `/healthz` `200`, `/api/v1/health` `success: true`. Login `admin`, `dosen1`, `mhs1` `200` dengan role sesuai. `GET /users` tanpa sesi `401`, oleh `dosen1` `403`, oleh admin `200` (10 akun, tanpa `passwordHash`). `mhs1`: `supervisor-assignments` `200` (1 entri), `notes` `200` (6 catatan), `guidance-card` `200` dengan field `correctsNoteId`, `revisions` `200` (0 revisi). Bundle JS memuat "Catatan Sesi", "Kelola Pengguna", "Unggah Revisi", dan "Langkah berikutnya" |
+| Volume upload `sbs_uploads` | `mhs1` mengunggah satu PDF sintetis (`uji-staging-sbs09.pdf`, `201`, versi 1). `dosen1` mengunduhnya (`200`, `application/pdf`, isi identik); tanpa sesi `401`. Berkas ada di volume sebagai milik `node` dan SHA-256-nya tetap sama setelah `api` di-restart. Revisi uji ini sengaja dibiarkan sebagai data staging |
+| Log `api` (300 baris) | Tanpa password database, password seed, `JWT_SECRET`, `DATABASE_URL`, cookie sesi, maupun error |
+| Smoke test domain tanpa kredensial | 01:41 UTC: `tls` (TLSv1.3, berlaku sampai 17 Feb 2027), `redirect-https`, dan `akses-staging` (terkunci Basic Auth) PASS; 10 pemeriksaan lain `SKIP` karena butuh Basic Auth |
+| Smoke test domain dengan kredensial | 02:04 UTC (Project Owner, `--prompt-secrets`): 13 PASS, 0 FAIL, 0 SKIP. Cookie sesi `HttpOnly`, `SameSite=Lax`, `Secure`; header keamanan lengkap (SEC-03) |
+| Browser | Project Owner mengunduh revisi uji sebagai pengguna staging: berhasil. PDF terbuka kosong, sesuai isinya (PDF sintetis tanpa halaman) |
+| Kebersihan | Tag `rollback-390486b` dihapus per tag tanpa `prune`; tersisa `rollback-616ddbf` dan `rollback-bc4a0a4`. Lima dump `pg_dump` lama dihapus sesuai retensi §9; tersisa backup skrip rilis ini dan dua dump terbaru. Disk 35% terpakai |
+
 ### Verifikasi `SBS-15`: backup dan restore database serta volume upload (10 Desember 2026, lokal)
 
 - **Perubahan:** `infra/backup_restore.py` (perintah `backup` dan `restore`), `infra/test_backup_restore.py`, `.gitignore` (`*.tar`, `sbs-backup-*/`), dan `deployment.md` §7 langkah 1 serta §9. Tidak ada perubahan aplikasi, schema, atau migration.
