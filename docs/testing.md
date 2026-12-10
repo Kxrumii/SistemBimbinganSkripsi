@@ -131,6 +131,93 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-15`: backup dan restore database serta volume upload (10 Desember 2026, lokal)
+
+- **Perubahan:** `infra/backup_restore.py` (perintah `backup` dan `restore`), `infra/test_backup_restore.py`, `.gitignore` (`*.tar`, `sbs-backup-*/`), dan `deployment.md` §7 langkah 1 serta §9. Tidak ada perubahan aplikasi, schema, atau migration.
+- **Perbaikan saat review PR #57:**
+  - Jumlah baris kini dihitung sebelum dump dan sesudah arsip upload. Bila berbeda, backup dibatalkan dengan pesan `data berubah selama backup`. Sebelumnya jumlah baris diambil setelah dump, sehingga penulisan di antaranya membuat restore gagal palsu.
+  - `pg_restore` memakai `--single-transaction`, sehingga restore yang gagal dibatalkan seluruhnya, termasuk pada `--force-nonempty`.
+  - Pola arsip backup masuk `.gitignore`.
+  - `deployment.md`: §7 langkah 1 memakai skrip ini (sebelumnya `pg_dump` manual tanpa volume upload). §9 kini memuat peringatan data pribadi, penjelasan konsistensi, batas `--force-nonempty`, verifikasi `prisma migrate status`, langkah pembersihan yang benar, dan prosedur pemulihan production (§9.4).
+  - Langkah pembersihan lama (`stop` lalu `docker volume rm`) gagal dengan `volume is in use`. Diganti `down` tanpa `-v`, lalu `docker volume rm`.
+- **Lingkungan:** Linux, Docker Compose. Dua project khusus uji: `sbs-bk-src` (port `18080`) dan `sbs-bk-restore` (port `18081`), dibangun dari commit ini. Migration dan seed dijalankan dengan image `migrate` seperti §7. Project server dan database development tidak disentuh.
+- **Data:** seed sintetis, ditambah 2 berkas PDF sintetis yang diunggah `mhs1` lewat API (`POST /theses/:id/revisions`) dan 1 berkas penanda `penanda-sbs15.txt` yang ditulis langsung ke volume upload.
+
+**Persistensi volume (`restart` dan `up -d --force-recreate`).** Sidik data diambil sebelum dan sesudah, berupa jumlah baris tiap tabel dan SHA-256 tiap berkas di `/app/storage/revisions`:
+
+```text
+== sbs-bk-src: baris
+AuthSession=2 GuidanceSchedule=9 GuidanceScheduleEvent=26 LecturerNote=6 Revision=2 SubmissionDecision=5 SupervisorAssignment=4 Thesis=4 ThesisStageHistory=10 TitleSubmission=8 User=10 _prisma_migrations=2
+== sbs-bk-src: berkas upload
+60da46138c6c715c  ./penanda-sbs15.txt
+17fb5d267f8fdb7d  ./rev_1796865769715_fdc381fb-5d78-4d9e-bd9e-17bcbda43251.pdf
+18eb2421c1a9a377  ./rev_1796865769735_b965fba9-0c8b-4ed6-bd6b-f459a959011e.pdf
+restart: identik
+force-recreate: identik
+```
+
+Unduhan lewat API sebagai `dosen1` setelah recreate sama dengan berkas asli (`17fb5d26…` dan `18eb2421…`).
+
+**Backup:**
+
+```text
+python3 infra/backup_restore.py backup --project sbs-bk-src --dest <folder-di-luar-repo>
+OK   dump database -> database.dump
+OK   arsip volume upload -> uploads.tar
+OK   jumlah baris tabel -> rowcounts.txt
+OK   checksum -> SHA256SUMS
+Backup selesai: <folder-di-luar-repo>/sbs-backup-20261210T012328Z
+```
+
+- Permission folder `700`, keempat berkas `600`. `sha256sum -c SHA256SUMS` menghasilkan tiga `OK`.
+- `tar -tvf uploads.tar` berisi 2 PDF revisi dan `penanda-sbs15.txt`.
+- Password database tidak muncul di output backup maupun restore (`grep` terhadap nilai password: 0 baris).
+
+**Restore ke project baru (volume baru):**
+
+```text
+python3 infra/backup_restore.py restore --project sbs-bk-restore --from <folder-backup>
+OK   checksum database.dump
+OK   checksum uploads.tar
+OK   checksum rowcounts.txt
+OK   database dipulihkan
+OK   berkas upload dipulihkan
+OK   AuthSession: sumber=4 hasil restore=4
+...
+OK   Revision: sumber=2 hasil restore=2
+...
+OK   _prisma_migrations: sumber=2 hasil restore=2
+Restore selesai ke project 'sbs-bk-restore'; checksum dan jumlah baris cocok.
+```
+
+Seluruh 12 tabel `OK`. Hasil pemeriksaan project hasil restore:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| SHA-256 ketiga berkas upload | Identik dengan sumber, pemilik `node` (uid `1000`) |
+| `npx prisma migrate status` (image `migrate`, network `sbs-bk-restore_internal`) | `2 migrations found`, `Database schema is up to date!` |
+| `docker compose -p sbs-bk-restore ps` | `db`, `api`, `web` `healthy` |
+| `smoke_test.py --base-url http://127.0.0.1:18081` | `11 PASS, 0 FAIL, 2 SKIP` (login tiga role PASS; `SKIP` = `tls` dan `redirect-https` karena HTTP lokal) |
+| Unduh revisi v1 dan v2 sebagai `dosen1` | Identik dengan unduhan dari project sumber |
+| `logs --tail=8 api` | `[sbs-api] Listening on 0.0.0.0:3000 (production)`, tanpa error |
+
+**Kasus negatif:**
+
+| Kasus | Hasil |
+|---|---|
+| Restore kedua ke `sbs-bk-restore` yang sudah berisi | Exit `1`: `target project 'sbs-bk-restore' sudah berisi data (12 tabel, 4 entri upload); restore dibatalkan` |
+| Satu byte `database.dump` diubah | Exit `1`: `checksum tidak cocok: database.dump`, tidak ada volume project uji yang dibuat |
+| `--dest` di dalam repository | Exit `2`: `folder backup tidak boleh berada di dalam folder repository`, folder tidak dibuat |
+| Jumlah baris berubah selama backup | Ditolak, folder dihapus (unit test `test_backup_fails_when_rowcounts_change_during_backup`) |
+| `--force-nonempty` ke target berisi | Exit `0`, jumlah baris cocok. Berkas `berkas-lama.txt` yang tidak ada di backup tetap tertinggal di volume, sesuai peringatan §9.2 |
+
+**Gate:**
+- `python3 -m unittest discover -s infra -p 'test_*.py'`: 27 test OK, termasuk 17 test `test_backup_restore.py` (3 baru).
+- Pembersihan: `down` tanpa `-v` untuk kedua project, `docker volume rm` keempat volume `sbs-bk-*`, `docker image rm` image uji, dan folder backup uji dihapus. Tidak tersisa container, volume, atau image `sbs-bk-*`.
+- **Belum dilakukan:** backup di server. Dijalankan dengan skrip ini sebagai langkah 1 rilis berikutnya (`deployment.md` §7, `SBS-14`).
+
+**Uji awal oleh pengembang (9 Desember 2026, Windows, Docker Desktop).** Backup project `sbs-local` lalu restore ke `sbs-restore-test`: checksum dan jumlah 12 tabel cocok, restore kedua ke target berisi ditolak, smoke test hasil restore `11 PASS, 0 FAIL, 2 SKIP` sebelum dan sesudah `up -d --force-recreate`, dan `_prisma_migrations` berisi 2 migration selesai. Volume upload saat itu kosong (`Revision` = 0), sehingga restore berkas baru terbukti pada uji Linux di atas. Unit test di Windows: 14 test OK (`skipped=1`, test permission yang hanya berjalan di POSIX).
+
 ### Verifikasi `SBS-23`: perbaikan UI/UX menyeluruh desktop dan mobile (10 Desember 2026, lokal)
 
 - **Perubahan:** frontend (`client/`), ditambah satu field baru `correctsNoteId` per catatan pada respons `GET /theses/:id/guidance-card` (CLR-010, api-contract §4). Tidak ada perubahan schema, migration, RBAC, atau aturan bisnis. Rinciannya ada di [`frontend-components.md`](frontend-components.md), dan alur demonya di [`demo-e2e.md`](demo-e2e.md).
@@ -764,114 +851,3 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
   | `GET /dashboard/summary` (dosen1) | `200`, `activeStudents: 1` |
 
 - **UI tiga role (Chromium headless, dashboard + monitoring progres):** tidak ada error JS dan tidak ada respons API gagal selain `401 GET /auth/me` sebelum login (pemulihan sesi, diharapkan). Kartu mahasiswa tetap menampilkan "2 Sesi, 1 Selesai", "2 Catatan", dan "8 Peristiwa" seperti sebelum perubahan.
-
----
-
-## Log Uji Backup dan Restore (`SBS-15`)
-
-Diuji secara lokal (Windows, Docker Desktop, Compose project terpisah). Eksekusi di server dilakukan Project Owner. Perintah dijalankan dari root repository. Password tidak dicantumkan.
-
-### Unit test skrip
-
-```text
-python -m unittest infra.test_backup_restore
-Ran 14 tests in 0.723s
-OK (skipped=1)
-```
-
-`skipped=1` adalah test permission `700/600`, yang hanya dijalankan di sistem POSIX (CI Linux).
-
-### Backup
-
-Stack penuh project `sbs-local` (`db`, `api`, `web` semuanya `healthy`), lalu:
-
-```text
-python infra/backup_restore.py backup --project sbs-local --dest C:\sbs-backups
-OK   dump database -> database.dump
-OK   arsip volume upload -> uploads.tar
-OK   jumlah baris tabel -> rowcounts.txt
-OK   checksum -> SHA256SUMS
-Backup selesai: C:\sbs-backups\sbs-backup-20261209T213715Z
-```
-
-### Restore ke project terpisah (volume baru)
-
-```text
-python infra/backup_restore.py restore --project sbs-restore-test --from C:\sbs-backups\sbs-backup-20261209T213715Z
-OK   checksum database.dump
-OK   checksum uploads.tar
-OK   checksum rowcounts.txt
-OK   database dipulihkan
-OK   berkas upload dipulihkan
-OK   AuthSession: sumber=0 hasil restore=0
-OK   GuidanceSchedule: sumber=9 hasil restore=9
-OK   GuidanceScheduleEvent: sumber=26 hasil restore=26
-OK   LecturerNote: sumber=6 hasil restore=6
-OK   Revision: sumber=0 hasil restore=0
-OK   SubmissionDecision: sumber=5 hasil restore=5
-OK   SupervisorAssignment: sumber=4 hasil restore=4
-OK   Thesis: sumber=4 hasil restore=4
-OK   ThesisStageHistory: sumber=9 hasil restore=9
-OK   TitleSubmission: sumber=8 hasil restore=8
-OK   User: sumber=10 hasil restore=10
-OK   _prisma_migrations: sumber=2 hasil restore=2
-Restore selesai ke project 'sbs-restore-test'; checksum dan jumlah baris cocok.
-```
-
-Catatan: volume upload pada sumber kosong saat uji (`Revision` = 0), sehingga restore berkas upload terbukti berjalan tanpa error tetapi belum diuji dengan berkas nyata.
-
-### Restore menolak target yang sudah berisi data
-
-Perintah restore yang sama dijalankan sekali lagi ke project yang sudah dipulihkan:
-
-```text
-OK   checksum database.dump
-OK   checksum uploads.tar
-OK   checksum rowcounts.txt
-ERROR: target project 'sbs-restore-test' sudah berisi data (12 tabel, 0 entri upload); restore dibatalkan. Pakai project baru, atau --force-nonempty bila memang disengaja
-```
-
-### Verifikasi aplikasi pada hasil restore
-
-Project uji dinyalakan di port lain (`WEB_PORT=18080`, `CLIENT_ORIGIN=http://127.0.0.1:18080`):
-
-```text
-python infra/smoke_test.py --base-url http://127.0.0.1:18080
-PASS  login-admin      login 200 (httponly samesite=lax), /me 200 ADMIN, logout 200, replay 401
-PASS  login-dosen      login 200 (httponly samesite=lax), /me 200 DOSEN, logout 200, replay 401
-PASS  login-mahasiswa  login 200 (httponly samesite=lax), /me 200 MAHASISWA, logout 200, replay 401
-Ringkasan: 11 PASS, 0 FAIL, 2 SKIP
-```
-
-`SKIP` adalah `tls` dan `redirect-https` (lokal memakai HTTP).
-
-### Persistensi setelah recreate container
-
-```text
-docker compose -p sbs-restore-test up -d --force-recreate
-Container sbs-restore-test-db-1   Healthy
-Container sbs-restore-test-api-1  Healthy
-Container sbs-restore-test-web-1  Started
-```
-
-Smoke test dijalankan ulang setelah recreate: `11 PASS, 0 FAIL, 2 SKIP`, login tiga role tetap berhasil, sehingga data database bertahan pada volume `sbs_pgdata`.
-
-### Pemeriksaan log operasional
-
-```text
-docker compose -p sbs-restore-test logs --tail=20 api
-api-1  | [sbs-api] Listening on 0.0.0.0:3000 (production)
-```
-
-### Status migration pada hasil restore
-
-```text
-select migration_name, finished_at is not null as selesai from _prisma_migrations order by started_at;
-              migration_name               | selesai
--------------------------------------------+---------
- 20261130000000_init_baseline_v1_0         | t
- 20261206000000_dcr001_thesis_cancellation | t
-(2 rows)
-```
-
-Kedua migration tercatat selesai pada database hasil restore, sama dengan sumber (`_prisma_migrations` = 2 baris).
