@@ -7,6 +7,8 @@ export interface AuthContextType {
   initialized: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** true bila sesi berakhir di tengah pemakaian (API membalas 401). */
+  sessionExpired: boolean;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

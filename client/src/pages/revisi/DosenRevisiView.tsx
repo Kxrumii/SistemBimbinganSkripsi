@@ -1,87 +1,80 @@
-import { useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MessageSquarePlus, Users } from 'lucide-react';
+import { Alert } from '../../components/ui/Alert';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { Select } from '../../components/ui/FormField';
-import { LoadingState } from '../../components/ui/LoadingState';
+import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { useApiData } from '../../hooks/useApiData';
-import { fetchTheses } from '../../lib/monitoringApi';
+import { ListSkeleton } from '../../components/ui/Skeleton';
+import { buttonClassName } from '../../lib/buttonStyles';
+import { ThesisPicker } from '../bimbingan/ThesisPicker';
+import { useSupervisedThesis } from '../bimbingan/useSupervisedThesis';
 import { RevisionHistory } from './RevisionHistory';
 import { useLatestRevisionVersion } from './useLatestRevisionVersion';
 
 export function DosenRevisiView() {
-  // Daftar skripsi sudah ter-scope ke bimbingan aktif dosen (RBAC-07).
-  const thesisList = useApiData(() => fetchTheses({ pageSize: 100 }), []);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const theses = thesisList.data?.items ?? [];
-  const thesis = theses.find((item) => item.id === selectedId) ?? theses[0] ?? null;
+  const { list, theses, thesis, select, missingRequested } = useSupervisedThesis();
   const latestVersion = useLatestRevisionVersion(thesis?.id ?? null);
 
   const header = (
     <PageHeader
-      eyebrow="Riwayat Revisi Mahasiswa Bimbingan"
-      title="Berkas Revisi Skripsi"
-      description="Lihat riwayat versi berkas revisi mahasiswa bimbingan dan unduh dokumen untuk diperiksa."
+      eyebrow="Dokumen"
+      title="Berkas Revisi"
+      description="Unduh naskah revisi mahasiswa bimbingan, lalu tulis catatan atas versi yang diperiksa."
       actions={
-        <span className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-full text-xs font-semibold">
-          <Lock size={14} className="text-primary" aria-hidden="true" />
-          Akses privat · PDF / DOCX
-        </span>
+        thesis?.status === 'ACTIVE' && (
+          <Link to={`/app/catatan?thesis=${thesis.id}&open=new`} className={buttonClassName('primary')}>
+            <MessageSquarePlus size={16} aria-hidden="true" /> Tulis Catatan
+          </Link>
+        )
       }
     />
   );
 
-  if (thesisList.loading) {
+  if (list.error) {
     return (
-      <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
+      <PageContainer>
         {header}
-        <LoadingState label="Memuat mahasiswa bimbingan..." />
-      </div>
+        <ErrorState message={list.error} onRetry={list.reload} />
+      </PageContainer>
+    );
+  }
+  if (list.loading) {
+    return (
+      <PageContainer>
+        {header}
+        <ListSkeleton rows={3} label="Memuat mahasiswa bimbingan..." />
+      </PageContainer>
+    );
+  }
+  if (!thesis) {
+    return (
+      <PageContainer>
+        {header}
+        <EmptyState
+          icon={Users}
+          title="Belum ada mahasiswa bimbingan"
+          description="Riwayat revisi tampil setelah admin prodi menetapkan Anda sebagai pembimbing."
+        />
+      </PageContainer>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
+    <PageContainer>
       {header}
-
-      {thesisList.error ? (
-        <ErrorState message={thesisList.error} onRetry={thesisList.reload} />
-      ) : !thesis ? (
-        <EmptyState
-          title="Belum ada mahasiswa bimbingan"
-          description="Riwayat revisi tampil setelah admin menetapkan Anda sebagai pembimbing."
-        />
-      ) : (
-        <>
-          <div className="max-w-2xl">
-            <Select
-              label="Mahasiswa bimbingan"
-              value={thesis.id}
-              onChange={(event) => setSelectedId(event.target.value)}
-            >
-              {theses.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.studentName} — {item.title}
-                </option>
-              ))}
-            </Select>
-            {thesis.status !== 'ACTIVE' && (
-              <p className="text-xs text-slate-500 mt-2">
-                Skripsi sudah {thesis.status === 'COMPLETED' ? 'selesai' : 'dihentikan'}. Riwayat tetap dapat dilihat dan diunduh.
-              </p>
-            )}
-          </div>
-
-          <RevisionHistory
-            key={thesis.id}
-            thesisId={thesis.id}
-            latestVersion={latestVersion}
-            emptyDescription="Mahasiswa ini belum mengunggah berkas revisi."
-          />
-        </>
+      <ThesisPicker theses={theses} value={thesis} onChange={select} missingRequested={missingRequested} />
+      {thesis.status !== 'ACTIVE' && (
+        <Alert tone="info">
+          Skripsi sudah {thesis.status === 'COMPLETED' ? 'selesai' : 'dihentikan'}. Riwayat tetap dapat dilihat dan diunduh.
+        </Alert>
       )}
-    </div>
+      <RevisionHistory
+        key={thesis.id}
+        thesisId={thesis.id}
+        latestVersion={latestVersion}
+        emptyDescription="Mahasiswa ini belum mengunggah berkas revisi."
+      />
+    </PageContainer>
   );
 }

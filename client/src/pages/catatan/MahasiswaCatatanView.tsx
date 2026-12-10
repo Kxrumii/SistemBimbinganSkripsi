@@ -1,8 +1,12 @@
+import { Link } from 'react-router-dom';
+import { MessageSquare, UploadCloud } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { LoadingState } from '../../components/ui/LoadingState';
+import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { ListSkeleton } from '../../components/ui/Skeleton';
 import { useApiData } from '../../hooks/useApiData';
+import { buttonClassName } from '../../lib/buttonStyles';
 import { fetchDashboardSummary } from '../../lib/monitoringApi';
 import { NotesHistory } from './NotesHistory';
 
@@ -10,34 +14,51 @@ import { NotesHistory } from './NotesHistory';
 export function MahasiswaCatatanView() {
   const summaryHook = useApiData(() => fetchDashboardSummary(), []);
   const thesis = summaryHook.data?.role === 'MAHASISWA' ? summaryHook.data.thesis : null;
+  const canUpload = thesis?.status === 'ACTIVE' && Boolean(thesis.supervisorName);
 
   const header = (
     <PageHeader
-      eyebrow="Audit & Catatan Append-Only"
-      title="Catatan Dosen Pembimbing"
-      description={`Baca instruksi dan umpan balik dari ${thesis?.supervisorName ?? 'dosen pembimbing'}. Catatan tidak dapat diubah; koreksi muncul sebagai entri baru yang merujuk catatan sebelumnya.`}
+      eyebrow="Bimbingan"
+      title="Catatan Dosen"
+      description={`Instruksi dan umpan balik dari ${thesis?.supervisorName ?? 'dosen pembimbing'}. Ralat muncul sebagai koreksi yang merujuk catatan sebelumnya.`}
+      actions={
+        canUpload && (
+          <Link to="/app/revisi?open=upload" className={buttonClassName('outline')}>
+            <UploadCloud size={16} aria-hidden="true" /> Unggah Revisi
+          </Link>
+        )
+      }
     />
   );
 
-  return (
-    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-5xl mx-auto">
-      {header}
+  let body;
+  if (summaryHook.error) body = <ErrorState message={summaryHook.error} onRetry={summaryHook.reload} />;
+  else if (summaryHook.loading) body = <ListSkeleton rows={3} label="Memuat catatan..." />;
+  else if (!thesis)
+    body = (
+      <EmptyState
+        icon={MessageSquare}
+        title="Belum ada skripsi"
+        description="Catatan dosen tampil setelah judul disetujui dan pembimbing ditetapkan."
+        action={
+          <Link to="/app/judul" className={buttonClassName('primary')}>
+            Ke Pengajuan Judul
+          </Link>
+        }
+      />
+    );
+  else
+    body = (
+      <NotesHistory
+        thesisId={thesis.id}
+        emptyDescription="Catatan muncul di sini setelah pembimbing menulisnya, biasanya setelah sesi bimbingan atau pemeriksaan berkas."
+      />
+    );
 
-      {summaryHook.loading ? (
-        <LoadingState label="Memuat catatan..." />
-      ) : summaryHook.error ? (
-        <ErrorState message={summaryHook.error} onRetry={summaryHook.reload} />
-      ) : !thesis ? (
-        <EmptyState
-          title="Belum ada skripsi"
-          description="Catatan dosen tampil setelah judul disetujui dan pembimbing ditetapkan."
-        />
-      ) : (
-        <NotesHistory
-          thesisId={thesis.id}
-          emptyDescription="Dosen pembimbing belum menulis catatan untuk skripsi Anda."
-        />
-      )}
-    </div>
+  return (
+    <PageContainer>
+      {header}
+      {body}
+    </PageContainer>
   );
 }

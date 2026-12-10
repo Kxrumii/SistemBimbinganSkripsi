@@ -1,9 +1,11 @@
 import type { StatusTone } from '../../components/ui/StatusBadge';
 import {
   fetchGuidanceScheduleDetail,
+  fetchGuidanceSchedules,
   type GuidanceListResult,
   type GuidanceScheduleListItem,
 } from '../../lib/guidanceApi';
+import type { User } from '../../types';
 import { SCHEDULE_STATUS_LABEL } from '../../lib/labels';
 import type { GuidanceScheduleStatus } from '../../types';
 
@@ -21,7 +23,7 @@ export const SCHEDULE_STATUS_TONE: Record<GuidanceScheduleStatus, StatusTone> = 
 };
 
 export const SCHEDULE_STATUS_OPTIONS = [
-  { value: 'all', label: 'Semua Status' },
+  { value: 'all', label: 'Semua status' },
   ...(Object.keys(SCHEDULE_STATUS_LABEL) as GuidanceScheduleStatus[]).map((status) => ({
     value: status,
     label: SCHEDULE_STATUS_LABEL[status],
@@ -142,3 +144,38 @@ export interface ActionValues {
   proposedTime?: string;
 }
 
+
+export interface ActionableSchedules {
+  items: GuidanceScheduleListItem[];
+  proposers: Record<string, string>;
+}
+
+/**
+ * Jadwal yang menunggu tindakan `user` (tab "Perlu tanggapan" dan badge menu):
+ * - dosen: permintaan baru, usulan ganti waktu dari mahasiswa, dan sesi
+ *   terkonfirmasi yang waktunya sudah lewat (perlu ditandai selesai);
+ * - mahasiswa: usulan ganti waktu dari dosen.
+ * Diambil per status (maks. 50, atau 100 untuk sesi terkonfirmasi yang sudah lewat) lalu diurutkan menurut waktu.
+ */
+export async function fetchActionableSchedules(user: User): Promise<ActionableSchedules> {
+  const reschedules = await withProposers(fetchGuidanceSchedules({ status: 'RESCHEDULE_PROPOSED', pageSize: 50 }));
+  const awaitingMe = reschedules.data.filter(
+    (schedule) => !schedule.isOverdue && reschedules.proposers[schedule.id] && reschedules.proposers[schedule.id] !== user.id,
+  );
+  let items = awaitingMe;
+  if (user.role === 'DOSEN') {
+    const [pending, confirmed] = await Promise.all([
+      fetchGuidanceSchedules({ status: 'PENDING', pageSize: 50 }),
+      // Server mengurutkan terbaru lebih dulu; batasi ke waktu yang sudah lewat agar sesi
+      // terlewat tidak tergeser oleh jadwal mendatang.
+      fetchGuidanceSchedules({ status: 'CONFIRMED', to: new Date().toISOString(), pageSize: 100 }),
+    ]);
+    items = [
+      ...pending.data.filter((schedule) => !schedule.isOverdue),
+      ...awaitingMe,
+      ...confirmed.data.filter((schedule) => schedule.isOverdue),
+    ];
+  }
+  items.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  return { items, proposers: reschedules.proposers };
+}

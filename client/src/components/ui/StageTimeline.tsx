@@ -1,5 +1,6 @@
-import { CheckCircle2, Lock, PlayCircle } from 'lucide-react';
+import { Check, Circle } from 'lucide-react';
 import { PROGRESS_STEPS } from '../../lib/labels';
+import { formatDate } from '../../lib/format';
 import type { ProgressStep } from '../../types';
 import { cn } from '../../lib/utils';
 
@@ -11,56 +12,72 @@ export interface StageHistoryEntry {
 interface StageTimelineProps {
   currentStage: ProgressStep;
   history?: StageHistoryEntry[];
-}
-
-function formatDate(value?: string): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  /** Skripsi dihentikan: tahap aktif tidak ditandai "sedang berjalan". */
+  stopped?: boolean;
 }
 
 /**
- * Menampilkan urutan tahapan skripsi. Tidak memakai persentase atau progress bar numerik.
+ * Urutan tahapan skripsi (tanpa persentase), dengan keterangan pemicu tiap tahap. Horizontal di ≥768 px, vertikal di
+ * layar kecil sehingga tidak perlu digulir menyamping.
  */
-export function StageTimeline({ currentStage, history = [] }: StageTimelineProps) {
+export function StageTimeline({ currentStage, history = [], stopped = false }: StageTimelineProps) {
   const currentIndex = PROGRESS_STEPS.findIndex((step) => step.key === currentStage);
   const historyByStep = new Map(history.map((entry) => [entry.step, entry.at]));
+  const finished = currentStage === 'COMPLETED';
 
   return (
-    <div className="overflow-x-auto">
-      <div className="relative min-w-[720px] pt-2 pb-2">
-        <div className="absolute top-8 left-10 right-10 h-1 rounded-full bg-slate-100" aria-hidden="true" />
+    <ol className="relative flex flex-col gap-0 md:flex-row md:justify-between" aria-label="Tahapan skripsi">
+      {PROGRESS_STEPS.map((step, index) => {
+        const isDone = currentIndex >= 0 && (index < currentIndex || (finished && index === currentIndex));
+        const isActive = index === currentIndex && !finished;
+        const at = historyByStep.get(step.key);
+        const status = isDone
+          ? at
+            ? formatDate(at)
+            : 'Selesai'
+          : isActive
+            ? stopped
+              ? 'Dihentikan di tahap ini'
+              : 'Sedang berjalan'
+            : 'Belum dimulai';
+        const isLast = index === PROGRESS_STEPS.length - 1;
 
-        <ol className="relative z-10 flex justify-between">
-          {PROGRESS_STEPS.map((step, index) => {
-            const isDone = currentIndex >= 0 && index < currentIndex;
-            const isActive = index === currentIndex;
-            const dateLabel = formatDate(historyByStep.get(step.key));
-
-            return (
-              <li key={step.key} className="flex w-32 flex-col items-center text-center">
-                <div
-                  className={cn(
-                    'mb-4 flex h-12 w-12 items-center justify-center rounded-full border-4 border-white shadow-sm',
-                    isDone && 'bg-primary text-white',
-                    isActive && 'border-primary bg-white text-primary ring-4 ring-primary/20',
-                    !isDone && !isActive && 'border-slate-200 bg-slate-50 text-slate-400',
-                  )}
-                >
-                  {isDone ? <CheckCircle2 size={20} /> : isActive ? <PlayCircle size={20} /> : <Lock size={16} />}
-                </div>
-                <h3 className={cn('text-sm font-bold', isActive ? 'text-primary' : 'text-slate-800')}>
-                  {step.label}
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  {dateLabel ?? (isActive ? 'Sedang berjalan' : 'Belum dimulai')}
-                </p>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-    </div>
+        return (
+          <li
+            key={step.key}
+            aria-current={isActive ? 'step' : undefined}
+            className="relative flex gap-3 pb-5 last:pb-0 md:flex-1 md:flex-col md:items-center md:gap-0 md:pb-0 md:text-center"
+          >
+            {/* Garis penghubung */}
+            {!isLast && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'absolute left-[15px] top-8 bottom-0 w-0.5 md:left-[calc(50%+20px)] md:right-[calc(-50%+20px)] md:top-[15px] md:bottom-auto md:h-0.5 md:w-auto',
+                  isDone ? 'bg-primary' : 'bg-slate-200',
+                )}
+              />
+            )}
+            <span
+              className={cn(
+                'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2',
+                isDone && 'border-primary bg-primary text-white',
+                isActive && (stopped ? 'border-rose-400 bg-white text-rose-500' : 'border-primary bg-white text-primary ring-4 ring-primary/15'),
+                !isDone && !isActive && 'border-slate-200 bg-white text-slate-300',
+              )}
+            >
+              {isDone ? <Check size={16} strokeWidth={3} /> : <Circle size={10} fill="currentColor" />}
+            </span>
+            <div className="min-w-0 pt-1 md:px-1 md:pt-3">
+              <p className={cn('text-sm font-semibold leading-snug', isActive ? (stopped ? 'text-rose-700' : 'text-primary') : isDone ? 'text-slate-900' : 'text-slate-500')}>
+                {step.label}
+              </p>
+              <p className={cn('mt-0.5 text-xs font-medium', isActive && !stopped ? 'text-primary' : 'text-slate-600')}>{status}</p>
+              <p className="mt-1 text-xs leading-snug text-slate-500">{step.hint}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

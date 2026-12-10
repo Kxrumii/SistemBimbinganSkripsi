@@ -15,35 +15,21 @@ export function Pagination({ page, totalPages, totalItems, onChange, className }
   if (totalPages <= 1) return null;
 
   return (
-    <div
-      className={cn(
-        'flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100',
-        className,
-      )}
+    <nav
+      aria-label="Navigasi halaman"
+      className={cn('flex flex-col-reverse items-center justify-between gap-3 pt-4 sm:flex-row', className)}
     >
-      <p className="text-xs text-slate-500">
-        {totalItems} data · Halaman {page} dari {totalPages}
+      <p className="text-xs text-slate-500" aria-live="polite">
+        Halaman <span className="font-semibold text-slate-700">{page}</span> dari {totalPages} · {totalItems} data
       </p>
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
-          className="gap-1"
-        >
-          <ChevronLeft size={14} /> Sebelumnya
+      <div className="flex w-full items-center gap-2 sm:w-auto">
+        <Button variant="outline" disabled={page <= 1} onClick={() => onChange(page - 1)} className="flex-1 sm:flex-none">
+          <ChevronLeft size={16} aria-hidden="true" /> Sebelumnya
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page >= totalPages}
-          onClick={() => onChange(page + 1)}
-          className="gap-1"
-        >
-          Berikutnya <ChevronRight size={14} />
+        <Button variant="outline" disabled={page >= totalPages} onClick={() => onChange(page + 1)} className="flex-1 sm:flex-none">
+          Berikutnya <ChevronRight size={16} aria-hidden="true" />
         </Button>
       </div>
-    </div>
+    </nav>
   );
 }
