@@ -192,3 +192,33 @@ export function listMeta(query: Pick<ListQuery, 'page' | 'pageSize'>, totalItems
     totalPages: Math.max(1, Math.ceil(totalItems / query.pageSize)),
   };
 }
+
+/** Rentang waktu siap pakai untuk filter Prisma (`gte`, `lt`/`lte`). */
+export interface DateRange {
+  gte?: Date;
+  lt?: Date;
+  lte?: Date;
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Mengubah `from`/`to` hasil `parseListQuery` menjadi rentang waktu. `to` berupa
+ * tanggal saja (`YYYY-MM-DD`) dihitung inklusif satu hari penuh (UTC); waktu
+ * lengkap ISO-8601 dipakai apa adanya. `from` setelah `to` dibalas 400.
+ */
+export function dateRangeFilter(raw: unknown, query: Pick<ListQuery, 'dates'>): DateRange | undefined {
+  const { from, to } = query.dates;
+  if (!from && !to) return undefined;
+
+  if (from && to && from > to) invalid([{ field: 'to', message: 'Tidak boleh lebih awal dari from' }]);
+
+  const rawTo = (raw as Record<string, unknown>)['to'];
+  const toIsDateOnly = typeof rawTo === 'string' && DATE_ONLY.test(rawTo.trim());
+
+  return {
+    ...(from ? { gte: from } : {}),
+    ...(to ? (toIsDateOnly ? { lt: new Date(to.getTime() + ONE_DAY_MS) } : { lte: to }) : {}),
+  };
+}

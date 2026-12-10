@@ -62,6 +62,9 @@ export function setCsrfToken(token: string | null): void {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/** Dipancarkan saat request di luar `/auth/*` dibalas 401 (sesi habis/dicabut). */
+export const SESSION_EXPIRED_EVENT = 'sbs:session-expired';
+
 /**
  * Shared HTTP client anchored at /api/v1 with cookie credentials enabled.
  */
@@ -89,6 +92,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     | ApiSuccessResponse<T>
     | ApiErrorResponse
     | null;
+
+  if (response.status === 401 && !normalizedPath.startsWith('/auth/')) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
 
   if (!response.ok || !payload || !payload.success) {
     const code = payload && !payload.success ? payload.error.code : 'HTTP_ERROR';

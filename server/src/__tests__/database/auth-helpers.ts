@@ -48,6 +48,16 @@ export async function cleanup(suffix: string) {
   await prisma.thesisStageHistory.deleteMany({
     where: { OR: [{ actorId: { in: ids } }, { thesis: { studentId: { in: ids } } }] },
   });
+  // Catatan koreksi dihapus lebih dulu karena merujuk catatan asli (onDelete: Restrict).
+  const notes = { OR: [{ authorId: { in: ids } }, { thesis: { studentId: { in: ids } } }] };
+  await prisma.lecturerNote.deleteMany({ where: { AND: [notes, { correctsNoteId: { not: null } }] } });
+  await prisma.lecturerNote.deleteMany({ where: notes });
+  const schedules = { OR: [{ createdById: { in: ids } }, { thesis: { studentId: { in: ids } } }] };
+  await prisma.guidanceScheduleEvent.deleteMany({
+    where: { OR: [{ actorId: { in: ids } }, { schedule: schedules }] },
+  });
+  await prisma.guidanceSchedule.deleteMany({ where: schedules });
+  await prisma.revision.deleteMany({ where: { thesis: { studentId: { in: ids } } } });
   await prisma.thesis.deleteMany({ where: { studentId: { in: ids } } });
   await prisma.submissionDecision.deleteMany({
     where: { OR: [{ actorId: { in: ids } }, { submission: { studentId: { in: ids } } }] },

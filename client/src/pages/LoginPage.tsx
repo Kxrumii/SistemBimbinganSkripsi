@@ -1,164 +1,191 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/useAuth';
-import { GraduationCap, Mail, Lock, Eye, EyeOff, ArrowRight, BookOpen, AlertCircle } from 'lucide-react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { ArrowRight, BookOpen, Eye, EyeOff, GraduationCap, Lock, Mail } from 'lucide-react';
+import { useAuth } from '../contexts/useAuth';
+import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
+import { errorMessage } from '../lib/errors';
+import { EASE_EMPHASIZED } from '../lib/motion';
+
+const DEMO_ACCOUNTS = [
+  { role: 'Admin prodi', email: 'admin@seed.example.test' },
+  { role: 'Dosen pembimbing', email: 'dosen1@seed.example.test' },
+  { role: 'Mahasiswa', email: 'mhs1@seed.example.test' },
+];
+
+/** Daftar akun demo tampil kecuali `VITE_SHOW_DEMO_ACCOUNTS=false` saat build. */
+const SHOW_DEMO_ACCOUNTS = import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
+
+const inputClass =
+  'h-12 w-full rounded-xl border border-border-subtle bg-surface-muted pl-11 text-sm text-ink placeholder:text-slate-400 transition-[border-color,box-shadow,background-color] duration-150 focus:border-primary focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary/15';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { login, user } = useAuth();
-  
-  // State untuk form
+  const location = useLocation();
+  const { login, user, sessionExpired } = useAuth();
+  const emailId = useId();
+  const passwordId = useId();
+  const errorId = useId();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      navigate('/app/dashboard');
-    }
-  }, [user, navigate]);
+  const from = (location.state as { from?: string } | null)?.from;
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (user) navigate(from && from.startsWith('/app') ? from : '/app/dashboard', { replace: true });
+  }, [user, navigate, from]);
+
+  const handleLogin = async (event: FormEvent) => {
+    event.preventDefault();
     setError(null);
     setIsLoading(true);
-    
     try {
-      // Memanggil fungsi login dari AuthContext (email + password)
       await login(email, password);
-      // Navigasi ditangani oleh useEffect di atas
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Email atau password salah');
+      setError(errorMessage(err, 'Tidak dapat terhubung ke server. Coba lagi.'));
       setIsLoading(false);
     }
   };
 
   return (
-    <motion.div 
+    <motion.main
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
-      className="min-h-[100dvh] w-full bg-canvas flex items-center justify-center p-4 sm:p-8 lg:p-12"
+      className="flex min-h-dvh w-full items-center justify-center bg-canvas p-0 sm:p-8 lg:p-12"
     >
-      <div className="w-full max-w-[1050px] lg:h-[680px] bg-surface relative lg:rounded-[2.5rem] shadow-[0_25px_60px_-15px_rgba(20,69,54,0.15)] lg:border border-border-subtle flex flex-col lg:flex-row overflow-hidden">
-        
-        {/* ========================================================
-            BLOK HIJAU (Kiri pada Desktop, Atas pada Mobile)
-            ======================================================== */}
-        <motion.div 
+      <div className="relative flex w-full max-w-[1050px] flex-col overflow-hidden bg-surface sm:rounded-[2.5rem] sm:border sm:border-border-subtle sm:shadow-[0_25px_60px_-15px_rgba(20,69,54,0.15)] lg:h-[680px] lg:flex-row">
+        {/* Blok hijau: berubah menjadi sidebar setelah masuk (layoutId sama). */}
+        <motion.div
           layoutId="green-sidebar"
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          className="relative w-full lg:w-1/2 h-[240px] lg:h-full flex flex-col justify-center items-center p-6 lg:p-12 bg-gradient-to-br from-primary via-primary-hover to-tertiary text-white z-20 rounded-b-[2.5rem] lg:rounded-b-none lg:rounded-r-[4rem]"
+          transition={{ type: 'tween', duration: 0.5, ease: EASE_EMPHASIZED }}
+          className="relative z-20 flex h-[220px] w-full flex-col items-center justify-center rounded-b-[2.5rem] bg-gradient-to-br from-primary via-primary-hover to-tertiary p-6 text-white lg:h-full lg:w-1/2 lg:rounded-b-none lg:rounded-r-[4rem] lg:p-12"
         >
-          <div className="absolute top-6 left-6 opacity-10 pointer-events-none lg:top-10 lg:left-10">
-            <GraduationCap size={100} className="lg:w-[160px] lg:h-[160px]" />
+          <div className="pointer-events-none absolute left-6 top-6 opacity-10 lg:left-10 lg:top-10" aria-hidden="true">
+            <GraduationCap size={100} className="lg:h-[160px] lg:w-[160px]" />
           </div>
-
-          <div className="relative z-20 text-center space-y-3 lg:space-y-6 max-w-sm">
-            <div className="flex items-center justify-center gap-2 mb-1 lg:mb-4">
-              <BookOpen size={28} className="lg:w-9 lg:h-9" />
-              <span className="font-bold text-xl lg:text-3xl text-white font-heading">SBS A4</span>
+          <div className="relative z-20 max-w-sm space-y-3 text-center lg:space-y-6">
+            <div className="mb-1 flex items-center justify-center gap-2 lg:mb-4">
+              <BookOpen size={28} className="lg:h-9 lg:w-9" aria-hidden="true" />
+              <span className="font-heading text-xl font-bold text-white lg:text-3xl">SBS A4</span>
             </div>
-            <h1 className="text-2xl lg:text-4xl font-bold tracking-tight text-white">
-              Selamat Datang
-            </h1>
-            <p className="text-white/80 text-sm lg:text-base font-medium">
-              Sistem Bimbingan Skripsi Terpadu. Masuk untuk mengelola progres akademik Anda.
+            <p className="font-heading text-2xl font-bold tracking-tight text-white lg:text-4xl">Selamat Datang</p>
+            <p className="text-sm font-medium text-white/85 lg:text-base">
+              Sistem Bimbingan Skripsi. Masuk untuk mengelola pengajuan judul, jadwal, revisi, dan catatan bimbingan.
             </p>
           </div>
         </motion.div>
 
-        {/* ========================================================
-            FORM LOGIN (Kanan pada Desktop, Bawah pada Mobile)
-            ======================================================== */}
-        <div className="w-full lg:w-1/2 flex flex-col justify-center p-8 lg:p-16">
-          <div className="w-full max-w-sm mx-auto space-y-6">
-            
-            <div className="text-center lg:text-left space-y-2">
-              <h2 className="text-2xl lg:text-3xl font-bold text-ink font-heading">Masuk ke Akun</h2>
-              <p className="text-slate-muted text-sm">Silakan masukkan email dan kata sandi Anda.</p>
+        {/* Form masuk */}
+        <div className="flex w-full flex-col justify-center px-5 py-8 sm:p-10 lg:w-1/2 lg:p-16">
+          <div className="mx-auto w-full max-w-sm space-y-6">
+            <div className="space-y-2 text-center lg:text-left">
+              <h1 className="font-heading text-2xl font-bold text-ink lg:text-3xl">Masuk ke Akun</h1>
+              <p className="text-sm text-slate-muted">Masukkan email kampus dan kata sandi Anda.</p>
             </div>
 
-            {/* Pesan Error jika login gagal */}
+            {sessionExpired && !error && (
+              <Alert tone="warning" title="Sesi Anda telah berakhir">
+                Silakan masuk lagi untuk melanjutkan.
+              </Alert>
+            )}
             {error && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2 text-red-600 text-sm">
-                <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                <p>{error}</p>
-              </div>
+              <Alert tone="danger" role="alert">
+                <span id={errorId}>{error}</span>
+              </Alert>
             )}
 
             <form onSubmit={handleLogin} className="space-y-4">
-              {/* Input Email */}
               <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-ink">Email</label>
+                <label htmlFor={emailId} className="text-sm font-semibold text-ink">
+                  Email
+                </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-muted">
-                    <Mail size={18} />
-                  </div>
-                  <input 
-                    type="email" 
-                    required 
+                  <Mail size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-muted" aria-hidden="true" />
+                  <input
+                    id={emailId}
+                    type="email"
+                    required
+                    autoComplete="username"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="email@kampus.ac.id" 
-                    className="w-full pl-10 pr-4 py-3 bg-surface-muted border border-border-subtle rounded-xl text-sm text-ink focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="email@kampus.ac.id"
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? errorId : undefined}
+                    className={`${inputClass} pr-4`}
                   />
                 </div>
               </div>
 
-              {/* Input Password */}
               <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-ink">Kata Sandi</label>
+                <label htmlFor={passwordId} className="text-sm font-semibold text-ink">
+                  Kata Sandi
+                </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-muted">
-                    <Lock size={18} />
-                  </div>
-                  <input 
-                    type={showPassword ? "text" : "password"} 
-                    required 
+                  <Lock size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-muted" aria-hidden="true" />
+                  <input
+                    id={passwordId}
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••" 
-                    className="w-full pl-10 pr-10 py-3 bg-surface-muted border border-border-subtle rounded-xl text-sm text-ink focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" 
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Kata sandi"
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? errorId : undefined}
+                    className={`${inputClass} pr-12`}
                   />
-                  <button 
-                    type="button" 
-                    onClick={() => setShowPassword(!showPassword)} 
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-muted hover:text-ink transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    aria-pressed={showPassword}
+                    className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-muted transition-colors hover:text-ink"
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
 
-              <button 
-                type="submit" 
-                disabled={isLoading} 
-                className="w-full mt-4 bg-primary hover:bg-primary-hover text-white font-semibold py-3.5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 group disabled:opacity-70"
-              >
-                {isLoading ? (
-                  <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <>Masuk ke Sistem <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" /></>
+              <Button type="submit" size="lg" loading={isLoading} className="group mt-2 w-full">
+                {isLoading ? 'Memeriksa...' : 'Masuk'}
+                {!isLoading && (
+                  <ArrowRight size={18} className="transition-transform duration-150 group-hover:translate-x-1" aria-hidden="true" />
                 )}
-              </button>
+              </Button>
             </form>
 
-            <div className="mt-6 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500 text-center">
-              <strong>Mode Demo:</strong> Gunakan email berikut untuk menguji role:
-              <br />
-              <span className="font-mono text-slate-700">admin@seed.example.test</span> • 
-              <span className="font-mono text-slate-700">dosen1@seed.example.test</span> • 
-              <span className="font-mono text-slate-700">mhs1@seed.example.test</span>
-            </div>
-
+            {SHOW_DEMO_ACCOUNTS && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs font-semibold text-slate-600">Akun demo (data sintetis)</p>
+                <p className="mt-0.5 text-xs text-slate-500">Pilih untuk mengisi email, lalu masukkan kata sandi demo.</p>
+                <ul className="mt-3 space-y-1.5">
+                  {DEMO_ACCOUNTS.map((account) => (
+                    <li key={account.email}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmail(account.email);
+                          document.getElementById(passwordId)?.focus();
+                        }}
+                        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs transition-colors hover:bg-white focus-visible:bg-white"
+                      >
+                        <span className="font-semibold text-slate-700">{account.role}</span>
+                        <span className="truncate font-mono text-slate-500">{account.email}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       </div>
-    </motion.div>
+    </motion.main>
   );
 }

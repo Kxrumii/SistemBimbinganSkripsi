@@ -1,180 +1,170 @@
-import { BookOpen, Clock, FileText, Hourglass, Layers, UserCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Ban, BookOpen, CheckCircle2, FileText, Hourglass, Layers, UserCheck, UserPlus } from 'lucide-react';
+import { ActionPanel } from '../../components/ui/ActionPanel';
 import { Card } from '../../components/ui/Card';
-import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { LoadingState } from '../../components/ui/LoadingState';
+import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { StatusBadge } from '../../components/ui/StatusBadge';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { StatCard, StatGrid } from '../../components/ui/StatCard';
 import { useApiData } from '../../hooks/useApiData';
+import { buttonClassName } from '../../lib/buttonStyles';
+import { formatDate } from '../../lib/format';
+import { INACTIVITY_DAYS, THESIS_STAGE_FILTER_OPTIONS } from '../../lib/labels';
 import { fetchDashboardSummary, fetchTheses } from '../../lib/monitoringApi';
-import {
-  INACTIVITY_DAYS,
-  PROGRESS_STEPS,
-  SUBMISSION_STATUS_LABEL,
-} from '../../lib/labels';
-import type { TitleSubmissionStatus } from '../../types';
 
-const SUBMISSION_STATUSES: TitleSubmissionStatus[] = [
-  'DRAFT',
-  'SUBMITTED',
-  'UNDER_REVIEW',
-  'APPROVED',
-  'REJECTED',
-  'WITHDRAWN',
-];
-
-function stageLabel(stage: string): string {
-  return PROGRESS_STEPS.find((step) => step.key === stage)?.label ?? stage;
-}
-
-interface ThesisRow {
-  id: string;
-  student: string;
-  title: string;
-  stage: string;
-}
-
-const THESIS_COLUMNS: DataTableColumn<ThesisRow>[] = [
-  {
-    key: 'student',
-    header: 'Mahasiswa',
-    render: (row) => (
-      <>
-        <p className="text-sm font-semibold text-slate-900">{row.student}</p>
-        <p className="text-xs text-slate-400 font-mono">{row.id}</p>
-      </>
-    ),
-  },
-  {
-    key: 'title',
-    header: 'Judul',
-    className: 'max-w-md',
-  },
-  {
-    key: 'stage',
-    header: 'Tahap',
-    render: (row) => <StatusBadge label={row.stage} tone="info" />,
-  },
-];
+const UNASSIGNED_LIMIT = 5;
 
 export function AdminDashboard() {
   const summaryHook = useApiData(() => fetchDashboardSummary(), []);
-  const listHook = useApiData(() => fetchTheses({ pageSize: 100 }), []);
-  const reload = () => {
-    summaryHook.reload();
-    listHook.reload();
-  };
+  const unassignedHook = useApiData(
+    () => fetchTheses({ stage: 'TITLE_APPROVED', status: 'ACTIVE', pageSize: UNASSIGNED_LIMIT }),
+    [],
+  );
 
-  if (summaryHook.loading || listHook.loading) {
-    return <LoadingState label="Memuat ringkasan dashboard..." />;
+  const error = summaryHook.error ?? unassignedHook.error;
+  if (error) {
+    return (
+      <PageContainer>
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            summaryHook.reload();
+            unassignedHook.reload();
+          }}
+        />
+      </PageContainer>
+    );
   }
-  const firstError = summaryHook.error ?? listHook.error;
-  if (firstError) return <ErrorState message={firstError} onRetry={reload} />;
 
-  const summary = summaryHook.data;
-  const list = listHook.data;
-  if (!summary || summary.role !== 'ADMIN' || !list) return null;
+  const summary = summaryHook.data?.role === 'ADMIN' ? summaryHook.data : null;
+  const unassigned = unassignedHook.data;
+  const loading = !summary || !unassigned;
 
-  const waitingSubmissions =
-    (summary.titleSubmissions.SUBMITTED ?? 0) + (summary.titleSubmissions.UNDER_REVIEW ?? 0);
-  const totalTheses = Object.values(summary.theses).reduce((total, count) => total + count, 0);
-  const activeTheses = summary.thesisStatuses.ACTIVE;
-
-  const thesesWithoutSupervisor: ThesisRow[] = list.items
-    .filter((thesis) => thesis.status === 'ACTIVE' && thesis.supervisorId === null)
-    .map((thesis) => ({
-      id: thesis.id,
-      student: thesis.studentName,
-      title: thesis.title,
-      stage: stageLabel(thesis.currentStage),
-    }));
-
-  const summaryCards = [
-    { label: 'Total Skripsi', value: String(totalTheses), hint: 'Seluruh tahapan', icon: Layers },
-    {
-      label: 'Pengajuan Menunggu',
-      value: String(waitingSubmissions),
-      hint: 'Perlu ditinjau',
-      icon: Clock,
-    },
-    {
-      label: 'Skripsi Aktif',
-      value: String(activeTheses),
-      hint: 'Sedang berjalan',
-      icon: BookOpen,
-    },
-    {
-      label: 'Belum Ada Pembimbing',
-      value: String(thesesWithoutSupervisor.length),
-      hint: 'Perlu penetapan',
-      icon: UserCheck,
-    },
-    {
-      label: 'Tanpa Aktivitas',
-      value: String(summary.inactiveTheses),
-      hint: `Lebih dari ${INACTIVITY_DAYS} hari (juknis C.6.b)`,
-      icon: Hourglass,
-    },
-  ];
-
-  const submissionSummary = SUBMISSION_STATUSES.map((status) => ({
-    status,
-    count: summary.titleSubmissions[status] ?? 0,
-  })).filter((item) => item.count > 0);
+  const submitted = summary?.titleSubmissions.SUBMITTED ?? 0;
+  const underReview = summary?.titleSubmissions.UNDER_REVIEW ?? 0;
+  const totalTheses = summary ? Object.values(summary.thesisStatuses).reduce((total, count) => total + count, 0) : 0;
+  const stages = THESIS_STAGE_FILTER_OPTIONS;
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8 max-w-7xl mx-auto">
+    <PageContainer>
       <PageHeader
         eyebrow="Ringkasan Administrasi"
         title="Dashboard Administrator"
-        description="Ringkasan pengajuan judul, tahapan skripsi, dan pengguna sistem."
+        description="Pantau pengajuan judul, penetapan pembimbing, dan tahapan skripsi."
       />
 
-      <section className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6">
-        {summaryCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Card key={card.label}>
-              <div className="flex justify-between items-start sm:items-center gap-2 sm:gap-0 mb-4">
-                <span className="text-sm font-semibold text-slate-500">{card.label}</span>
-                <Icon size={20} className="text-primary" />
-              </div>
-              <h2 className="text-3xl font-bold text-slate-900">{card.value}</h2>
-              <p className="text-xs text-slate-500 mt-1">{card.hint}</p>
-            </Card>
-          );
-        })}
-      </section>
+      <ActionPanel
+        title="Perlu Tindakan"
+        description="Pekerjaan admin prodi yang menunggu, urut sesuai alur skripsi."
+        loading={loading}
+        emptyDescription="Tidak ada pengajuan yang menunggu, semua skripsi sudah memiliki pembimbing, dan tidak ada skripsi tanpa aktivitas."
+        items={[
+          {
+            id: 'submitted',
+            icon: FileText,
+            title: 'Pengajuan judul belum ditinjau',
+            description: 'Mulai tinjau, lalu setujui atau tolak dengan catatan.',
+            count: submitted,
+            to: '/app/judul?status=SUBMITTED',
+          },
+          {
+            id: 'review',
+            icon: FileText,
+            title: 'Pengajuan judul menunggu keputusan',
+            description: 'Sudah ditinjau, belum disetujui atau ditolak.',
+            count: underReview,
+            to: '/app/judul?status=UNDER_REVIEW',
+          },
+          {
+            id: 'unassigned',
+            icon: UserPlus,
+            title: 'Skripsi belum ada pembimbing',
+            description: 'Mahasiswa baru bisa mengajukan jadwal setelah pembimbing ditetapkan.',
+            count: unassigned?.meta.totalItems ?? 0,
+            to: '/app/skripsi?view=unassigned',
+          },
+          {
+            id: 'inactive',
+            icon: Hourglass,
+            title: `Skripsi tanpa aktivitas lebih dari ${INACTIVITY_DAYS} hari`,
+            description: 'Pertimbangkan untuk menghubungi mahasiswa atau pembimbing.',
+            count: summary?.inactiveTheses ?? 0,
+            to: '/app/progres?activity=inactive',
+            tone: 'danger',
+          },
+        ]}
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <Card title="Pengajuan Judul per Status" actions={<FileText size={18} className="text-slate-400" />}>
-          <ul className="divide-y divide-slate-100">
-            {submissionSummary.map((item) => (
-              <li key={item.status} className="py-3 flex items-center justify-between">
-                <span className="text-sm text-slate-600">{SUBMISSION_STATUS_LABEL[item.status]}</span>
-                <span className="text-sm font-bold text-slate-900">{item.count} pengajuan</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+      <StatGrid columns={4}>
+        <StatCard label="Total Skripsi" value={loading ? '—' : totalTheses} hint="Semua status" icon={Layers} to="/app/progres" />
+        <StatCard label="Skripsi Aktif" value={summary?.thesisStatuses.ACTIVE ?? '—'} hint="Sedang berjalan" icon={BookOpen} to="/app/progres?status=ACTIVE" />
+        <StatCard label="Selesai" value={summary?.thesisStatuses.COMPLETED ?? '—'} hint="Bimbingan tuntas" icon={CheckCircle2} tone="success" to="/app/progres?status=COMPLETED" />
+        <StatCard label="Dihentikan" value={summary?.thesisStatuses.CANCELLED ?? '—'} hint="Oleh program studi" icon={Ban} tone="danger" to="/app/progres?status=CANCELLED" />
+      </StatGrid>
 
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-6">
         <Card
           title="Skripsi Belum Ada Pembimbing"
+          description="Tetapkan pembimbing agar bimbingan bisa dimulai."
           actions={
-            <StatusBadge
-              label={`${thesesWithoutSupervisor.length} skripsi`}
-              tone={thesesWithoutSupervisor.length > 0 ? 'warning' : 'neutral'}
-            />
+            (unassigned?.meta.totalItems ?? 0) > UNASSIGNED_LIMIT && (
+              <Link to="/app/skripsi?view=unassigned" className="text-sm font-semibold text-primary hover:text-primary-hover">
+                Lihat semua
+              </Link>
+            )
           }
         >
-          <DataTable
-            columns={THESIS_COLUMNS}
-            rows={thesesWithoutSupervisor}
-            getRowKey={(row) => row.id}
-            emptyMessage="Semua skripsi sudah memiliki pembimbing."
-          />
+          {!unassigned ? (
+            <div className="space-y-2">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-xl" />
+            </div>
+          ) : unassigned.items.length === 0 ? (
+            <EmptyState icon={UserCheck} title="Semua skripsi aktif sudah memiliki pembimbing" />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {unassigned.items.map((thesis) => (
+                <li key={thesis.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-900">{thesis.studentName}</p>
+                    <p className="mt-0.5 text-sm text-slate-600 wrap-break-word">{thesis.title}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">Disetujui {formatDate(thesis.createdAt)}</p>
+                  </div>
+                  <Link to={`/app/skripsi?assign=${thesis.id}`} className={buttonClassName('primary', 'sm')}>
+                    <UserPlus size={14} aria-hidden="true" /> Tetapkan
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Skripsi per Tahap" description="Semua skripsi menurut tahap terakhirnya, termasuk yang dihentikan.">
+          {!summary ? (
+            <div className="space-y-2">
+              {stages.map((stage) => (
+                <Skeleton key={stage.key} className="h-9 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {stages.map((stage) => (
+                <li key={stage.key}>
+                  <Link
+                    to={`/app/progres?stage=${stage.key}`}
+                    className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm transition-colors hover:text-primary"
+                  >
+                    <span className="text-slate-600">{stage.label}</span>
+                    <span className="font-bold text-slate-900">{summary.theses[stage.key] ?? 0}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
-    </div>
+    </PageContainer>
   );
 }

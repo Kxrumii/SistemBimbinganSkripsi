@@ -30,6 +30,8 @@ coverage/
 *.db
 *.sql.gz
 *.dump
+*.tar
+sbs-backup-*/
 pgdata/
 uploads/
 storage/
