@@ -1,6 +1,7 @@
 import { Hourglass } from 'lucide-react';
 import { formatDate } from '../../lib/format';
 import { INACTIVITY_DAYS } from '../../lib/labels';
+import { Alert } from './Alert';
 
 export interface InactivityNoticeProps {
   lastActivityAt: string;
@@ -14,15 +15,8 @@ export interface InactivityNoticeProps {
  */
 export function InactivityNotice({ lastActivityAt, hint }: InactivityNoticeProps) {
   return (
-    <section
-      role="status"
-      className="flex items-start gap-3 p-5 rounded-2xl bg-amber-50 border border-amber-100 text-sm text-amber-800"
-    >
-      <Hourglass size={18} className="shrink-0 mt-0.5" />
-      <div>
-        <p className="font-semibold">Tidak ada aktivitas lebih dari {INACTIVITY_DAYS} hari</p>
-        <p className="mt-1">Aktivitas terakhir: {formatDate(lastActivityAt)}. {hint}</p>
-      </div>
-    </section>
+    <Alert tone="warning" icon={Hourglass} title={`Tidak ada aktivitas lebih dari ${INACTIVITY_DAYS} hari`}>
+      Aktivitas terakhir: {formatDate(lastActivityAt)}. {hint}
+    </Alert>
   );
 }

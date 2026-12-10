@@ -375,7 +375,16 @@ export interface GuidanceCardSession {
   locationOrLink: string | null;
   completedAt: string | null;
   completedBy: { id: string; name: string } | null;
-  notes: { id: string; content: string; createdAt: string; author: { id: string; name: string } }[];
+  /** Catatan tertaut sesi beserta koreksinya; `correctsNoteId` menunjuk catatan yang diralat. */
+  notes: GuidanceCardNote[];
+}
+
+export interface GuidanceCardNote {
+  id: string;
+  content: string;
+  createdAt: string;
+  correctsNoteId: string | null;
+  author: { id: string; name: string };
 }
 
 export interface GuidanceCard {

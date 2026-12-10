@@ -616,6 +616,45 @@ export async function getDashboardSummary(user: AuthUser) {
 // Kartu bimbingan (CLR-010, juknis C.6.a dan D.4)
 // ---------------------------------------------------------------------------
 
+const guidanceCardNoteSelect = {
+  id: true,
+  content: true,
+  createdAt: true,
+  correctsNoteId: true,
+  author: { select: { id: true, name: true } },
+} satisfies Prisma.LecturerNoteSelect;
+
+type GuidanceCardNote = Prisma.LecturerNoteGetPayload<{ select: typeof guidanceCardNoteSelect }>;
+
+/**
+ * Catatan per sesi untuk kartu: catatan yang tertaut ke sesi, ditambah koreksi atas
+ * catatan tersebut walaupun koreksinya tidak menautkan sesi (koreksi berantai ikut).
+ * Koreksi yang menautkan sesi lain tetap berada di sesi yang ditautkannya.
+ */
+function attachCorrectionsToSessions(
+  sessions: { id: string; notes: GuidanceCardNote[] }[],
+  corrections: (GuidanceCardNote & { scheduleId: string | null })[],
+): Map<string, GuidanceCardNote[]> {
+  const result = new Map<string, GuidanceCardNote[]>();
+  const sessionOfNote = new Map<string, string>();
+  for (const session of sessions) {
+    result.set(session.id, [...session.notes]);
+    for (const note of session.notes) sessionOfNote.set(note.id, session.id);
+  }
+  // Urut waktu, sehingga koreksi atas koreksi menemukan sesi koreksi sebelumnya.
+  for (const { scheduleId, ...correction } of corrections) {
+    if (scheduleId !== null || sessionOfNote.has(correction.id)) continue;
+    const sessionId = correction.correctsNoteId ? sessionOfNote.get(correction.correctsNoteId) : undefined;
+    if (!sessionId) continue;
+    result.get(sessionId)!.push(correction);
+    sessionOfNote.set(correction.id, sessionId);
+  }
+  for (const notes of result.values()) {
+    notes.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  }
+  return result;
+}
+
 /**
  * Rekap sesi bimbingan COMPLETED untuk dicetak. Scope sama dengan detail
  * skripsi (di luar scope → 404). Pembimbing yang ditampilkan adalah yang
@@ -657,7 +696,7 @@ export async function getGuidanceCard(user: AuthUser, id: string) {
           },
           lecturerNotes: {
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { id: true, content: true, createdAt: true, author: { select: { id: true, name: true } } },
+            select: guidanceCardNoteSelect,
           },
         },
       },
@@ -665,6 +704,16 @@ export async function getGuidanceCard(user: AuthUser, id: string) {
     },
   });
   if (!row) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
+
+  const corrections = await prisma.lecturerNote.findMany({
+    where: { thesisId: row.id, correctsNoteId: { not: null } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { ...guidanceCardNoteSelect, scheduleId: true },
+  });
+  const notesBySession = attachCorrectionsToSessions(
+    row.guidanceSchedules.map((schedule) => ({ id: schedule.id, notes: schedule.lecturerNotes })),
+    corrections,
+  );
 
   const assignment = row.supervisorAssignments[0];
   const completed = row._count.guidanceSchedules;
@@ -689,7 +738,7 @@ export async function getGuidanceCard(user: AuthUser, id: string) {
         locationOrLink: schedule.locationOrLink,
         completedAt: completion?.createdAt ?? null,
         completedBy: completion?.actor ?? null,
-        notes: schedule.lecturerNotes,
+        notes: notesBySession.get(schedule.id) ?? [],
       };
     }),
     summary: { completed, minimum: MIN_GUIDANCE_SESSIONS, fulfilled: completed >= MIN_GUIDANCE_SESSIONS },

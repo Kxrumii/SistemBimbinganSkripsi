@@ -64,6 +64,22 @@ flowchart LR
    - `TRUST_PROXY`: pertahankan `1` untuk Mode A dan Mode B lokal. Untuk server di belakang reverse proxy tambahan, lihat §5.1.
 4. Pastikan `.env` tidak dilacak Git (`git status --short`) dan tetap masuk `.dockerignore`.
 5. Repository menggunakan satu file `.env` di root saja (**jangan** membuat `server/.env`); `server/prisma7.config.ts` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan di atas `.env` lokal.
+6. `client/vite.config.ts` membaca root `.env` hanya saat `vite serve` (untuk `API_PORT` pada proxy dev server). Saat build, file itu sengaja tidak dibaca, karena `NODE_ENV=development` di dalamnya akan membuat bundle memakai React development.
+
+### Daftar akun demo di halaman login (`SBS-23`)
+
+Halaman login menampilkan daftar akun seed sintetis untuk keperluan demo. Daftar ini dikendalikan saat **build** frontend lewat `VITE_SHOW_DEMO_ACCOUNTS`:
+
+- Default (tanpa nilai, atau nilai selain `false`): daftar tampil. Cocok untuk development lokal dan staging demo.
+- `false`: daftar disembunyikan. Pakai ini bila aplikasi dipakai dengan akun nyata.
+
+Karena `.env` tidak ikut masuk image (`.dockerignore`), nilainya diberikan sebagai build argument:
+
+```bash
+docker compose -p <project> build --build-arg VITE_SHOW_DEMO_ACCOUNTS=false web
+```
+
+Flag ini hanya mengatur tampilan. Akun seed tetap ada di database dan tetap bisa login; untuk menutupnya, nonaktifkan akun tersebut atau isi `SEED_DEMO_PASSWORD` dengan nilai privat sebelum seed.
 
 ---
 
