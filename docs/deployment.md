@@ -38,6 +38,9 @@ flowchart LR
 | `web` | `client/Dockerfile` (`nginxinc/nginx-unprivileged:1.30.6-alpine`) | `frontend`, `internal` | `${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080` | — |
 | `api` | `server/Dockerfile` (`node:22-slim`, user `node`) | `internal` | Tidak dibuka | `sbs_uploads` -> `/app/storage/revisions` |
 | `db` | `postgres:16-alpine` | `internal` | Tidak dibuka | `sbs_pgdata` -> `/var/lib/postgresql/data` |
+| `migrate` (profile `tools`, sekali jalan) | `server/Dockerfile` target `builder` (CLI Prisma, `NODE_ENV=production`) | `internal` | Tidak dibuka | — |
+
+Service `migrate` tidak ikut `docker compose up -d` biasa. Service ini hanya berjalan lewat `docker compose --profile tools run --rm migrate` untuk migration, seed, dan pemeriksaan status migration (§3 dan §7).
 
 > **Catatan keamanan:** Detail operasional server privat (hostname internal, IP privat, username, atau credential) tidak dicantumkan di repository sesuai ADR-012.
 
@@ -106,13 +109,20 @@ npm run dev:db:down
    docker compose up -d
    docker compose ps
    ```
-3. Lihat log dan restart service:
+3. Buat tabel dan isi akun demo lewat service `migrate`. **Wajib pada pertama kali** dan setiap kali `main` membawa migration baru. Tanpa langkah ini, login gagal dengan `500` karena tabel belum ada. Seed aman dijalankan berulang:
+   ```bash
+   docker compose --profile tools run --rm migrate
+   docker compose --profile tools run --rm migrate npm run db:seed --workspace=server
+   docker compose --profile tools run --rm migrate npm run db:migrate:status --workspace=server
+   ```
+   `migrate` memakai `NODE_ENV=production`, sehingga seed menolak berjalan bila `SEED_DEMO_PASSWORD` di `.env` kosong.
+4. Lihat log dan restart service:
    ```bash
    docker compose logs --tail=100
    docker compose logs -f api
    docker compose restart api
    ```
-4. Hentikan stack tanpa menghapus volume data:
+5. Hentikan stack tanpa menghapus volume data:
    ```bash
    docker compose stop
    # atau:
@@ -193,7 +203,7 @@ Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanp
 
 ## 7. Rilis Manual dengan Service `migrate` (`SBS-21`)
 
-Image `api` production sengaja tidak membawa CLI Prisma (`devDependency`), sehingga migration tidak dijalankan dari container `api`. Untuk itu `compose.yaml` menyediakan service sekali-jalan **`migrate`**:
+Image `api` production sengaja tidak membawa CLI Prisma (`devDependency`), sehingga migration tidak dijalankan dari container `api`. Tahap `prod-deps` di `server/Dockerfile` memakai `npm ci --omit=dev --omit=optional`: `prisma` juga peer opsional `@prisma/client`, sehingga tanpa `--omit=optional` CLI-nya tetap ikut terpasang. Untuk itu `compose.yaml` menyediakan service sekali-jalan **`migrate`**:
 
 - Dibangun dari `server/Dockerfile` dengan `target: builder` (dependency lengkap, CLI Prisma `7.10.1`, dan source `server/`).
 - Memakai Compose profile `tools`, sehingga tidak ikut berjalan pada `docker compose up -d` biasa.
@@ -227,17 +237,16 @@ Semua perintah dijalankan di direktori repository server. `<project>` adalah nam
    Seed hanya membuat akun `@seed.example.test`.
 5. **Periksa status migration.** Hasil yang diharapkan: *up to date*.
    ```bash
-   docker compose -p <project> --profile tools run --rm migrate npm exec --workspace=server -- prisma migrate status --schema=prisma/schema.prisma </dev/null
+   docker compose -p <project> --profile tools run --rm migrate npm run db:migrate:status --workspace=server </dev/null
    ```
 6. **Jalankan versi baru:** `docker compose -p <project> up -d --no-build`, lalu tunggu `docker compose -p <project> ps` menunjukkan ketiga service `healthy`.
-7. **Verifikasi:** jalankan smoke test §6. Jangan memakai `prune` pada server bersama.
+7. **Verifikasi dan bersihkan:** jalankan smoke test §6. Setelah lulus, hapus image `migrate` (tahap `builder`, berukuran besar) dengan `docker image rm <project>-migrate`; image ini dibangun ulang dari cache pada rilis berikutnya. Jangan memakai `prune` pada server bersama.
 
 **Rollback:** tag ulang image `rollback-<sha-lama>` menjadi `latest`, lalu `docker compose -p <project> up -d --no-build`. Bila migration sudah mengubah data, pulihkan dari backup langkah 1 mengikuti §9.4.
 
 > Gunakan `</dev/null` pada `docker compose exec`/`run` di dalam skrip heredoc yang dikirim lewat SSH. Tanpa itu, perintah Docker ikut membaca stdin dan sisa skrip tidak pernah dijalankan.
 
-> **Verifikasi CI:** job `Docker Compose Integration` menjalankan service `migrate` dua kali, memastikan jumlah baris `_prisma_migrations` sama dengan jumlah folder di `server/prisma/migrations`, `prisma migrate status` melaporkan *up to date*, seed idempoten (jumlah data sama setelah dua kali seed), dan seed menolak berjalan tanpa `SEED_DEMO_PASSWORD`.
-
+> **Verifikasi CI:** job `Docker Compose Integration` menjalankan service `migrate` dua kali, memastikan jumlah baris `_prisma_migrations` sama dengan jumlah folder di `server/prisma/migrations`, `prisma migrate status` melaporkan *up to date*, seed idempoten (jumlah data sama setelah dua kali seed), dan seed menolak berjalan tanpa `SEED_DEMO_PASSWORD`. Job yang sama memastikan image `api` tidak memuat CLI Prisma.
 
 ---
 
@@ -290,12 +299,10 @@ Skrip memeriksa checksum, membangun image `api`, dan menyalakan `db` project uji
 
 `--force-nonempty` mengizinkan restore ke target berisi (`pg_restore --clean --if-exists`). Flag ini **hanya untuk project uji**: berkas upload lama yang tidak ada di backup tidak dihapus dan tetap tertinggal di volume. Untuk pemulihan sungguhan, selalu pakai project baru (§9.4).
 
-**Verifikasi hasil restore.** Pakai image `migrate` dari §7 langkah 2, dengan network project uji:
+**Verifikasi hasil restore.** Status migration diperiksa lewat service `migrate` project uji (§7), yang terhubung ke `db` project uji:
 
 ```bash
-set -a; . ./.env; set +a
-export DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public"
-docker run --rm --network <project-uji>_internal -e DATABASE_URL <project>-migrate:<sha> sh -c 'cd server && npx prisma migrate status'   # harus "Database schema is up to date!"
+docker compose -p <project-uji> --profile tools run --rm migrate npm run db:migrate:status --workspace=server   # harus "Database schema is up to date!"
 WEB_PORT=18081 CLIENT_ORIGIN=http://127.0.0.1:18081 docker compose -p <project-uji> up -d --wait
 python3 infra/smoke_test.py --base-url http://127.0.0.1:18081 --prompt-secrets   # login tiga role harus PASS
 ```
@@ -307,7 +314,7 @@ Unduh salah satu revisi lama sebagai dosen pembimbing, lalu pastikan isinya sama
 ```bash
 docker compose -p <project-uji> down
 docker volume rm <project-uji>_sbs_pgdata <project-uji>_sbs_uploads
-docker image rm <project-uji>-api <project-uji>-web
+docker image rm <project-uji>-api <project-uji>-web <project-uji>-migrate
 ```
 
 Periksa ulang nama project sebelum menjalankannya, dan jangan memakai `down -v` atau `prune`.
@@ -324,7 +331,7 @@ Dipakai bila data production rusak atau rilis harus dibatalkan setelah migration
 
 1. **Backup kondisi sekarang** (§9.1), walaupun datanya dianggap rusak, sebagai bahan analisis.
 2. **Restore ke project baru**, misalnya `<project>-restore-<tanggal>`, di port lain (§9.2), dari folder backup yang dipilih.
-3. **Verifikasi project baru:** `prisma migrate status` *up to date*, smoke test PASS di port tersebut, dan sampel data serta unduhan revisi sesuai.
+3. **Verifikasi project baru:** status migration *up to date* (perintah §9.2), smoke test PASS di port tersebut, dan sampel data serta unduhan revisi sesuai.
 4. **Hentikan project lama:** `docker compose -p <project> stop`. Jangan `down`: container dan volumenya disimpan untuk kembali.
 5. **Jalankan project baru di port production:** `docker compose -p <project>-restore-<tanggal> down`, lalu `WEB_PORT=<port-production> CLIENT_ORIGIN=<origin-production> docker compose -p <project>-restore-<tanggal> up -d --wait`. Nginx host tetap mengarah ke port yang sama. Jalankan smoke test domain (§6).
 6. **Simpan project dan volume lama** sampai aplikasi berjalan normal beberapa hari. Setelah itu hapus volumenya secara eksplisit seperti di §9.2.
