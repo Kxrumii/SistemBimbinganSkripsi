@@ -93,7 +93,6 @@ services:
     networks:
       - internal
 
-
 networks:
   frontend:
     driver: bridge

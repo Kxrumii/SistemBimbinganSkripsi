@@ -432,8 +432,13 @@ jobs:
           test "${DONE}" = "${EXPECTED}"
 
           # 4. prisma migrate status melaporkan up to date
-          $DC --profile tools run --rm -T migrate npm exec --workspace=server -- prisma migrate status --schema=prisma/schema.prisma </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-status.log"
+          $DC --profile tools run --rm -T migrate npm run db:migrate:status --workspace=server </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-status.log"
           grep -qi "up to date" "${RUNNER_TEMP}/sbs-migrate-status.log"
+
+          # 4b. CLI Prisma hanya ada di image migrate; image api production tidak membawanya
+          $DC run --rm --no-deps -T --entrypoint sh api -c 'test ! -e node_modules/.bin/prisma && test ! -e node_modules/prisma && test ! -e server/node_modules/prisma' </dev/null
+          $DC --profile tools run --rm --no-deps -T --entrypoint sh migrate -c 'test -x node_modules/.bin/prisma' </dev/null
+          echo "Image api tanpa CLI Prisma; image migrate memuatnya."
 
           # 5. Seed dua kali; jumlah data tidak berubah
           cat > "${RUNNER_TEMP}/sbs-counts.sql" <<'SQL'
