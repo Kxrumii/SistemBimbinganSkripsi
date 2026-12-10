@@ -17,7 +17,7 @@ interface StageTimelineProps {
 }
 
 /**
- * Urutan tahapan skripsi (tanpa persentase). Horizontal di ≥768 px, vertikal di
+ * Urutan tahapan skripsi (tanpa persentase), dengan keterangan pemicu tiap tahap. Horizontal di ≥768 px, vertikal di
  * layar kecil sehingga tidak perlu digulir menyamping.
  */
 export function StageTimeline({ currentStage, history = [], stopped = false }: StageTimelineProps) {
@@ -72,7 +72,8 @@ export function StageTimeline({ currentStage, history = [], stopped = false }: S
               <p className={cn('text-sm font-semibold leading-snug', isActive ? (stopped ? 'text-rose-700' : 'text-primary') : isDone ? 'text-slate-900' : 'text-slate-500')}>
                 {step.label}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">{status}</p>
+              <p className={cn('mt-0.5 text-xs font-medium', isActive && !stopped ? 'text-primary' : 'text-slate-600')}>{status}</p>
+              <p className="mt-1 text-xs leading-snug text-slate-500">{step.hint}</p>
             </div>
           </li>
         );

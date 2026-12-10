@@ -9,7 +9,8 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useApiData } from '../../hooks/useApiData';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { stageLabel, THESIS_STATUS_LABEL } from '../../lib/labels';
-import { fetchGuidanceCard } from '../../lib/monitoringApi';
+import { fetchGuidanceCard, type GuidanceCardNote } from '../../lib/monitoringApi';
+import { cn } from '../../lib/utils';
 
 /** Kembali ke halaman asal bila dibuka dari dalam aplikasi; selain itu ke Progres. */
 function BackButton() {
@@ -133,11 +134,7 @@ export function GuidanceCardPage() {
                 {session.locationOrLink && (
                   <p className="mt-1 break-words text-sm text-slate-600">{session.locationOrLink}</p>
                 )}
-                {session.notes.map((note) => (
-                  <p key={note.id} className="mt-2 whitespace-pre-line text-sm text-slate-600">
-                    {note.author.name}: {note.content}
-                  </p>
-                ))}
+                <SessionNotes notes={session.notes} className="mt-2 text-sm" />
               </li>
             ))
           )}
@@ -167,11 +164,7 @@ export function GuidanceCardPage() {
                   <td className="border border-slate-300 px-2 py-2">{formatDate(session.scheduledAt)}</td>
                   <td className="border border-slate-300 px-2 py-2">
                     <p className="font-medium">{session.topic}</p>
-                    {session.notes.map((note) => (
-                      <p key={note.id} className="text-xs text-slate-600 mt-1 whitespace-pre-line">
-                        {note.author.name}: {note.content}
-                      </p>
-                    ))}
+                    <SessionNotes notes={session.notes} className="mt-1 text-xs" />
                     {session.completedBy && session.completedAt && (
                       <p className="text-xs text-slate-500 mt-1">
                         Ditandai selesai oleh {session.completedBy.name}, {formatDateTime(session.completedAt)} WIB
@@ -199,4 +192,23 @@ export function GuidanceCardPage() {
       </article>
     </PageContainer>
   );
+}
+
+/**
+ * Catatan pembimbing pada satu sesi. Koreksi diberi label "Koreksi", dan catatan yang
+ * sudah diralat dicoret agar kartu cetak tidak memuat instruksi yang tidak berlaku lagi.
+ */
+function SessionNotes({ notes, className }: { notes: GuidanceCardNote[]; className: string }) {
+  const corrected = new Set(notes.map((note) => note.correctsNoteId).filter((id): id is string => id !== null));
+  return notes.map((note) => {
+    const isCorrected = corrected.has(note.id);
+    return (
+      <p key={note.id} className={cn('whitespace-pre-line text-slate-600', className)}>
+        {note.correctsNoteId && <span className="font-semibold text-amber-800 print:text-black">Koreksi · </span>}
+        {note.author.name}:{' '}
+        <span className={cn(isCorrected && 'text-slate-500 line-through decoration-slate-400')}>{note.content}</span>
+        {isCorrected && <span className="text-slate-500"> (diralat)</span>}
+      </p>
+    );
+  });
 }

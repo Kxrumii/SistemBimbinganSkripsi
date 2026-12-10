@@ -789,7 +789,15 @@ describe('CLR-009 tanpa aktivitas + penghitung sesi, CLR-010 kartu bimbingan', (
       kSessions.push(schedule);
     }
     kSessions.sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
-    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, scheduleId: kSessions[2]!.id, content: 'Catatan sesi ketiga' } });
+    const noteBase = Date.now() - 60_000;
+    const kNote = await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, scheduleId: kSessions[2]!.id, content: 'Catatan sesi ketiga', createdAt: new Date(noteBase) } });
+    // Koreksi tanpa tautan sesi (data lama) ikut sesi catatan aslinya, termasuk koreksi berantai;
+    // koreksi yang menautkan sesi lain tetap di sesi yang ditautkannya; koreksi atas catatan tanpa sesi tidak masuk kartu.
+    const kCorrection1 = await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kNote.id, content: 'Koreksi pertama', createdAt: new Date(noteBase + 1000) } });
+    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kCorrection1.id, content: 'Koreksi kedua', createdAt: new Date(noteBase + 2000) } });
+    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, scheduleId: kSessions[5]!.id, correctsNoteId: kNote.id, content: 'Koreksi di sesi lain', createdAt: new Date(noteBase + 3000) } });
+    const kLoose = await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, content: 'Catatan umum', createdAt: new Date(noteBase + 4000) } });
+    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kLoose.id, content: 'Koreksi catatan umum', createdAt: new Date(noteBase + 5000) } });
     await prisma.guidanceSchedule.create({
       data: { thesisId: thesisK.id, createdById: admin.id, scheduledAt: new Date(Date.now() + 5 * DAY), topic: 'Belum terjadi', status: 'CONFIRMED' },
     });
@@ -859,7 +867,7 @@ describe('CLR-009 tanpa aktivitas + penghitung sesi, CLR-010 kartu bimbingan', (
     }
   });
 
-  it('kartu: sesi COMPLETED urut waktu, aktor penanda selesai, catatan tertaut, ringkasan terpenuhi', async () => {
+  it('kartu: sesi COMPLETED urut waktu, aktor penanda selesai, catatan tertaut beserta koreksinya, ringkasan terpenuhi', async () => {
     const res = await agentMhsK.get(`${BASE}/theses/${thesisK.id}/guidance-card`);
     assert.equal(res.status, 200);
     const card = res.body.data;
@@ -870,9 +878,17 @@ describe('CLR-009 tanpa aktivitas + penghitung sesi, CLR-010 kartu bimbingan', (
     assert.deepEqual(card.sessions.map((s: { id: string }) => s.id), kSessions.map((s) => s.id));
     assert.deepEqual(card.sessions.map((s: { number: number }) => s.number), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.equal(card.sessions[0].completedBy.id, dosen1.id);
-    assert.equal(card.sessions[2].notes.length, 1);
-    assert.equal(card.sessions[2].notes[0].content, 'Catatan sesi ketiga');
+    const contents = (session: { notes: { content: string }[] }) => session.notes.map((note) => note.content);
+    assert.deepEqual(contents(card.sessions[2]), ['Catatan sesi ketiga', 'Koreksi pertama', 'Koreksi kedua']);
+    const [original, first, second] = card.sessions[2].notes;
+    assert.equal(original.correctsNoteId, null);
+    assert.equal(first.correctsNoteId, original.id);
+    assert.equal(second.correctsNoteId, first.id);
+    assert.deepEqual(contents(card.sessions[5]), ['Koreksi di sesi lain']);
+    assert.equal(card.sessions[5].notes[0].correctsNoteId, original.id);
     assert.equal(card.sessions[0].notes.length, 0);
+    const all = card.sessions.flatMap(contents);
+    assert.ok(!all.includes('Catatan umum') && !all.includes('Koreksi catatan umum'));
     assert.deepEqual(card.summary, { completed: 8, minimum: MIN_GUIDANCE_SESSIONS, fulfilled: true });
     assert.equal(card.truncated, false);
   });
