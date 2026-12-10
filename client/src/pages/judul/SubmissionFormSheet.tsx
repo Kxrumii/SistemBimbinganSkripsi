@@ -21,14 +21,14 @@ export interface SubmissionFormSheetProps {
   /** `submitted` true bila pengajuan dikirim untuk ditinjau, false bila hanya disimpan sebagai draf. */
   onSaved: (submission: Submission, submitted: boolean) => void;
   /**
-   * Dipanggil saat panel ditutup bila draf sudah dibuat di server tetapi `onSaved` tidak terpanggil
-   * (mis. draf tersimpan lalu pengiriman gagal), agar halaman memuat ulang pengajuan aktif.
+   * Dipanggil saat panel ditutup bila draf sudah dibuat atau diubah di server tetapi `onSaved`
+   * tidak terpanggil (draf tersimpan lalu pengiriman gagal), agar halaman memuat ulang pengajuan aktif.
    */
-  onDraftCreated?: () => void;
+  onPersisted?: () => void;
 }
 
 /** Form ajukan judul (judul + abstrak), dibuka dari tombol "Ajukan Judul". */
-export function SubmissionFormSheet({ open, draft, onClose, onSaved, onDraftCreated }: SubmissionFormSheetProps) {
+export function SubmissionFormSheet({ open, draft, onClose, onSaved, onPersisted }: SubmissionFormSheetProps) {
   const [title, setTitle] = useState('');
   const [abstractText, setAbstractText] = useState('');
   const [busy, setBusy] = useState<'draft' | 'submit' | null>(null);
@@ -37,6 +37,8 @@ export function SubmissionFormSheet({ open, draft, onClose, onSaved, onDraftCrea
   // Draf yang sudah tersimpan di server (juga setelah "Simpan Draf" di sesi ini),
   // agar kirim ulang setelah gagal tidak membuat pengajuan ganda.
   const [draftId, setDraftId] = useState<string | null>(null);
+  // Ada perubahan tersimpan di server yang belum dilaporkan lewat `onSaved`.
+  const [persisted, setPersisted] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -45,10 +47,11 @@ export function SubmissionFormSheet({ open, draft, onClose, onSaved, onDraftCrea
     setError(null);
     setErrors({});
     setDraftId(draft?.id ?? null);
+    setPersisted(false);
   }, [open, draft]);
 
   const close = () => {
-    if (draftId && draftId !== (draft?.id ?? null)) onDraftCreated?.();
+    if (persisted) onPersisted?.();
     onClose();
   };
 
@@ -68,7 +71,9 @@ export function SubmissionFormSheet({ open, draft, onClose, onSaved, onDraftCrea
       const input = { title: trimmedTitle, abstract: abstractText.trim() };
       let saved = draftId ? await updateSubmission(draftId, input) : await createSubmission(input);
       setDraftId(saved.id);
+      setPersisted(true);
       if (submit) saved = await submitSubmission(saved.id);
+      setPersisted(false);
       onSaved(saved, submit);
     } catch (err) {
       setErrors(fieldErrors(err));
