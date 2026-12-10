@@ -5,7 +5,7 @@ Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), serta kelola pengguna dan penetapan pembimbing (`SBS-06`). Aplikasi berjalan di domain sebagai staging (`SBS-14`), backup/restore menyusul di `SBS-15`.
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), serta perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9).
 
 ---
 
@@ -78,7 +78,7 @@ SistemBimbinganSkripsi/
 │   └── src/
 │       ├── App.tsx                # Routing aplikasi dan guard per role
 │       ├── main.tsx
-│       ├── components/            # Layout, routing guard, dan komponen UI bersama (SBS-12)
+│       ├── components/            # Layout, routing guard, dan komponen UI bersama (SBS-12, SBS-23)
 │       ├── config/navigation.ts   # Menu sidebar per role
 │       ├── contexts/              # AuthContext (sesi, CSRF, pemulihan lewat /auth/me)
 │       ├── hooks/                 # Hook bersama, mis. useApiData
@@ -114,7 +114,9 @@ SistemBimbinganSkripsi/
 │   └── erd.md                     # Kamus data ERD v1.1 (11 tabel), constraint, state machine
 ├── infra/
 │   ├── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
+│   ├── backup_restore.py          # Backup dan restore database + volume upload (SBS-15)
 │   ├── smoke_test.py              # Smoke test domain setelah deploy (SBS-14)
+│   ├── test_backup_restore.py     # Unit test backup/restore dengan docker palsu
 │   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
     ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.1)
@@ -126,8 +128,9 @@ SistemBimbinganSkripsi/
     │   ├── traceability.md        # Fitur → UC → tabel → endpoint → Issue → uji
     │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
+    ├── demo-e2e.md                # Naskah demo end-to-end tiga role (SBS-23)
     ├── deployment.md              # Panduan Mode A (Dev Lokal), Mode B (Full Compose), dan rilis manual
-    ├── frontend-components.md     # Katalog komponen UI bersama (SBS-12)
+    ├── frontend-components.md     # Katalog komponen UI bersama dan pola halaman (SBS-12, SBS-23)
     ├── test-matrix.md             # Matrix skenario uji integrasi dan keamanan (SBS-13)
     └── testing.md                 # Panduan verifikasi dan log hasil pengujian
 ```
@@ -302,6 +305,7 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
 - [Komponen UI Bersama](docs/frontend-components.md)
+- [Naskah Demo End-to-End](docs/demo-e2e.md)
 - [Kontrak Database (`database/README.md`)](database/README.md)
 - [Kontrak Infrastruktur (`infra/README.md`)](infra/README.md)
 - [Template Pull Request](.github/pull_request_template.md)

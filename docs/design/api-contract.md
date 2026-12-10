@@ -119,7 +119,7 @@ Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter, `note` (wit
 | `GET` | `/theses/:id/stage-history` | Semua (S) | UC-05, UC-10, UC-15 | Timeline tahap + `TITLE_SUBMITTED` dari `submittedAt` pengajuan asal |
 | `POST` | `/theses/:id/complete` | DOSEN (S) | UC-10 | CLR-001. Hanya dari `REVISION_IN_PROGRESS`, body `{ note? }` |
 | `POST` | `/theses/:id/cancel` | ADMIN | UC-05 | `DCR-001`. Body `{ reason }` (wajib, 10–500 karakter). Hanya dari `status = ACTIVE`; jadwal terbuka ikut dibatalkan |
-| `GET` | `/theses/:id/guidance-card` | Semua (S) | UC-05, UC-10, UC-15 | CLR-010. Tanpa query parameter. Isi: `thesis`, `student` (nama, NIM), `supervisor` (aktif, atau terakhir dengan `isActive: false`), `sessions` (sesi `COMPLETED` urut waktu, maks. 100, masing-masing dengan `completedAt`, `completedBy`, dan `notes` tertaut), `summary { completed, minimum: 8, fulfilled }`, `truncated`, dan `generatedAt` |
+| `GET` | `/theses/:id/guidance-card` | Semua (S) | UC-05, UC-10, UC-15 | CLR-010. Tanpa query parameter. Isi: `thesis`, `student` (nama, NIM), `supervisor` (aktif, atau terakhir dengan `isActive: false`), `sessions` (sesi `COMPLETED` urut waktu, maks. 100, masing-masing dengan `completedAt`, `completedBy`, dan `notes` tertaut beserta koreksinya; setiap catatan membawa `correctsNoteId`), `summary { completed, minimum: 8, fulfilled }`, `truncated`, dan `generatedAt` |
 | `GET` | `/dashboard/summary` | Semua (S) | UC-05, UC-10, UC-15 | Ringkasan sesuai role (jumlah per status/tahap, jadwal mendatang). ADMIN: `inactiveTheses`; DOSEN: `inactiveStudents` (CLR-009) |
 
 Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).

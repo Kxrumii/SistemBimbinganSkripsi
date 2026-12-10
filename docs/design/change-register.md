@@ -189,6 +189,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 - **Isi kartu:**
   - identitas skripsi, mahasiswa (nama, NIM), dan pembimbing aktif atau terakhir;
   - daftar jadwal `COMPLETED` urut waktu: tanggal, topik, lokasi/tautan, waktu dan dosen yang menandai selesai, serta catatan dosen yang tertaut ke jadwal tersebut;
+  - koreksi atas catatan sesi ikut tampil di sesi yang sama walaupun koreksinya tidak menautkan jadwal (termasuk koreksi berantai). Setiap catatan membawa `correctsNoteId`, sehingga kartu menandai koreksi dan mencoret catatan yang sudah diralat. Ditambahkan di `SBS-23` (10 Desember 2026) karena kartu cetak sebelumnya hanya memuat catatan lama yang sudah diralat;
   - ringkasan `{ completed, minimum: 8, fulfilled }`.
 - **Batas:** maksimal 100 sesi per kartu.
 - **Halaman cetak:** memakai print bawaan browser, dengan kolom "Paraf" kosong untuk tanda tangan manual.

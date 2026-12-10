@@ -29,6 +29,13 @@ export function getNavItems(role: UserRole): NavItem[] {
   return NAV_ITEMS.filter((item) => item.roles.includes(role));
 }
 
+/** Judul halaman untuk bar atas mobile dan `document.title`. */
+export function getPageTitle(pathname: string, role: UserRole): string {
+  if (/^\/app\/progres\/[^/]+\/kartu/.test(pathname)) return 'Kartu Bimbingan';
+  const item = getNavItems(role).find((nav) => pathname === nav.path || pathname.startsWith(`${nav.path}/`));
+  return item?.label ?? 'Sistem Bimbingan Skripsi';
+}
+
 /** Role yang boleh membuka path tertentu. Dipakai RequireRole di App.tsx. */
 export function rolesForPath(path: string): UserRole[] {
   const roles = NAV_ITEMS.filter((item) => item.path === path).flatMap((item) => item.roles);

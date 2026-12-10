@@ -131,6 +131,174 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `2c942ad` ke server (10 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa upload dan riwayat revisi `SBS-09` (#50), catatan dosen `SBS-10` (#53), kelola pengguna dan penetapan pembimbing `SBS-06` (#54), perbaikan UI/UX `SBS-23` (#56), dan skrip backup/restore `SBS-15` (#57). Tanpa perubahan `server/prisma`, seed, `package*.json`, compose, maupun `nginx.conf`. `client/Dockerfile` hanya menambah build argument `VITE_SHOW_DEMO_ACCOUNTS` (default `true`, daftar akun demo tampil di staging; password tidak ditampilkan).
+
+| | `2c942ad` |
+|---|---|
+| Verifikasi sebelum merge (lokal) | Lihat "Verifikasi `SBS-15`", "Verifikasi `SBS-23`", "Verifikasi `SBS-06`", "Verifikasi `SBS-10`", dan "Verifikasi `SBS-09`". CI tiap PR dan CI `main` hijau (4 job) |
+| Kondisi awal | `616ddbf`, repository bersih, `api`/`web`/`db` `healthy` |
+| Urutan | `merge --ff-only` lebih dulu, karena skrip backup baru tersedia di `2c942ad`. Container yang berjalan belum berubah saat backup diambil |
+| Titik rollback (OPS-05) | `python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>`: 4× `OK`, `sha256sum -c` tiga `OK`, folder `700` dan berkas `600`, password tidak muncul di output. `rowcounts.txt`: 10 `User`, 4 `Thesis`, 0 `Revision`. Tag image `rollback-616ddbf` |
+| Server | `config --quiet`, `build api web`, image `migrate` dari tahap `builder`, `prisma migrate status`: `2 migrations found`, `Database schema is up to date!`. Migration dan seed tidak dijalankan. `up -d --no-build --wait`: `api` dan `web` dibuat ulang, `db` tidak disentuh. Image `migrate` dihapus tanpa `prune` |
+| Probe lewat listener loopback `web` | `/healthz` `200`, `/api/v1/health` `success: true`. Login `admin`, `dosen1`, `mhs1` `200` dengan role sesuai. `GET /users` tanpa sesi `401`, oleh `dosen1` `403`, oleh admin `200` (10 akun, tanpa `passwordHash`). `mhs1`: `supervisor-assignments` `200` (1 entri), `notes` `200` (6 catatan), `guidance-card` `200` dengan field `correctsNoteId`, `revisions` `200` (0 revisi). Bundle JS memuat "Catatan Sesi", "Kelola Pengguna", "Unggah Revisi", dan "Langkah berikutnya" |
+| Volume upload `sbs_uploads` | `mhs1` mengunggah satu PDF sintetis (`uji-staging-sbs09.pdf`, `201`, versi 1). `dosen1` mengunduhnya (`200`, `application/pdf`, isi identik); tanpa sesi `401`. Berkas ada di volume sebagai milik `node` dan SHA-256-nya tetap sama setelah `api` di-restart. Revisi uji ini sengaja dibiarkan sebagai data staging |
+| Log `api` (300 baris) | Tanpa password database, password seed, `JWT_SECRET`, `DATABASE_URL`, cookie sesi, maupun error |
+| Smoke test domain tanpa kredensial | 01:41 UTC: `tls` (TLSv1.3, berlaku sampai 17 Feb 2027), `redirect-https`, dan `akses-staging` (terkunci Basic Auth) PASS; 10 pemeriksaan lain `SKIP` karena butuh Basic Auth |
+| Smoke test domain dengan kredensial | 02:04 UTC (Project Owner, `--prompt-secrets`): 13 PASS, 0 FAIL, 0 SKIP. Cookie sesi `HttpOnly`, `SameSite=Lax`, `Secure`; header keamanan lengkap (SEC-03) |
+| Browser | Project Owner mengunduh revisi uji sebagai pengguna staging: berhasil. PDF terbuka kosong, sesuai isinya (PDF sintetis tanpa halaman) |
+| Kebersihan | Tag `rollback-390486b` dihapus per tag tanpa `prune`; tersisa `rollback-616ddbf` dan `rollback-bc4a0a4`. Lima dump `pg_dump` lama dihapus sesuai retensi §9; tersisa backup skrip rilis ini dan dua dump terbaru. Disk 35% terpakai |
+
+### Verifikasi `SBS-15`: backup dan restore database serta volume upload (10 Desember 2026, lokal)
+
+- **Perubahan:** `infra/backup_restore.py` (perintah `backup` dan `restore`), `infra/test_backup_restore.py`, `.gitignore` (`*.tar`, `sbs-backup-*/`), dan `deployment.md` §7 langkah 1 serta §9. Tidak ada perubahan aplikasi, schema, atau migration.
+- **Perbaikan saat review PR #57:**
+  - Jumlah baris kini dihitung sebelum dump dan sesudah arsip upload. Bila berbeda, backup dibatalkan dengan pesan `data berubah selama backup`. Sebelumnya jumlah baris diambil setelah dump, sehingga penulisan di antaranya membuat restore gagal palsu.
+  - `pg_restore` memakai `--single-transaction`, sehingga restore yang gagal dibatalkan seluruhnya, termasuk pada `--force-nonempty`.
+  - Pola arsip backup masuk `.gitignore`.
+  - `deployment.md`: §7 langkah 1 memakai skrip ini (sebelumnya `pg_dump` manual tanpa volume upload). §9 kini memuat peringatan data pribadi, penjelasan konsistensi, batas `--force-nonempty`, verifikasi `prisma migrate status`, langkah pembersihan yang benar, dan prosedur pemulihan production (§9.4).
+  - Langkah pembersihan lama (`stop` lalu `docker volume rm`) gagal dengan `volume is in use`. Diganti `down` tanpa `-v`, lalu `docker volume rm`.
+- **Lingkungan:** Linux, Docker Compose. Dua project khusus uji: `sbs-bk-src` (port `18080`) dan `sbs-bk-restore` (port `18081`), dibangun dari commit ini. Migration dan seed dijalankan dengan image `migrate` seperti §7. Project server dan database development tidak disentuh.
+- **Data:** seed sintetis, ditambah 2 berkas PDF sintetis yang diunggah `mhs1` lewat API (`POST /theses/:id/revisions`) dan 1 berkas penanda `penanda-sbs15.txt` yang ditulis langsung ke volume upload.
+
+**Persistensi volume (`restart` dan `up -d --force-recreate`).** Sidik data diambil sebelum dan sesudah, berupa jumlah baris tiap tabel dan SHA-256 tiap berkas di `/app/storage/revisions`:
+
+```text
+== sbs-bk-src: baris
+AuthSession=2 GuidanceSchedule=9 GuidanceScheduleEvent=26 LecturerNote=6 Revision=2 SubmissionDecision=5 SupervisorAssignment=4 Thesis=4 ThesisStageHistory=10 TitleSubmission=8 User=10 _prisma_migrations=2
+== sbs-bk-src: berkas upload
+60da46138c6c715c  ./penanda-sbs15.txt
+17fb5d267f8fdb7d  ./rev_1796865769715_fdc381fb-5d78-4d9e-bd9e-17bcbda43251.pdf
+18eb2421c1a9a377  ./rev_1796865769735_b965fba9-0c8b-4ed6-bd6b-f459a959011e.pdf
+restart: identik
+force-recreate: identik
+```
+
+Unduhan lewat API sebagai `dosen1` setelah recreate sama dengan berkas asli (`17fb5d26…` dan `18eb2421…`).
+
+`docker compose -p sbs-bk-src down` (tanpa `-v`) lalu `up -d --wait`, pada project uji yang disiapkan ulang dengan data yang sama: `down` menghapus 5 objek (3 container dan 2 network), kedua volume tetap ada, dan sidik data sesudah `up` identik (`down + up: identik`).
+
+**Backup:**
+
+```text
+python3 infra/backup_restore.py backup --project sbs-bk-src --dest <folder-di-luar-repo>
+OK   dump database -> database.dump
+OK   arsip volume upload -> uploads.tar
+OK   jumlah baris tabel -> rowcounts.txt
+OK   checksum -> SHA256SUMS
+Backup selesai: <folder-di-luar-repo>/sbs-backup-20261210T012328Z
+```
+
+- Permission folder `700`, keempat berkas `600`. `sha256sum -c SHA256SUMS` menghasilkan tiga `OK`.
+- `tar -tvf uploads.tar` berisi 2 PDF revisi dan `penanda-sbs15.txt`.
+- Password database tidak muncul di output backup maupun restore (`grep` terhadap nilai password: 0 baris).
+
+**Restore ke project baru (volume baru):**
+
+```text
+python3 infra/backup_restore.py restore --project sbs-bk-restore --from <folder-backup>
+OK   checksum database.dump
+OK   checksum uploads.tar
+OK   checksum rowcounts.txt
+OK   database dipulihkan
+OK   berkas upload dipulihkan
+OK   AuthSession: sumber=4 hasil restore=4
+...
+OK   Revision: sumber=2 hasil restore=2
+...
+OK   _prisma_migrations: sumber=2 hasil restore=2
+Restore selesai ke project 'sbs-bk-restore'; checksum dan jumlah baris cocok.
+```
+
+Seluruh 12 tabel `OK`. Hasil pemeriksaan project hasil restore:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| SHA-256 ketiga berkas upload | Identik dengan sumber, pemilik `node` (uid `1000`) |
+| `npx prisma migrate status` (image `migrate`, network `sbs-bk-restore_internal`) | `2 migrations found`, `Database schema is up to date!` |
+| `docker compose -p sbs-bk-restore ps` | `db`, `api`, `web` `healthy` |
+| `smoke_test.py --base-url http://127.0.0.1:18081` | `11 PASS, 0 FAIL, 2 SKIP` (login tiga role PASS; `SKIP` = `tls` dan `redirect-https` karena HTTP lokal) |
+| Unduh revisi v1 dan v2 sebagai `dosen1` | Identik dengan unduhan dari project sumber |
+| `logs --tail=8 api` | `[sbs-api] Listening on 0.0.0.0:3000 (production)`, tanpa error |
+
+**Kasus negatif:**
+
+| Kasus | Hasil |
+|---|---|
+| Restore kedua ke `sbs-bk-restore` yang sudah berisi | Exit `1`: `target project 'sbs-bk-restore' sudah berisi data (12 tabel, 4 entri upload); restore dibatalkan` |
+| Satu byte `database.dump` diubah | Exit `1`: `checksum tidak cocok: database.dump`, tidak ada volume project uji yang dibuat |
+| `--dest` di dalam repository | Exit `2`: `folder backup tidak boleh berada di dalam folder repository`, folder tidak dibuat |
+| Jumlah baris berubah selama backup | Ditolak, folder dihapus (unit test `test_backup_fails_when_rowcounts_change_during_backup`) |
+| `--force-nonempty` ke target berisi | Exit `0`, jumlah baris cocok. Berkas `berkas-lama.txt` yang tidak ada di backup tetap tertinggal di volume, sesuai peringatan §9.2 |
+
+**Gate:**
+- `python3 -m unittest discover -s infra -p 'test_*.py'`: 27 test OK, termasuk 17 test `test_backup_restore.py` (3 baru).
+- Pembersihan: `down` tanpa `-v` untuk kedua project, `docker volume rm` keempat volume `sbs-bk-*`, `docker image rm` image uji, dan folder backup uji dihapus. Tidak tersisa container, volume, atau image `sbs-bk-*`.
+- **Belum dilakukan:** backup di server. Dijalankan dengan skrip ini sebagai langkah 1 rilis berikutnya (`deployment.md` §7, `SBS-14`).
+
+**Uji awal oleh pengembang (9 Desember 2026, Windows, Docker Desktop).** Backup project `sbs-local` lalu restore ke `sbs-restore-test`: checksum dan jumlah 12 tabel cocok, restore kedua ke target berisi ditolak, smoke test hasil restore `11 PASS, 0 FAIL, 2 SKIP` sebelum dan sesudah `up -d --force-recreate`, dan `_prisma_migrations` berisi 2 migration selesai. Volume upload saat itu kosong (`Revision` = 0), sehingga restore berkas baru terbukti pada uji Linux di atas. Unit test di Windows: 14 test OK (`skipped=1`, test permission yang hanya berjalan di POSIX).
+
+### Verifikasi `SBS-23`: perbaikan UI/UX menyeluruh desktop dan mobile (10 Desember 2026, lokal)
+
+- **Perubahan:** frontend (`client/`), ditambah satu field baru `correctsNoteId` per catatan pada respons `GET /theses/:id/guidance-card` (CLR-010, api-contract §4). Tidak ada perubahan schema, migration, RBAC, atau aturan bisnis. Rinciannya ada di [`frontend-components.md`](frontend-components.md), dan alur demonya di [`demo-e2e.md`](demo-e2e.md).
+  - Yang dipertahankan sebagai ciri khas: warna hijau dan sidebar pill yang melebar saat hover. Geometri sidebar dibuat tetap, sehingga ikon tidak lagi melompat dan label tidak terpotong selama animasi. Sidebar juga melebar saat fokus keyboard, punya tombol kunci untuk perangkat tanpa hover, dan menampilkan badge jumlah hal yang perlu ditindaklanjuti.
+  - Mobile: bar atas sticky (menu, judul halaman, avatar) + drawer hijau; kanvas putih hanya dipakai di desktop.
+  - Form dan detail dibuka dari tombol ke `Sheet` (panel kanan di desktop, bottom sheet di mobile). Aksi destruktif atau final memakai `ConfirmDialog`, sukses memakai toast dengan tautan langkah berikutnya, dan `window.confirm` tidak dipakai lagi.
+  - Dashboard tiap role punya panel "Langkah berikutnya"/"Perlu tindakan", dan halaman saling terhubung lewat deep link (`?open=`, `?thesis=`, `?assign=`, `?tab=`).
+  - `DataTable` menjadi daftar kartu berlabel di bawah 768 px. UUID dan enum mentah tidak lagi tampil. Log progres mahasiswa diringkas dan bisa difilter.
+  - `SBS-07`: tabel Riwayat Pengajuan di `/app/judul` tidak lagi memecah judul per beberapa huruf di 375 px (temuan Verifikasi `SBS-06`).
+  - **Lihat Catatan** pada sesi yang sudah selesai di halaman Jadwal (mahasiswa dan dosen) kini membuka dialog berisi catatan sesi itu beserta koreksinya, tanpa berpindah ke halaman Catatan Dosen. Masukan Project Owner saat mencoba di dev server.
+  - Form **Buat Koreksi** kini otomatis menautkan sesi dan berkas revisi dari catatan yang dikoreksi (dosen masih dapat mengubahnya). Sebelumnya tautan itu kosong, sehingga koreksi atas catatan sesi tidak muncul di baris sesi tersebut pada kartu bimbingan, dan yang tercetak hanya catatan lama yang sudah diralat. Koreksi yang sudah tersimpan tanpa tautan tidak berubah.
+  - Kartu bimbingan menempatkan koreksi di sesi catatan aslinya walaupun koreksi tidak menautkan jadwal (termasuk koreksi berantai), memberi label "Koreksi", dan mencoret catatan yang sudah diralat ("diralat"). Respons `GET /theses/:id/guidance-card` kini membawa `correctsNoteId` per catatan (tambahan field, tercatat di CLR-010 dan api-contract §4). Data seed `mhs1` (koreksi tanpa tautan jadwal) kini juga tampil benar di kartu.
+  - Timeline tahap menampilkan pemicu setiap tahap (CLR-002), misalnya "Sejak sesi bimbingan pertama selesai" dan "Sejak berkas revisi pertama diunggah; bimbingan tetap berlanjut".
+- **Temuan dan perbaikan di luar tampilan:**
+  - `client/vite.config.ts` memanggil `loadEnv` pada `.env` root, sehingga `NODE_ENV=development` di file itu ikut ke build lokal dan bundle memakai React development (1.098 kB). Kini `.env` root hanya dibaca saat `vite serve`; build lokal menjadi 676,5 kB (gzip 209,1 kB), dibanding `main` 619,7 kB (gzip 189,6 kB). Image Docker dan CI tidak terdampak karena `.env` tidak ada di sana. Peringatan chunk di atas 500 kB sudah ada sejak `main`; code splitting per route belum dikerjakan.
+  - `FormField`: hint dan tanda bintang wajib sebelumnya ikut menjadi nama aksesibel field (mis. "Password * Minimal 8 karakter"). Hint kini dihubungkan lewat `aria-describedby`, bersama pesan error.
+  - Rekaman video perjalanan menunjukkan toast "Peninjauan dimulai" menutupi tombol Setujui/Tolak di footer panel selama beberapa detik. Selama `Sheet`/`Dialog` terbuka, toast kini berpindah ke atas layar (mobile) atau ke kiri panel (desktop).
+  - `VITE_SHOW_DEMO_ACCOUNTS` (build argument `client/Dockerfile`) mengatur daftar akun demo di halaman login; lihat [`deployment.md`](deployment.md).
+- **Temuan code review atas seluruh perubahan PR (sudah diperbaiki):**
+  - Pengajuan judul: bila draf tersimpan (baru atau diubah) tetapi pengiriman gagal, halaman tidak memuat ulang, sehingga mahasiswa melihat data lama atau mendapat `409` saat mencoba lagi. Kini halaman dimuat ulang saat panel ditutup.
+  - Kartu bimbingan: catatan yang dikoreksi oleh koreksi di sesi lain tidak bertanda "diralat". Tanda kini dihitung dari seluruh kartu; dialog Catatan Sesi juga menandai "Sudah dikoreksi".
+  - Tab Jadwal dan tampilan Skripsi & Pembimbing berpindah sendiri saat jumlah badge disegarkan. Tab bawaan kini dipilih sekali.
+  - Pengajuan Judul dan Monitoring Progres (admin): kartu statistik mengubah filter lewat URL tanpa kembali ke halaman 1, sehingga daftar bisa kosong tanpa pagination. Kini kembali ke halaman 1.
+  - "Perlu tanggapan" dan badge dosen: sesi terkonfirmasi yang terlewat bisa tergeser oleh 50 jadwal mendatang karena server mengurutkan terbaru lebih dulu. Kini hanya sesi yang waktunya sudah lewat yang diambil (`to=<sekarang>`, maks. 100).
+  - Halaman dosen dengan `?thesis=` yang tidak ada di daftar bimbingan diam-diam menampilkan mahasiswa lain dan bisa membuka form catatan untuknya. Kini tampil pemberitahuan dan form tidak dibuka.
+  - Dialog Catatan Sesi menawarkan "Tulis Catatan Sesi" untuk skripsi yang sudah selesai atau dihentikan; kini hanya untuk skripsi aktif.
+  - Toast: toast baru memulai ulang timer toast lain; kini tidak.
+  - Form catatan: sesi atau berkas tertaut di luar 100 opsi terbaru terbaca "Tidak menautkan" padahal tetap dikirim; kini tetap ditampilkan sebagai opsi.
+  - Tidak diubah: penentu pengusul usulan ganti waktu masih memuat detail setiap jadwal berstatus usulan saat badge disegarkan. Jumlahnya kecil (hanya jadwal yang sedang diusulkan) dan tidak memengaruhi kebenaran data.
+- **Gate aplikasi:**
+  - `npm run typecheck`, `npm run lint`, dan `npm run build` lulus.
+  - `npm test --workspace=server` lulus `226/226` dan `npm run test:db --workspace=server` lulus `289/289`, termasuk `database/integrity.test.ts`.
+  - Self-test Python (`.github/scripts/`, `infra/`) lulus. Hygiene scan dengan denylist host (berkas terlacak dan seluruh riwayat) dan `gitleaks git` (170 commit): bersih. Tanpa BOM, CRLF, atau atribusi AI pada 100 berkas yang berubah.
+- **Audit tampilan (Playwright + Brave headless, dev server + PostgreSQL lokal dengan seed sintetis):**
+
+  | Pemeriksaan | Cakupan | Hasil |
+  |---|---|---|
+  | Scroll horizontal, UUID/enum mentah, teks di bawah 12 px, target sentuh di bawah 40 px (375 px) | 3 role × 1280/768/375 px, login, kartu bimbingan | 0 temuan |
+  | axe-core (serious/critical) | Halaman yang sama | 0 pelanggaran |
+  | Interaksi | `Sheet` (panel kanan/bottom sheet, focus trap, Esc, scroll lock, fokus kembali, peringatan form terisi, footer terlihat), `ConfirmDialog` dengan alasan wajib, `Tabs` dengan panah, deep link `?open=upload`, sidebar dengan Tab dan `aria-current` | 31/31 lulus |
+  | Animasi sidebar (sampel tiap frame) | Buka dan tutup | Posisi ikon tetap (selisih 0 px), lebar tanpa overshoot, buka 233 ms / tutup 217 ms, 0 frame label terpotong, langsung tanpa animasi saat `prefers-reduced-motion` |
+  | Cetak kartu bimbingan | `page.pdf` A4 | 8 sesi dalam 2 halaman, tanpa elemen navigasi |
+  | Judul di Riwayat Pengajuan (`SBS-07`) | `mhs1`, 375 dan 1280 px | Judul utuh dalam 2 baris (lebar 275 px dan 346 px), tanpa scroll horizontal |
+
+  Tinggi halaman yang paling panjang sebelumnya (1280/375 px): Progres mahasiswa 4.289/7.080 px menjadi 1.642/2.550 px; Jadwal mahasiswa 2.511/3.519 px menjadi 2.026/2.560 px.
+- **Uji perjalanan tiga role** (naskah [`demo-e2e.md`](demo-e2e.md), `mhs3` → `admin` → `dosen2`, dimulai dari dashboard, badge, atau toast tanpa mengetik URL): 11/11 langkah lulus di 1280 px dan 375 px, tanpa error konsol. Waktu sesi uji digeser ke masa lalu langsung di database dev sebelum langkah 7, karena sesi baru bisa ditandai selesai setelah waktunya lewat.
+
+  | Langkah | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | Klik (1280 px) | 2 | 4 | 2 | 2 | 3 | 3 | 5 | 3 | 7 | 2 | 0 |
+  | Klik (375 px) | 2 | 4 | 2 | 2 | 3 | 3 | 5 | 3 | 9 | 2 | 0 |
+
+- **Dialog Catatan Sesi** (`mhs1` dan `dosen1`, 1280 dan 375 px): 32/32 lulus. Dialog hanya menampilkan catatan sesi yang diklik (2 catatan: catatan sesi dan koreksinya), muat di layar, tertutup dengan Esc dan mengembalikan fokus ke tombol, menampilkan keadaan kosong untuk sesi tanpa catatan, dan untuk dosen menyediakan tautan tulis catatan dengan sesi tertaut. Tanpa error konsol.
+- **Kartu bimbingan dan timeline** (`mhs1`, 1280 dan 375 px, termasuk mode cetak): 19/19 lulus. Label "Koreksi" dan catatan "(diralat)" yang dicoret tampil di layar dan di PDF A4 (2 halaman), pemicu tahap tampil, tanpa scroll horizontal dan tanpa teks di bawah 12 px. `database/monitoring.test.ts` mencakup koreksi tanpa tautan jadwal, koreksi berantai, koreksi yang menautkan jadwal lain, dan koreksi atas catatan tanpa jadwal.
+- **Perbaikan temuan review** (`mhs3`, `dosen1`): 13/13 lulus. Pengiriman judul yang digagalkan lewat `page.route` lalu panel ditutup menampilkan draf yang tersimpan; `?thesis=` di luar daftar menampilkan pemberitahuan tanpa membuka form; sesi terkonfirmasi yang waktunya digeser ke masa lalu masuk "Perlu tanggapan" dan badge; tab pilihan pengguna tidak berpindah.
+- **Uji ulang penuh setelah semua perubahan:** audit tampilan 75 kombinasi halaman × viewport 0 temuan, axe 0 pelanggaran, interaksi 31/31, animasi sidebar sama (ikon 0 px, buka 233 ms, tutup 217 ms, 0 frame label terpotong), `SBS-07` judul 2 baris, regresi `SBS-06` 50/50 dan `SBS-10` 41/41, uji perjalanan 11/11 di 1280 dan 375 px. Database dev dipulihkan dari snapshot setelah setiap suite yang menulis.
+- **Tautan koreksi** (`dosen1`, 1280 px): 8/8 lulus. Form koreksi atas catatan sesi terisi sesi yang sama dengan keterangan "Mengikuti catatan yang dikoreksi", koreksi tersimpan dengan tautan sesi, tampil di baris sesi pada kartu bimbingan, dan tampil tepat sekali di dialog Catatan Sesi. Penandaan koreksi di kartu: lihat butir Kartu bimbingan di atas.
+- **Regresi alur tulis lewat UI baru:** suite `SBS-06` (kelola pengguna dan penetapan pembimbing, termasuk CLR-013, email ganda, alasan penggantian, riwayat, dan bottom sheet 375 px) lulus 50/50. Suite `SBS-10` (catatan bertaut revisi dan sesi, koreksi, batas 5.000 karakter, filter tanggal terbalik, skripsi dihentikan baca-saja, mahasiswa dan admin baca-saja, pagination) lulus 41/41 di 1280 px dan 375 px.
+- **Data uji:** dihapus setelah setiap suite (akun uji, assignment, catatan, revisi, dan berkasnya). Database dev dipulihkan dari snapshot setelah uji perjalanan. `pg_restore` membuat ulang index dengan urutan berbeda dari migration, sehingga satu test `title-submission.test.ts` melaporkan constraint lain (`Thesis_one_open_per_student`, bukan `Thesis_sourceSubmissionId_key`) karena insert-nya melanggar keduanya. Index pada empat tabel dibangun ulang dengan urutan migration, lalu `test:db` lulus `289/289`. Ini hanya memengaruhi database dev setelah restore, bukan kode atau migration. Screenshot dan video dilampirkan di PR, tidak disimpan di repository.
+
 ### Verifikasi `SBS-06`: kelola pengguna dan penetapan pembimbing (9 Desember 2026, lokal)
 
 - **Perubahan (PR #54):**

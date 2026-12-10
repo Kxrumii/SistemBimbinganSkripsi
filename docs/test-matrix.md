@@ -98,7 +98,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | F9-02 | Tanpa aktivitas (CLR-009) | Field `lastActivityAt`, `isInactive`, `completedGuidanceSchedules` di daftar, detail, dan dashboard mahasiswa | A, D, M | P | Nilai sesuai aktivitas terakhir (event jadwal, riwayat tahap, pembuatan) dan jumlah sesi `COMPLETED` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F9-03 | Tanpa aktivitas (CLR-009) | Dashboard `inactiveTheses` / `inactiveStudents` | A, D | P | Sama dengan total `GET /theses?inactive=true` dalam scope role | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F9-04 | Tanpa aktivitas (CLR-009) | `inactive` bernilai selain `true` | A | N | `400 VALIDATION_ERROR` + `details` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
-| F10-01 | Kartu bimbingan (CLR-010) | Kartu skripsi dengan 8 sesi selesai | M | P | Sesi `COMPLETED` urut waktu dengan aktor penanda selesai dan catatan tertaut; jadwal lain tidak ikut; `fulfilled: true` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
+| F10-01 | Kartu bimbingan (CLR-010) | Kartu skripsi dengan 8 sesi selesai | M | P | Sesi `COMPLETED` urut waktu dengan aktor penanda selesai dan catatan tertaut, termasuk koreksi tanpa tautan jadwal (juga berantai) dengan `correctsNoteId`; koreksi yang menautkan jadwal lain tetap di jadwalnya; koreksi atas catatan tanpa jadwal tidak ikut; jadwal lain tidak ikut; `fulfilled: true` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F10-02 | Kartu bimbingan (CLR-010) | Kurang dari 8 sesi | A | P | `fulfilled: false` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F10-03 | Kartu bimbingan (CLR-010) | Akses di luar scope, tanpa sesi, ID/query tidak valid | A, D, M | N | Dosen lain dan mahasiswa lain → `404`; tanpa sesi → `401`; ID bukan UUID atau query asing → `400` | SBS-22, `database/monitoring.test.ts` | Lulus (otomatis) |
 | F10-04 | Kartu bimbingan (CLR-010) | Tampilan cetak | A, D, M | P | Sidebar dan tombol tersembunyi saat print, kolom "Paraf" tersedia | SBS-22, `docs/testing.md` (Playwright) | Lulus (manual) |
@@ -118,7 +118,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | SEC-02 | Error `500` di production | `500 INTERNAL_ERROR` dengan pesan generik, tanpa stack trace atau secret di response dan log | `health.test.ts` | Lulus (otomatis) |
 | SEC-09 | Kesalahan body dari klien: JSON rusak, body > 1 MB, `Content-Encoding` tidak didukung | `400 VALIDATION_ERROR` + `details` field `body`, tidak dicatat sebagai error server | `health.test.ts` | Lulus (otomatis) |
 | SEC-10 | Kode error di luar kontrak atau status yang tidak cocok dipakai di server | Gagal `typecheck`; daftar kode sama persis dengan `api-contract.md` §1 | `appError.test.ts` | Lulus (otomatis) |
-| SEC-03 | Header keamanan (`helmet`, Nginx) | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada | Manual di domain | Belum diuji |
+| SEC-03 | Header keamanan (`helmet`, Nginx) | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada | `smoke_test.py` pemeriksaan `header-keamanan` (juga CSP `script-src 'self'`); `testing.md` "Deploy manual `SBS-14`: `main` `2c942ad`" | Lulus (manual, domain) |
 | SEC-04 | IP klien di belakang rantai proxy production | IP publik klien, prefix `X-Forwarded-For` palsu diabaikan | `health.test.ts` | Lulus (otomatis) |
 | SEC-05 | Data seed | Hanya data sintetis `seed.example.test` | `database/integrity.test.ts` | Lulus (otomatis) |
 | SEC-06 | XSS tersimpan: judul, abstrak, catatan, topik jadwal, dan nama file berisi `<script>`/`<img onerror>` | Ditampilkan sebagai teks, tidak dieksekusi | Per PR fitur `SBS-07`–`SBS-10`, E2E. `SBS-07`: `database/title-submission.api.test.ts` (judul tersimpan dan dikembalikan apa adanya sebagai JSON). UI dirender React sebagai teks (SEC-01). `SBS-09`: nama berkas `<img src=x onerror=alert(1)>.pdf` dan ringkasan `<script>` tampil sebagai teks di halaman revisi, tanpa dialog (`testing.md` "Verifikasi `SBS-09`"). `SBS-10`: catatan berisi `<img src=x onerror=alert(1)>` dan `<script>` tampil sebagai teks di halaman catatan dan di cuplikan koreksi, tanpa dialog (`testing.md` "Verifikasi `SBS-10`") | Belum diuji (bagian API `SBS-07` serta UI `SBS-09` dan `SBS-10` lulus) |
@@ -143,3 +143,13 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | SUITE-03 | `npm run test:db` (PostgreSQL 16) | CI job `Database Integration` | Lulus (otomatis) |
 | SUITE-04 | Stack Compose `healthy` dan endpoint lewat Nginx | CI job `Docker Compose Integration` | Lulus (otomatis) |
 | SUITE-05 | End-to-end tiga role lewat browser di domain online | Menunggu fitur `SBS-06`–`SBS-11` dan `SBS-14` | Belum diuji |
+
+## 8. Operasional: persistensi, backup, dan restore (`SBS-15`)
+
+| ID | Skenario | Hasil diharapkan | Bukti | Status |
+|---|---|---|---|---|
+| OPS-01 | Stack Compose penuh di-`restart`, `up -d --force-recreate`, dan `down` (tanpa `-v`) lalu `up` | Jumlah baris tiap tabel dan SHA-256 berkas upload tidak berubah, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" (persistensi volume) | Lulus (manual, lokal) |
+| OPS-02 | Backup database dan volume upload | Folder `700`, berkas `600`, `SHA256SUMS` valid, arsip memuat semua berkas, password tidak tercetak, tanpa `down`/`-v`/`prune` | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |
+| OPS-03 | Restore ke project Compose baru | Checksum dan jumlah baris cocok, berkas upload identik, `prisma migrate status` *up to date*, smoke test login tiga role PASS, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" | Lulus (manual, lokal) |
+| OPS-04 | Restore ke target berisi, checksum rusak, folder tujuan di dalam repository, data berubah selama backup | Ditolak tanpa mengubah target; folder backup setengah jadi dihapus | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |
+| OPS-05 | Backup project server sebelum rilis | `Backup selesai`, folder di luar repository | `testing.md` "Deploy manual `SBS-14`: `main` `2c942ad`" (checksum valid, `700`/`600`, password tidak tercetak) | Lulus (manual, server) |
