@@ -146,8 +146,9 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
 | Volume upload `sbs_uploads` | `mhs1` mengunggah satu PDF sintetis (`uji-staging-sbs09.pdf`, `201`, versi 1). `dosen1` mengunduhnya (`200`, `application/pdf`, isi identik); tanpa sesi `401`. Berkas ada di volume sebagai milik `node` dan SHA-256-nya tetap sama setelah `api` di-restart. Revisi uji ini sengaja dibiarkan sebagai data staging |
 | Log `api` (300 baris) | Tanpa password database, password seed, `JWT_SECRET`, `DATABASE_URL`, cookie sesi, maupun error |
 | Smoke test domain tanpa kredensial | 01:41 UTC: `tls` (TLSv1.3, berlaku sampai 17 Feb 2027), `redirect-https`, dan `akses-staging` (terkunci Basic Auth) PASS; 10 pemeriksaan lain `SKIP` karena butuh Basic Auth |
-| Smoke test domain dengan kredensial | Menunggu dijalankan Project Owner (`--prompt-secrets`) |
-| Kebersihan | Tag `rollback-390486b` dihapus per tag tanpa `prune`; tersisa `rollback-616ddbf` dan `rollback-bc4a0a4`. Disk 35% terpakai |
+| Smoke test domain dengan kredensial | 02:04 UTC (Project Owner, `--prompt-secrets`): 13 PASS, 0 FAIL, 0 SKIP. Cookie sesi `HttpOnly`, `SameSite=Lax`, `Secure`; header keamanan lengkap (SEC-03) |
+| Browser | Project Owner mengunduh revisi uji sebagai pengguna staging: berhasil. PDF terbuka kosong, sesuai isinya (PDF sintetis tanpa halaman) |
+| Kebersihan | Tag `rollback-390486b` dihapus per tag tanpa `prune`; tersisa `rollback-616ddbf` dan `rollback-bc4a0a4`. Lima dump `pg_dump` lama dihapus sesuai retensi §9; tersisa backup skrip rilis ini dan dua dump terbaru. Disk 35% terpakai |
 
 ### Verifikasi `SBS-15`: backup dan restore database serta volume upload (10 Desember 2026, lokal)
 
