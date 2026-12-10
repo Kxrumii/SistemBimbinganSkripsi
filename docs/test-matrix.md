@@ -148,7 +148,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 
 | ID | Skenario | Hasil diharapkan | Bukti | Status |
 |---|---|---|---|---|
-| OPS-01 | Stack Compose penuh di-`restart` lalu `up -d --force-recreate` | Jumlah baris tiap tabel dan SHA-256 berkas upload tidak berubah, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" (persistensi volume) | Lulus (manual, lokal) |
+| OPS-01 | Stack Compose penuh di-`restart`, `up -d --force-recreate`, dan `down` (tanpa `-v`) lalu `up` | Jumlah baris tiap tabel dan SHA-256 berkas upload tidak berubah, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" (persistensi volume) | Lulus (manual, lokal) |
 | OPS-02 | Backup database dan volume upload | Folder `700`, berkas `600`, `SHA256SUMS` valid, arsip memuat semua berkas, password tidak tercetak, tanpa `down`/`-v`/`prune` | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |
 | OPS-03 | Restore ke project Compose baru | Checksum dan jumlah baris cocok, berkas upload identik, `prisma migrate status` *up to date*, smoke test login tiga role PASS, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" | Lulus (manual, lokal) |
 | OPS-04 | Restore ke target berisi, checksum rusak, folder tujuan di dalam repository, data berubah selama backup | Ditolak tanpa mengubah target; folder backup setengah jadi dihapus | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |

@@ -158,6 +158,8 @@ force-recreate: identik
 
 Unduhan lewat API sebagai `dosen1` setelah recreate sama dengan berkas asli (`17fb5d26…` dan `18eb2421…`).
 
+`docker compose -p sbs-bk-src down` (tanpa `-v`) lalu `up -d --wait`, pada project uji yang disiapkan ulang dengan data yang sama: `down` menghapus 5 objek (3 container dan 2 network), kedua volume tetap ada, dan sidik data sesudah `up` identik (`down + up: identik`).
+
 **Backup:**
 
 ```text
