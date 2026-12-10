@@ -155,7 +155,7 @@ export interface ActionableSchedules {
  * - dosen: permintaan baru, usulan ganti waktu dari mahasiswa, dan sesi
  *   terkonfirmasi yang waktunya sudah lewat (perlu ditandai selesai);
  * - mahasiswa: usulan ganti waktu dari dosen.
- * Diambil per status (maks. 50 per status) lalu diurutkan menurut waktu.
+ * Diambil per status (maks. 50, atau 100 untuk sesi terkonfirmasi yang sudah lewat) lalu diurutkan menurut waktu.
  */
 export async function fetchActionableSchedules(user: User): Promise<ActionableSchedules> {
   const reschedules = await withProposers(fetchGuidanceSchedules({ status: 'RESCHEDULE_PROPOSED', pageSize: 50 }));
@@ -166,7 +166,9 @@ export async function fetchActionableSchedules(user: User): Promise<ActionableSc
   if (user.role === 'DOSEN') {
     const [pending, confirmed] = await Promise.all([
       fetchGuidanceSchedules({ status: 'PENDING', pageSize: 50 }),
-      fetchGuidanceSchedules({ status: 'CONFIRMED', pageSize: 50 }),
+      // Server mengurutkan terbaru lebih dulu; batasi ke waktu yang sudah lewat agar sesi
+      // terlewat tidak tergeser oleh jadwal mendatang.
+      fetchGuidanceSchedules({ status: 'CONFIRMED', to: new Date().toISOString(), pageSize: 100 }),
     ]);
     items = [
       ...pending.data.filter((schedule) => !schedule.isOverdue),

@@ -45,7 +45,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (
-            <ToastCard key={toast.id} toast={toast} onDismiss={() => dismiss(toast.id)} />
+            <ToastCard key={toast.id} toast={toast} dismiss={dismiss} />
           ))}
         </AnimatePresence>
       </div>
@@ -53,7 +53,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => void }) {
+function ToastCard({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
+  // `dismiss` stabil (useCallback), sehingga timer tidak dimulai ulang saat toast lain muncul.
+  const onDismiss = useCallback(() => dismiss(toast.id), [dismiss, toast.id]);
   const reduceMotion = useReducedMotion();
   const [paused, setPaused] = useState(false);
   const tone = toast.tone ?? 'success';

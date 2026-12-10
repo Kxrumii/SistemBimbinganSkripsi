@@ -13,7 +13,7 @@ import { RevisionHistory } from './RevisionHistory';
 import { useLatestRevisionVersion } from './useLatestRevisionVersion';
 
 export function DosenRevisiView() {
-  const { list, theses, thesis, select } = useSupervisedThesis();
+  const { list, theses, thesis, select, missingRequested } = useSupervisedThesis();
   const latestVersion = useLatestRevisionVersion(thesis?.id ?? null);
 
   const header = (
@@ -63,7 +63,7 @@ export function DosenRevisiView() {
   return (
     <PageContainer>
       {header}
-      <ThesisPicker theses={theses} value={thesis} onChange={select} />
+      <ThesisPicker theses={theses} value={thesis} onChange={select} missingRequested={missingRequested} />
       {thesis.status !== 'ACTIVE' && (
         <Alert tone="info">
           Skripsi sudah {thesis.status === 'COMPLETED' ? 'selesai' : 'dihentikan'}. Riwayat tetap dapat dilihat dan diunduh.

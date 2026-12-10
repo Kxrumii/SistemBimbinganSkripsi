@@ -26,7 +26,7 @@ import { useSupervisedThesis } from '../bimbingan/useSupervisedThesis';
 
 export function DosenProgresView() {
   const toast = useToast();
-  const { list, theses, thesis, select } = useSupervisedThesis();
+  const { list, theses, thesis, select, missingRequested } = useSupervisedThesis();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const historyHook = useApiData(() => (thesis ? fetchStageHistory(thesis.id) : Promise.resolve(null)), [thesis?.id]);
 
@@ -76,7 +76,7 @@ export function DosenProgresView() {
   return (
     <PageContainer>
       {header}
-      <ThesisPicker theses={theses} value={thesis} onChange={select} />
+      <ThesisPicker theses={theses} value={thesis} onChange={select} missingRequested={missingRequested} />
 
       {thesis.isInactive && thesis.status === 'ACTIVE' && (
         <InactivityNotice

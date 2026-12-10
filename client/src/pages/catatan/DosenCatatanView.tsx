@@ -18,7 +18,7 @@ import { NotesHistory } from './NotesHistory';
 export function DosenCatatanView() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { list, theses, thesis, select } = useSupervisedThesis();
+  const { list, theses, thesis, select, missingRequested } = useSupervisedThesis();
   const [formOpen, setFormOpen] = useState(false);
   const [correcting, setCorrecting] = useState<LecturerNote | null>(null);
   const [scheduleId, setScheduleId] = useState<string | undefined>();
@@ -29,7 +29,8 @@ export function DosenCatatanView() {
   // Deep link `?open=new[&schedule=]` dari tombol "Tulis catatan sesi" di halaman jadwal.
   useEffect(() => {
     if (searchParams.get('open') !== 'new' || !thesis) return;
-    if (writable) {
+    // Jangan buka form untuk mahasiswa lain bila skripsi pada tautan tidak ditemukan.
+    if (writable && !missingRequested) {
       setCorrecting(null);
       setScheduleId(searchParams.get('schedule') ?? undefined);
       setFormOpen(true);
@@ -42,7 +43,7 @@ export function DosenCatatanView() {
       },
       { replace: true },
     );
-  }, [searchParams, setSearchParams, thesis, writable]);
+  }, [searchParams, setSearchParams, thesis, writable, missingRequested]);
 
   const openNew = () => {
     setCorrecting(null);
@@ -97,7 +98,7 @@ export function DosenCatatanView() {
   return (
     <PageContainer>
       {header}
-      <ThesisPicker theses={theses} value={thesis} onChange={select} />
+      <ThesisPicker theses={theses} value={thesis} onChange={select} missingRequested={missingRequested} />
       {!writable && (
         <Alert tone="info">
           Skripsi sudah {thesis.status === 'COMPLETED' ? 'selesai' : 'dihentikan'}, jadi catatan baru tidak dapat ditulis.

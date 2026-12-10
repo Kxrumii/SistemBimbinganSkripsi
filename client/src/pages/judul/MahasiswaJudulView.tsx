@@ -226,6 +226,7 @@ export function MahasiswaJudulView() {
         open={formOpen}
         draft={current?.status === 'DRAFT' ? current : null}
         onClose={() => setFormOpen(false)}
+        onDraftCreated={reload}
         onSaved={(_, submitted) => {
           setFormOpen(false);
           reload();

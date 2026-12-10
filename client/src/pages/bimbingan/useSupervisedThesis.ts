@@ -14,6 +14,9 @@ export function useSupervisedThesis() {
   const theses: ThesisView[] = list.data?.items ?? [];
   const requested = params.get('thesis');
   const thesis = theses.find((item) => item.id === requested) ?? theses[0] ?? null;
+  // `?thesis=` menunjuk skripsi di luar daftar (mis. bimbingan sudah berakhir): halaman
+  // menampilkan skripsi pertama dan memberi tahu, bukan diam-diam berpindah mahasiswa.
+  const missingRequested = Boolean(requested && list.data && thesis?.id !== requested);
 
   const select = useCallback(
     (id: string) =>
@@ -27,5 +30,5 @@ export function useSupervisedThesis() {
     [setParams],
   );
 
-  return { list, theses, thesis, select };
+  return { list, theses, thesis, select, missingRequested };
 }

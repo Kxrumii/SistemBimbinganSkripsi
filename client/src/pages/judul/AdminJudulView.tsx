@@ -57,6 +57,12 @@ export function AdminJudulView() {
   const query = useDebouncedValue(search.trim());
   const [range, setRange] = useState<DateRangeValue>(EMPTY_DATE_RANGE);
   const [page, setPage] = useState(1);
+  // Filter status juga bisa berubah lewat URL (kartu statistik, dashboard): kembali ke halaman 1.
+  const [lastStatus, setLastStatus] = useState(status);
+  if (status !== lastStatus) {
+    setLastStatus(status);
+    setPage(1);
+  }
   const [selected, setSelected] = useState<Submission | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);

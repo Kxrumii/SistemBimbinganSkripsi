@@ -11,6 +11,11 @@ interface CatatanTimelineProps {
   notes: LecturerNote[];
   /** Tombol "Buat Koreksi" hanya tampil bila diisi (dosen pembimbing, skripsi aktif). */
   onCorrect?: (note: LecturerNote) => void;
+  /**
+   * Tandai catatan yang sudah dikoreksi oleh catatan lain di daftar ini. Hanya dipakai bila
+   * daftar memuat seluruh catatan terkait (mis. dialog Catatan Sesi), bukan satu halaman riwayat.
+   */
+  markCorrected?: boolean;
 }
 
 function noteType(note: LecturerNote): { label: string; tone: StatusTone } {
@@ -24,7 +29,10 @@ function snippet(content: string, max = 140): string {
   return content.length > max ? `${content.slice(0, max)}…` : content;
 }
 
-export function CatatanTimeline({ notes, onCorrect }: CatatanTimelineProps) {
+export function CatatanTimeline({ notes, onCorrect, markCorrected = false }: CatatanTimelineProps) {
+  const corrected = markCorrected
+    ? new Set(notes.map((note) => note.correctsNoteId).filter((id): id is string => id !== null))
+    : new Set<string>();
   return (
     <ol className="relative space-y-3">
       {notes.map((note) => {
@@ -46,6 +54,7 @@ export function CatatanTimeline({ notes, onCorrect }: CatatanTimelineProps) {
                     <time dateTime={note.createdAt}>{formatDateTime(note.createdAt)} WIB</time>
                   </p>
                 </div>
+                {corrected.has(note.id) && <StatusBadge tone="neutral" label="Sudah dikoreksi" />}
                 <StatusBadge tone={type.tone} label={type.label} />
               </header>
 

@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { Alert } from '../../components/ui/Alert';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { INACTIVITY_DAYS, stageLabel } from '../../lib/labels';
 import type { ThesisView } from '../../lib/monitoringApi';
@@ -8,10 +9,12 @@ export interface ThesisPickerProps {
   theses: ThesisView[];
   value: ThesisView;
   onChange: (id: string) => void;
+  /** Tautan menunjuk skripsi yang tidak ada di daftar bimbingan (`useSupervisedThesis().missingRequested`). */
+  missingRequested?: boolean;
 }
 
 /** Pemilih mahasiswa bimbingan beserta ringkasan skripsi terpilih. */
-export function ThesisPicker({ theses, value, onChange }: ThesisPickerProps) {
+export function ThesisPicker({ theses, value, onChange, missingRequested = false }: ThesisPickerProps) {
   const id = useId();
   return (
     <section
@@ -47,6 +50,11 @@ export function ThesisPicker({ theses, value, onChange }: ThesisPickerProps) {
         {value.status === 'CANCELLED' && <StatusBadge tone="danger" label="Dihentikan" />}
         {value.isInactive && value.status === 'ACTIVE' && <StatusBadge tone="warning" label={`Tanpa aktivitas > ${INACTIVITY_DAYS} hari`} />}
       </div>
+      {missingRequested && (
+        <Alert tone="warning" className="mt-3">
+          Skripsi pada tautan tidak ada di daftar bimbingan Anda. Yang ditampilkan adalah {value.studentName}; pilih mahasiswa lain bila perlu.
+        </Alert>
+      )}
     </section>
   );
 }

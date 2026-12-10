@@ -44,7 +44,12 @@ export function SkripsiPembimbingPage() {
   const query = useDebouncedValue(search.trim(), 300);
 
   const unassignedCount = counts.skripsi ?? 0;
-  const view: View = (params.get('view') as View | null) ?? (unassignedCount > 0 ? 'unassigned' : 'all');
+  // Tampilan bawaan dipilih sekali (lihat ScheduleBoard): setelah pembimbing terakhir
+  // ditetapkan, daftar tidak berpindah sendiri ke "Semua skripsi".
+  const [defaultView, setDefaultView] = useState<View | null>(null);
+  if (defaultView === null && counts.skripsi !== undefined) setDefaultView(counts.skripsi > 0 ? 'unassigned' : 'all');
+  const viewParam = params.get('view');
+  const view: View = viewParam === 'unassigned' || viewParam === 'all' ? viewParam : (defaultView ?? 'all');
   const setView = (next: View) => {
     setParams(
       (current) => {

@@ -20,10 +20,15 @@ export interface SubmissionFormSheetProps {
   onClose: () => void;
   /** `submitted` true bila pengajuan dikirim untuk ditinjau, false bila hanya disimpan sebagai draf. */
   onSaved: (submission: Submission, submitted: boolean) => void;
+  /**
+   * Dipanggil saat panel ditutup bila draf sudah dibuat di server tetapi `onSaved` tidak terpanggil
+   * (mis. draf tersimpan lalu pengiriman gagal), agar halaman memuat ulang pengajuan aktif.
+   */
+  onDraftCreated?: () => void;
 }
 
 /** Form ajukan judul (judul + abstrak), dibuka dari tombol "Ajukan Judul". */
-export function SubmissionFormSheet({ open, draft, onClose, onSaved }: SubmissionFormSheetProps) {
+export function SubmissionFormSheet({ open, draft, onClose, onSaved, onDraftCreated }: SubmissionFormSheetProps) {
   const [title, setTitle] = useState('');
   const [abstractText, setAbstractText] = useState('');
   const [busy, setBusy] = useState<'draft' | 'submit' | null>(null);
@@ -41,6 +46,11 @@ export function SubmissionFormSheet({ open, draft, onClose, onSaved }: Submissio
     setErrors({});
     setDraftId(draft?.id ?? null);
   }, [open, draft]);
+
+  const close = () => {
+    if (draftId && draftId !== (draft?.id ?? null)) onDraftCreated?.();
+    onClose();
+  };
 
   const trimmedTitle = title.trim();
   const dirty = trimmedTitle !== (draft?.title ?? '') || abstractText.trim() !== (draft?.abstract ?? '');
@@ -76,7 +86,7 @@ export function SubmissionFormSheet({ open, draft, onClose, onSaved }: Submissio
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={draft ? 'Lanjutkan Draf Judul' : 'Ajukan Judul Baru'}
       description="Simpan sebagai draf bila belum siap. Setelah dikirim, judul tidak dapat diubah sampai admin prodi memberi keputusan."
       busy={busy !== null}
@@ -84,7 +94,7 @@ export function SubmissionFormSheet({ open, draft, onClose, onSaved }: Submissio
       onSubmit={onSubmit}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy !== null} className="mr-auto">
+          <Button variant="ghost" onClick={close} disabled={busy !== null} className="mr-auto">
             Batal
           </Button>
           <Button variant="outline" onClick={() => void save(false)} loading={busy === 'draft'} disabled={busy === 'submit'}>

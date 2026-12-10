@@ -86,7 +86,11 @@ export function ScheduleBoard({
   const { counts, refresh: refreshCounts } = useActionCounts();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const tab: TabId = tabParam === 'perlu' || tabParam === 'semua' ? tabParam : (counts.jadwal ?? 0) > 0 ? 'perlu' : 'semua';
+  // Tab bawaan dipilih sekali saat jumlah pertama kali tersedia, agar tab tidak
+  // berpindah sendiri ketika badge disegarkan setelah aksi atau pindah halaman.
+  const [defaultTab, setDefaultTab] = useState<TabId | null>(null);
+  if (defaultTab === null && counts.jadwal !== undefined) setDefaultTab(counts.jadwal > 0 ? 'perlu' : 'semua');
+  const tab: TabId = tabParam === 'perlu' || tabParam === 'semua' ? tabParam : (defaultTab ?? 'semua');
 
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search.trim());

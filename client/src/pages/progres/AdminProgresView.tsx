@@ -71,6 +71,13 @@ export function AdminProgresView() {
   const stage = params.get('stage') ?? 'all';
   const status = params.get('status') ?? 'all';
   const activity = params.get('activity') ?? 'all';
+  // Filter juga bisa berubah lewat URL (kartu statistik, dashboard): kembali ke halaman 1.
+  const filterKey = `${stage}|${status}|${activity}`;
+  const [lastFilterKey, setLastFilterKey] = useState(filterKey);
+  if (filterKey !== lastFilterKey) {
+    setLastFilterKey(filterKey);
+    setPage(1);
+  }
   const setFilter = (key: string, value: string) => {
     setParams(
       (current) => {

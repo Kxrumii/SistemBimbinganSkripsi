@@ -65,6 +65,30 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
     [thesis.id, open],
   );
 
+  // Tautan terpilih yang tidak ada di 100 opsi terbaru (sesi/berkas lama) tetap ditampilkan,
+  // agar pilihan tidak terbaca "Tidak menautkan" padahal tautannya tetap dikirim.
+  const loaded = Boolean(options.data);
+  const extraSchedule =
+    loaded && scheduleId && !options.data!.schedules.some((schedule) => schedule.id === scheduleId)
+      ? {
+          id: scheduleId,
+          label:
+            correcting?.schedule?.id === scheduleId
+              ? `${formatDate(correcting.schedule.scheduledAt)} — ${correcting.schedule.topic}`
+              : 'Sesi dari tautan',
+        }
+      : null;
+  const extraRevision =
+    loaded && revisionId && !options.data!.revisions.some((revision) => revision.id === revisionId)
+      ? {
+          id: revisionId,
+          label:
+            correcting?.revision?.id === revisionId
+              ? `Versi ${correcting.revision.versionNumber} — ${correcting.revision.originalFileName}`
+              : 'Berkas dari tautan',
+        }
+      : null;
+
   const trimmedLength = content.trim().length;
   const tooLong = trimmedLength > CONTENT_MAX;
 
@@ -154,6 +178,7 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
           error={errors.revisionId}
         >
           <option value="">Tidak menautkan berkas</option>
+          {extraRevision && <option value={extraRevision.id}>{extraRevision.label}</option>}
           {options.data?.revisions.map((revision) => (
             <option key={revision.id} value={revision.id}>
               Versi {revision.versionNumber} — {revision.originalFileName}
@@ -170,6 +195,7 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
           error={errors.scheduleId}
         >
           <option value="">Tidak menautkan sesi</option>
+          {extraSchedule && <option value={extraSchedule.id}>{extraSchedule.label}</option>}
           {options.data?.schedules.map((schedule) => (
             <option key={schedule.id} value={schedule.id}>
               {formatDate(schedule.scheduledAt)} — {schedule.topic}

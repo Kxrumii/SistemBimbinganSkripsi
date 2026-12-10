@@ -9,6 +9,7 @@ import { buttonClassName } from '../../lib/buttonStyles';
 import { formatDateTime } from '../../lib/format';
 import type { GuidanceSchedule } from '../../lib/guidanceApi';
 import { fetchThesisLecturerNotes, type LecturerNote } from '../../lib/lecturerNotesApi';
+import { fetchThesis } from '../../lib/monitoringApi';
 import { CatatanTimeline } from '../catatan/CatatanTimeline';
 
 const PAGE_SIZE = 100;
@@ -16,7 +17,9 @@ const MAX_PAGES = 10;
 
 /**
  * Catatan yang tertaut ke satu sesi, ditambah koreksi atas catatan itu (koreksi
- * tidak selalu menyimpan `scheduleId`). API catatan hanya menyaring per tanggal,
+ * tidak selalu menyimpan `scheduleId`). Koreksi yang menautkan sesi lain tetap ikut
+ * di sini agar pembaca sesi ini tahu catatannya sudah diralat; di kartu bimbingan
+ * koreksi semacam itu tampil di sesi yang ditautkannya, dan catatan aslinya bertanda "diralat". API catatan hanya menyaring per tanggal,
  * jadi seluruh catatan skripsi dimuat per 100 lalu disaring di sini.
  */
 async function fetchSessionNotes(thesisId: string, scheduleId: string): Promise<LecturerNote[]> {
@@ -45,7 +48,7 @@ export interface SessionNotesDialogProps {
   schedule: Pick<GuidanceSchedule, 'id' | 'thesisId' | 'topic' | 'scheduledAt'> | null;
   /** Nama pihak lain (pembimbing untuk mahasiswa, mahasiswa untuk dosen). */
   counterpart?: string;
-  /** Dosen pembimbing: tampilkan tombol menulis catatan untuk sesi ini. */
+  /** Dosen pembimbing: tampilkan tombol menulis catatan untuk sesi ini (hanya bila skripsinya masih aktif). */
   canWrite?: boolean;
   onClose: () => void;
 }
@@ -55,6 +58,12 @@ export function SessionNotesDialog({ schedule, counterpart, canWrite = false, on
     () => (schedule ? fetchSessionNotes(schedule.thesisId, schedule.id) : Promise.resolve(null)),
     [schedule?.id, schedule?.thesisId],
   );
+  // Catatan baru hanya untuk skripsi aktif; skripsi selesai/dihentikan bersifat baca-saja.
+  const thesis = useApiData(
+    () => (schedule && canWrite ? fetchThesis(schedule.thesisId) : Promise.resolve(null)),
+    [schedule?.thesisId, canWrite],
+  );
+  const writable = canWrite && thesis.data?.status === 'ACTIVE';
 
   if (!schedule) return null;
 
@@ -70,13 +79,13 @@ export function SessionNotesDialog({ schedule, counterpart, canWrite = false, on
         icon={MessageSquare}
         title="Belum ada catatan untuk sesi ini"
         description={
-          canWrite
+          writable
             ? 'Tulis catatan agar mahasiswa tahu hasil dan tindak lanjut sesi ini.'
             : 'Catatan dari pembimbing untuk sesi ini akan tampil di sini.'
         }
       />
     );
-  else body = <CatatanTimeline notes={notes.data} />;
+  else body = <CatatanTimeline notes={notes.data} markCorrected />;
 
   return (
     <Dialog
@@ -93,11 +102,11 @@ export function SessionNotesDialog({ schedule, counterpart, canWrite = false, on
         <>
           <Link
             to={`/app/catatan?thesis=${thesisParam}`}
-            className={buttonClassName('ghost', 'sm', canWrite ? 'mr-auto' : undefined)}
+            className={buttonClassName('ghost', 'sm', writable ? 'mr-auto' : undefined)}
           >
             Semua catatan
           </Link>
-          {canWrite && (
+          {writable && (
             <Link
               to={`/app/catatan?thesis=${thesisParam}&schedule=${scheduleParam}&open=new`}
               className={buttonClassName('primary', 'sm')}
