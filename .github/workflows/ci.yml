@@ -397,6 +397,75 @@ jobs:
 
           print("Verified port isolation, internal network (Internal=true), and volume mounts.")
           PY
+      - name: Verify migrate service (migration, idempotent seed, status)
+        run: |
+          set -euo pipefail
+          trap 'rm -f "${RUNNER_TEMP}"/sbs-migrate-*.log "${RUNNER_TEMP}"/sbs-counts.sql' EXIT
+          SEED_DEMO_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::${SEED_DEMO_PASSWORD}"
+          export SEED_DEMO_PASSWORD
+          PG_PASSWORD="$(grep '^POSTGRES_PASSWORD=' "${ENV_FILE}" | cut -d= -f2-)"
+          DC="docker compose --env-file ${ENV_FILE} -p ${COMPOSE_PROJECT_NAME} -f compose.yaml"
+          psql_db() { $DC exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -tA'; }
+
+          # 1. migrate hanya ada dengan profile tools, tanpa port host, hanya jaringan internal
+          if $DC config --services | grep -qx migrate; then
+            echo "Service migrate tidak boleh muncul tanpa --profile tools"
+            exit 1
+          fi
+          $DC --profile tools config --services | grep -qx migrate
+          $DC --profile tools config --format json | jq -e '((.services.migrate.ports // []) == []) and (((.services.migrate.networks // {}) | keys) == ["internal"])' > /dev/null
+          echo "Service migrate: hanya dengan profile tools, tanpa port host, hanya jaringan internal."
+
+          # 2. Migration dijalankan dua kali (idempoten)
+          $DC --profile tools build migrate
+          $DC --profile tools run --rm -T migrate </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-1.log"
+          $DC --profile tools run --rm -T migrate </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-2.log"
+
+          # 3. Jumlah baris _prisma_migrations sama dengan jumlah folder migration dan semuanya selesai
+          EXPECTED="$(find server/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)"
+          TOTAL="$(echo 'select count(*) from _prisma_migrations;' | psql_db)"
+          DONE="$(echo 'select count(*) from _prisma_migrations where finished_at is not null and rolled_back_at is null;' | psql_db)"
+          echo "Folder migration=${EXPECTED}, baris _prisma_migrations=${TOTAL}, selesai=${DONE}"
+          test "${EXPECTED}" -gt 0
+          test "${TOTAL}" = "${EXPECTED}"
+          test "${DONE}" = "${EXPECTED}"
+
+          # 4. prisma migrate status melaporkan up to date
+          $DC --profile tools run --rm -T migrate npm exec --workspace=server -- prisma migrate status --schema=prisma/schema.prisma </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-status.log"
+          grep -qi "up to date" "${RUNNER_TEMP}/sbs-migrate-status.log"
+
+          # 5. Seed dua kali; jumlah data tidak berubah
+          cat > "${RUNNER_TEMP}/sbs-counts.sql" <<'SQL'
+          SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;
+          SQL
+          $DC --profile tools run --rm -T migrate npm run db:seed --workspace=server </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-seed-1.log"
+          BEFORE="$(psql_db < "${RUNNER_TEMP}/sbs-counts.sql")"
+          $DC --profile tools run --rm -T migrate npm run db:seed --workspace=server </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-seed-2.log"
+          AFTER="$(psql_db < "${RUNNER_TEMP}/sbs-counts.sql")"
+          USERS="$(echo 'select count(*) from "User";' | psql_db)"
+          echo "Jumlah User setelah seed: ${USERS}"
+          test "${USERS}" -gt 0
+          if [ "${BEFORE}" != "${AFTER}" ]; then
+            echo "Seed tidak idempoten: jumlah baris berubah pada run kedua"
+            exit 1
+          fi
+
+          # 6. Seed menolak berjalan di production tanpa SEED_DEMO_PASSWORD
+          if $DC --profile tools run --rm -T -e SEED_DEMO_PASSWORD= migrate npm run db:seed --workspace=server </dev/null > "${RUNNER_TEMP}/sbs-migrate-refused.log" 2>&1; then
+            echo "Seed seharusnya menolak berjalan tanpa SEED_DEMO_PASSWORD di production"
+            exit 1
+          fi
+          echo "Seed menolak berjalan tanpa SEED_DEMO_PASSWORD (sesuai harapan)."
+
+          # 7. Secret tidak muncul di log migrate
+          cat "${RUNNER_TEMP}"/sbs-migrate-*.log > "${RUNNER_TEMP}/sbs-migrate-all.log"
+          if grep -qF -e "${PG_PASSWORD}" -e "${SEED_DEMO_PASSWORD}" "${RUNNER_TEMP}/sbs-migrate-all.log"; then
+            echo "Secret terdeteksi di log migrate"
+            exit 1
+          fi
+          rm -f "${RUNNER_TEMP}/sbs-migrate-all.log"
+          echo "Log migrate tidak memuat secret."
 
       - name: Collect safe diagnostics on failure
         if: failure()

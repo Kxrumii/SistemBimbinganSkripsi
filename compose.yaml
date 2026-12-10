@@ -75,6 +75,25 @@ services:
       retries: 5
       start_period: 10s
 
+  migrate:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      target: builder
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?schema=public
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+    command: ["npm", "run", "db:migrate:deploy", "--workspace=server"]
+    networks:
+      - internal
+
+
 networks:
   frontend:
     driver: bridge

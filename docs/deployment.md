@@ -175,11 +175,17 @@ Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanp
 
 ---
 
-## 7. Rilis Manual Sementara (sebelum `SBS-21`)
+## 7. Rilis Manual dengan Service `migrate` (`SBS-21`)
 
-> Prosedur ini dipakai sampai service `migrate` dari `SBS-21` tersedia, lalu digantikan olehnya. Image `api` hanya berisi hasil build dan tidak memuat CLI Prisma, sehingga migration dan seed dijalankan dari tahap `builder` di `server/Dockerfile`. Tahap ini memuat dependency lengkap, CLI Prisma, dan source `server/`.
+Image `api` production sengaja tidak membawa CLI Prisma (`devDependency`), sehingga migration tidak dijalankan dari container `api`. Untuk itu `compose.yaml` menyediakan service sekali-jalan **`migrate`**:
 
-Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server, dan network internalnya bernama `<project>_internal`.
+- Dibangun dari `server/Dockerfile` dengan `target: builder` (dependency lengkap, CLI Prisma `7.10.1`, dan source `server/`).
+- Memakai Compose profile `tools`, sehingga tidak ikut berjalan pada `docker compose up -d` biasa.
+- Hanya terhubung ke jaringan `internal` dan tidak mempublikasikan port ke host.
+- `DATABASE_URL` dibentuk dari `.env` dengan host `db:5432`, sama seperti service `api`. `SEED_DEMO_PASSWORD` diteruskan dari environment, sehingga secret tidak muncul di argumen command line maupun log.
+- Perintah bawaan: `npm run db:migrate:deploy --workspace=server`. Perintah lain (seed, status) diberikan saat `run`.
+
+Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server. Image `migrate` dibangun otomatis oleh Compose, jadi tidak perlu `docker build` manual.
 
 1. **Backup dan titik rollback:**
    ```bash
@@ -192,22 +198,30 @@ Semua perintah dijalankan di direktori repository server. `<project>` adalah nam
    ```bash
    git fetch origin && git merge --ff-only origin/main
    docker compose -p <project> build
-   docker build -f server/Dockerfile --target builder -t <project>-migrate:<sha> .
+   docker compose -p <project> --profile tools build migrate
    ```
-3. **Migration dan seed.** `DATABASE_URL` dibentuk dari `.env` dengan host `db`, sama seperti `compose.yaml`. `-e NAMA` tanpa nilai meneruskan variabel dari shell, sehingga secret tidak muncul di command line:
+3. **Migration.** Aman dijalankan berulang: migration yang sudah diterapkan dilewati.
    ```bash
-   set -a; . ./.env; set +a
-   export DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public"
-   docker run --rm --network <project>_internal -e DATABASE_URL <project>-migrate:<sha> npm run db:migrate:deploy --workspace=server
-   docker run --rm --network <project>_internal -e DATABASE_URL -e NODE_ENV=production -e SEED_DEMO_PASSWORD <project>-migrate:<sha> npm run db:seed --workspace=server
+   docker compose -p <project> --profile tools run --rm migrate </dev/null
    ```
-   Seed bersifat idempoten dan hanya membuat akun `@seed.example.test`. Dengan `NODE_ENV=production`, seed menolak berjalan bila `SEED_DEMO_PASSWORD` kosong.
-4. **Jalankan versi baru:** `docker compose -p <project> up -d --no-build`, lalu tunggu `docker compose -p <project> ps` menunjukkan ketiga service `healthy`.
-5. **Verifikasi:** `npx prisma migrate status` (dari image `migrate`) melaporkan *up to date*, lalu jalankan smoke test §6. Setelah itu hapus image `migrate` dengan `docker image rm`. Jangan memakai `prune` pada server bersama.
+4. **Seed (opsional, idempoten).** `NODE_ENV=production` pada service `migrate` membuat seed menolak berjalan bila `SEED_DEMO_PASSWORD` kosong. Isi nilainya di `.env` server atau export di shell sebelum menjalankan:
+   ```bash
+   docker compose -p <project> --profile tools run --rm migrate npm run db:seed --workspace=server </dev/null
+   ```
+   Seed hanya membuat akun `@seed.example.test`.
+5. **Periksa status migration.** Hasil yang diharapkan: *up to date*.
+   ```bash
+   docker compose -p <project> --profile tools run --rm migrate npm exec --workspace=server -- prisma migrate status --schema=prisma/schema.prisma </dev/null
+   ```
+6. **Jalankan versi baru:** `docker compose -p <project> up -d --no-build`, lalu tunggu `docker compose -p <project> ps` menunjukkan ketiga service `healthy`.
+7. **Verifikasi:** jalankan smoke test §6. Jangan memakai `prune` pada server bersama.
 
 **Rollback:** tag ulang image `rollback-<sha-lama>` menjadi `latest`, lalu `docker compose -p <project> up -d --no-build`. Bila migration sudah mengubah data, pulihkan database dari dump langkah 1 dengan `pg_restore --clean`.
 
 > Gunakan `</dev/null` pada `docker compose exec`/`run` di dalam skrip heredoc yang dikirim lewat SSH. Tanpa itu, perintah Docker ikut membaca stdin dan sisa skrip tidak pernah dijalankan.
+
+> **Verifikasi CI:** job `Docker Compose Integration` menjalankan service `migrate` dua kali, memastikan jumlah baris `_prisma_migrations` sama dengan jumlah folder di `server/prisma/migrations`, `prisma migrate status` melaporkan *up to date*, seed idempoten (jumlah data sama setelah dua kali seed), dan seed menolak berjalan tanpa `SEED_DEMO_PASSWORD`.
+
 
 ---
 
