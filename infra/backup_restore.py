@@ -6,7 +6,8 @@ Hanya memakai Python standard library dan perintah `docker compose`.
   backup   Membuat satu folder ber-timestamp berisi:
              database.dump  pg_dump -Fc dari service db
              uploads.tar    arsip tar isi /app/storage/revisions dari service api
-             rowcounts.txt  jumlah baris tiap tabel saat backup (bahan verifikasi restore)
+             rowcounts.txt  jumlah baris tiap tabel saat backup (bahan verifikasi restore);
+                            dihitung sebelum dump dan sesudah arsip, backup dibatalkan bila berbeda
              SHA256SUMS     checksum semua berkas di atas (kompatibel `sha256sum -c`)
   restore  Memulihkan folder backup ke project Compose target, memverifikasi checksum
            dan jumlah baris tabel. Menolak target yang sudah berisi data kecuali
@@ -48,7 +49,8 @@ CHECKSUM_LINE_RE = re.compile(r"^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$")
 
 PSQL_CMD = 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -tA -v ON_ERROR_STOP=1'
 DUMP_CMD = 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'
-RESTORE_CMD = 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error'
+# --single-transaction: restore yang gagal di tengah dibatalkan seluruhnya, bukan setengah jadi.
+RESTORE_CMD = 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error --single-transaction'
 TABLE_COUNT_SQL = "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';"
 ROWCOUNT_SQL = (
     "SELECT table_name, (xpath('/row/c/text()', query_to_xml("
@@ -195,6 +197,10 @@ def backup(target: Target, dest: Path) -> Path:
         raise BackupError("folder backup dengan timestamp yang sama sudah ada; coba lagi") from None
     os.chmod(folder, DIR_MODE)
     try:
+        # Jumlah baris dihitung sebelum dump dan sesudah arsip upload. Bila berbeda, ada penulisan
+        # selama backup sehingga rowcounts.txt tidak mewakili dump; backup dibatalkan.
+        counts_before = psql(target, ROWCOUNT_SQL)
+        parse_rowcounts(counts_before)
         with open_private(folder / DUMP_NAME) as handle:
             run_docker([*target.base, "exec", "-T", "db", "sh", "-c", DUMP_CMD], stdout_file=handle, cwd=target.cwd)
         info(f"OK   dump database -> {DUMP_NAME}")
@@ -206,7 +212,8 @@ def backup(target: Target, dest: Path) -> Path:
             )
         info(f"OK   arsip volume upload -> {UPLOADS_NAME}")
         counts = psql(target, ROWCOUNT_SQL)
-        parse_rowcounts(counts)
+        if parse_rowcounts(counts) != parse_rowcounts(counts_before):
+            raise BackupError("data berubah selama backup; ulangi saat tidak ada penulisan")
         with open_private(folder / ROWCOUNTS_NAME) as handle:
             handle.write((counts + "\n").encode())
         info(f"OK   jumlah baris tabel -> {ROWCOUNTS_NAME}")

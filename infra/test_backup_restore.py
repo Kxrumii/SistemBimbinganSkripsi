@@ -24,9 +24,20 @@ FORBIDDEN = {"down", "-v", "prune", "rm"}
 class FakeDocker:
     """Meniru perintah docker yang dipakai skrip; mencatat semua argumen."""
 
-    def __init__(self, *, tables: int = 0, uploads: int = 0, restored_counts: str = COUNTS, noisy: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        tables: int = 0,
+        uploads: int = 0,
+        restored_counts: str = COUNTS,
+        noisy: bool = False,
+        counts_after_dump: str | None = None,
+    ) -> None:
         self.tables, self.uploads, self.restored_counts = tables, uploads, restored_counts
         self.noisy = noisy
+        # Jumlah baris yang dilaporkan setelah pg_dump berjalan (meniru penulisan selama backup).
+        self.counts_after_dump = counts_after_dump
+        self.dumped = False
         self.calls: list[list[str]] = []
         self.restored = False
         self.fail_on: str | None = None
@@ -38,6 +49,7 @@ class FakeDocker:
             raise b.BackupError("docker gagal (kode 1): uji")
         if "pg_dump" in joined:
             stdout_file.write(b"DUMP-BYTES")
+            self.dumped = True
         elif "tar -C" in joined or " tar " in f" {joined} " and "-cf" in joined:
             stdout_file.write(b"TAR-BYTES")
         elif "pg_restore" in joined:
@@ -52,7 +64,11 @@ class FakeDocker:
             sql = input.decode()
             if "count(*) FROM information_schema" in sql:
                 return f"{self.tables}\n".encode()
-            return (self.restored_counts if self.restored else COUNTS).encode()
+            if self.restored:
+                return self.restored_counts.encode()
+            if self.dumped and self.counts_after_dump is not None:
+                return self.counts_after_dump.encode()
+            return COUNTS.encode()
         return b""
 
 
@@ -101,6 +117,30 @@ class BackupRestoreCase(unittest.TestCase):
         with self.assertRaises(b.BackupError):
             self.make_backup()
         self.assertEqual(list((self.tmp / "out").iterdir()), [])
+
+    def test_backup_fails_when_rowcounts_change_during_backup(self) -> None:
+        self.fake = FakeDocker(counts_after_dump="Thesis|2\nUser|6\n")
+        b.run_docker = self.fake
+        with self.assertRaisesRegex(b.BackupError, "data berubah selama backup"):
+            self.make_backup()
+        self.assertEqual(list((self.tmp / "out").iterdir()), [])
+
+    def test_backup_counts_rows_before_dump(self) -> None:
+        self.make_backup()
+        first_sql = next(i for i, c in enumerate(self.fake.calls) if "psql" in " ".join(c))
+        first_dump = next(i for i, c in enumerate(self.fake.calls) if "pg_dump" in " ".join(c))
+        self.assertLess(first_sql, first_dump)
+
+    def test_restore_is_single_transaction(self) -> None:
+        folder = self.make_backup()
+        for allow in (False, True):
+            self.fake = FakeDocker(tables=3 if allow else 0)
+            b.run_docker = self.fake
+            with contextlib.redirect_stdout(io.StringIO()):
+                b.restore(self.target, folder, allow_nonempty=allow)
+            restore_calls = [" ".join(c) for c in self.fake.calls if "pg_restore" in " ".join(c)]
+            self.assertEqual(len(restore_calls), 1)
+            self.assertIn("--single-transaction", restore_calls[0])
 
     def test_no_destructive_docker_commands_and_no_secret_in_calls(self) -> None:
         folder = self.make_backup()
