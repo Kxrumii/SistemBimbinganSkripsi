@@ -96,8 +96,8 @@ describe('Seed data sintetis', () => {
     await seedDatabase(prisma);
     const afterSecondRun = await countSeedRecords();
     assert.deepEqual(afterSecondRun, before);
-    assert.equal(before.users, 10);
-    assert.equal(before.theses, 4);
+    assert.equal(before.users, 21);
+    assert.equal(before.theses, 10);
   });
 
   it('memenuhi aturan bisnis: satu pengajuan aktif dan satu pembimbing aktif', async () => {
@@ -117,7 +117,7 @@ describe('Seed data sintetis', () => {
 
   it('hanya memakai data sintetis dengan password ter-hash bcrypt', async () => {
     const users = await prisma.user.findMany({ where: { id: { in: Object.values(SEED_IDS.users) } } });
-    assert.equal(users.length, 10);
+    assert.equal(users.length, 21);
     for (const user of users) {
       assert.ok(user.email.endsWith(`@${SEED_EMAIL_DOMAIN}`));
       assert.match(user.passwordHash, /^\$2[aby]\$\d{2}\$/);
@@ -136,6 +136,43 @@ describe('Seed data sintetis', () => {
     assert.equal(cancelEvents, 1);
     const draft = await prisma.titleSubmission.findUniqueOrThrow({ where: { id: SEED_IDS.submissions.mhs6Draft } });
     assert.equal(draft.status, 'DRAFT');
+  });
+
+  it('memakai tanggal relatif: mhs1 aktif, mhs5 tanpa aktivitas lebih dari 30 hari (CLR-009)', async () => {
+    const cutoff = new Date(Date.now() - 30 * 86_400_000);
+    const recentActivity = (thesisId: string) =>
+      Promise.all([
+        prisma.thesisStageHistory.count({ where: { thesisId, changedAt: { gte: cutoff } } }),
+        prisma.guidanceScheduleEvent.count({ where: { schedule: { thesisId }, createdAt: { gte: cutoff } } }),
+        prisma.revision.count({ where: { thesisId, uploadedAt: { gte: cutoff } } }),
+      ]).then((counts) => counts.reduce((sum, count) => sum + count, 0));
+    assert.ok((await recentActivity(SEED_IDS.theses.mhs1)) > 0);
+    assert.ok((await recentActivity(SEED_IDS.theses.azmi)) > 0);
+    assert.equal(await recentActivity(SEED_IDS.theses.mhs5), 0);
+  });
+
+  it('memuat skenario demo: sesi Azmi siap ditandai selesai dan tahap progres terwakili', async () => {
+    const ready = await prisma.guidanceSchedule.findUniqueOrThrow({ where: { id: SEED_IDS.schedules.azmiReadyToComplete } });
+    assert.equal(ready.status, 'CONFIRMED');
+    assert.ok(ready.scheduledAt.getTime() < Date.now());
+    const stages = await prisma.thesis.groupBy({
+      by: ['currentStage'],
+      where: { student: seedUserFilter, status: 'ACTIVE' },
+      _count: { _all: true },
+    });
+    const present = new Set(stages.map((row) => row.currentStage));
+    for (const stage of ['TITLE_APPROVED', 'SUPERVISOR_ASSIGNED', 'GUIDANCE_IN_PROGRESS'] as const) {
+      assert.ok(present.has(stage), stage);
+    }
+    const pendingForAlden = await prisma.guidanceSchedule.count({
+      where: { status: 'PENDING', thesis: { supervisorAssignments: { some: { supervisorId: SEED_IDS.users.alden, endedAt: null } } } },
+    });
+    assert.equal(pendingForAlden, 2);
+    const submissions = await prisma.titleSubmission.findMany({
+      where: { id: { in: [SEED_IDS.submissions.azkiyaDraft, SEED_IDS.submissions.mhs11Submitted] } },
+      select: { status: true },
+    });
+    assert.deepEqual(submissions.map((row) => row.status).sort(), ['DRAFT', 'SUBMITTED']);
   });
 
   it('mewajibkan SEED_DEMO_PASSWORD di production', () => {
