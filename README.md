@@ -72,25 +72,27 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
 
 ### Fitur per Role
 
-Ringkasan dari [matriks RBAC](docs/design/rbac-matrix.md). ✅ berarti semua data; 🔹 berarti hanya data miliknya (mahasiswa) atau mahasiswa bimbingan aktifnya (dosen).
+Ringkasan dari [matriks RBAC](docs/design/rbac-matrix.md).
+
+<img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> bisa, untuk semua data &nbsp;·&nbsp; <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> bisa, hanya data miliknya (mahasiswa) atau mahasiswa bimbingan aktifnya (dosen) &nbsp;·&nbsp; <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> tidak bisa
 
 | Kemampuan | Admin | Dosen | Mahasiswa |
 |---|:---:|:---:|:---:|
-| Login, logout, dan Profil Saya | ✅ | ✅ | ✅ |
-| Kelola akun mahasiswa dan dosen (CLR-015, CLR-017) | ✅ | — | — |
-| Buat, kirim, dan tarik pengajuan judul | — | — | 🔹 |
-| Tinjau lalu setujui atau tolak pengajuan judul | ✅ | — | — |
-| Tetapkan atau ganti dosen pembimbing | ✅ | — | — |
-| Ajukan jadwal bimbingan | — | — | 🔹 |
-| Konfirmasi, tolak, dan tandai selesai jadwal | — | 🔹 | — |
-| Usulkan ganti waktu dan batalkan jadwal | — | 🔹 | 🔹 |
-| Unggah berkas revisi | — | — | 🔹 |
-| Lihat dan unduh berkas revisi | ✅ | 🔹 | 🔹 |
-| Tulis catatan dan koreksi | — | 🔹 | — |
-| Baca catatan dosen | ✅ | 🔹 | 🔹 |
-| Monitoring progres, timeline, dan kartu bimbingan | ✅ | 🔹 | 🔹 |
-| Tandai skripsi selesai | — | 🔹 | — |
-| Hentikan skripsi | ✅ | — | — |
+| Login, logout, dan Profil Saya | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> |
+| Kelola akun mahasiswa dan dosen (CLR-015, CLR-017) | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
+| Buat, kirim, dan tarik pengajuan judul | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Tinjau lalu setujui atau tolak pengajuan judul | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
+| Tetapkan atau ganti dosen pembimbing | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
+| Ajukan jadwal bimbingan | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Konfirmasi, tolak, dan tandai selesai jadwal | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
+| Usulkan ganti waktu dan batalkan jadwal | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Unggah berkas revisi | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Lihat dan unduh berkas revisi | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Tulis catatan dan koreksi | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
+| Baca catatan dosen | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Monitoring progres, timeline, dan kartu bimbingan | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> |
+| Tandai skripsi selesai | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-terbatas.svg" width="14" alt="Ya, terbatas" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
+| Hentikan skripsi | <img src="docs/assets/readme/akses-penuh.svg" width="14" alt="Ya, semua data" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> | <img src="docs/assets/readme/akses-tidak-ada.svg" width="14" alt="Tidak" /> |
 
 ---
 
@@ -262,7 +264,7 @@ SistemBimbinganSkripsi/
 │   ├── test_demo_data.py          # Unit test data demo dengan server API palsu
 │   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
-    ├── assets/readme/             # Screenshot WebP untuk README ini
+    ├── assets/readme/             # Screenshot dan ikon untuk README ini
     ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.2)
     │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
     │   ├── baseline-v1.0/         # Use Case Diagram & ERD asli dari proposal (drawio + png)
