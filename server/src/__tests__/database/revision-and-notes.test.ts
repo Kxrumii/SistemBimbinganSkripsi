@@ -83,13 +83,10 @@ describe('LecturerNote: catatan dosen append-only (ADR-010)', () => {
 
     const reloaded = await prisma.lecturerNote.findUniqueOrThrow({
       where: { id: original.id },
-      include: { corrections: true },
+      include: { correction: true },
     });
     assert.equal(reloaded.content, 'Catatan awal');
-    assert.deepEqual(
-      reloaded.corrections.map((note) => note.id),
-      [correction.id],
-    );
+    assert.equal(reloaded.correction?.id, correction.id);
   });
 
   it('menolak catatan yang mengoreksi dirinya sendiri', async () => {

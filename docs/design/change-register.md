@@ -8,8 +8,9 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 |---|---|---|---|
 | v1.0 | 2026-11-26 | — | Baseline dari proposal (Use Case 15 UC, ERD 11 tabel) |
 | v1.1 | 2026-12-06 | `DCR-001` | Status skripsi `CANCELLED` dan satu skripsi `ACTIVE`/`COMPLETED` per mahasiswa. Gambar ERD dan Use Case tidak berubah |
+| v1.2 | 2026-12-13 | `DCR-002` | Satu koreksi per catatan dosen (index unik `LecturerNote.correctsNoteId`). Gambar ERD dan Use Case tidak berubah |
 
-**Status saat ini: v1.1.** Satu perubahan struktur (`DCR-001`) menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu index. Tidak ada tabel, kolom, relasi, aktor, maupun use case yang ditambah, dihapus, atau diganti. Entri lainnya adalah klarifikasi (CLR).
+**Status saat ini: v1.2.** Dua perubahan struktur: `DCR-001` menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu index; `DCR-002` menambah satu index unik. Tidak ada tabel, kolom, relasi, aktor, maupun use case yang ditambah, dihapus, atau diganti. Entri lainnya adalah klarifikasi (CLR).
 
 Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Proposal Jurusan Teknik Informatika FST UIN Sunan Gunung Djati Bandung (2024), dokumen publik jurusan.
 
@@ -18,6 +19,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | ID | Tanggal | Perubahan | Alasan | Dampak | ADR | Disetujui |
 |---|---|---|---|---|---|---|
 | DCR-001 | 2026-12-06 | `ThesisStatus.CANCELLED`, `sourceEvent` `THESIS_CANCELLED`, partial unique index `Thesis_one_open_per_student` | Skripsi yang dihentikan (ganti judul, undur diri) belum bisa ditutup, dan mahasiswa bisa memiliki dua skripsi aktif | `SBS-22`, `SBS-07`–`SBS-11`; migration baru | ADR-019 | Project Owner |
+| DCR-002 | 2026-12-13 | Index unik `LecturerNote_correctsNoteId_key` | Catatan yang sama bisa dikoreksi berkali-kali, sehingga tidak jelas koreksi mana yang berlaku (temuan gladi `SBS-13`) | `SBS-13`, `SBS-10`; migration baru | ADR-023 | Project Owner |
 
 ### DCR-001 — Penghentian skripsi dan satu skripsi aktif per mahasiswa
 
@@ -51,6 +53,21 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
   - `SBS-22`: struktur, endpoint, dan UI.
   - `SBS-07`: penolakan pengajuan.
   - `SBS-08`–`SBS-10`: helper `assertThesisWritable` sebelum penulisan.
+
+### DCR-002 — Satu koreksi per catatan dosen
+
+- **Celah:** ADR-010 membuat catatan append-only dan ralat ditulis sebagai catatan baru yang merujuk catatan lama. Namun tidak ada batas jumlah koreksi, sehingga satu catatan bisa punya beberapa koreksi yang saling bersaing. Riwayat Catatan Dosen juga dipecah per halaman, jadi dosen tidak tahu bahwa catatan di halaman itu sudah dikoreksi. Ditemukan saat gladi demo `SBS-13` (13 Des 2026).
+- **Perubahan struktur:**
+  - Index unik `LecturerNote_correctsNoteId_key` pada `LecturerNote(correctsNoteId)`. PostgreSQL tidak menganggap `NULL` sama, jadi catatan biasa tidak terbatas.
+  - Di schema Prisma, relasi balik `corrections` (daftar) menjadi `correction` (paling banyak satu).
+  - Diterapkan lewat migration baru; migration lama tidak diubah.
+- **Aturan:**
+  - Satu catatan dikoreksi paling banyak sekali. Koreksi kedua ditolak `409 NOTE_ALREADY_CORRECTED`; index menjadi pengaman terakhir untuk request bersamaan.
+  - Ralat lanjutan dibuat atas koreksinya, sehingga koreksi membentuk rantai A → B → C. Catatan tetap tidak bisa diedit atau dihapus (ADR-010).
+  - `GET`/`POST` `/theses/:id/notes` membawa `latestCorrection` (ujung rantai, lintas halaman dan filter tanggal).
+- **Tampilan:** catatan yang sudah dikoreksi diberi penanda "Sudah dikoreksi" beserta cuplikan koreksi terbarunya. Tombol **Buat Koreksi** berganti menjadi **Ralat Koreksi**, yang membuka form untuk koreksi terbaru.
+- **Diagram:** gambar ERD dan Use Case tidak berubah, karena ERD baseline tidak menggambarkan index dan koreksi sudah ada sebagai `<<extend>>` UC-09.
+- **Implementasi:** `SBS-13`.
 
 ## Klarifikasi (CLR)
 

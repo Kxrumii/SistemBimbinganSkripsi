@@ -65,6 +65,7 @@ Status: **rancangan final SBS-03**, diperbarui v1.1 (`DCR-001`, CLR-007–CLR-01
 | 409 | `THESIS_CANCELLED` | Thesis sudah dihentikan prodi dan baca-saja (`DCR-001`) |
 | 409 | `THESIS_ALREADY_EXISTS` | Mahasiswa sudah memiliki skripsi `ACTIVE`/`COMPLETED` (`DCR-001`) |
 | 409 | `EMAIL_ALREADY_USED` | Email sudah terdaftar |
+| 409 | `NOTE_ALREADY_CORRECTED` | Catatan dosen sudah punya koreksi; ralat dibuat atas koreksi terbarunya (`DCR-002`) |
 | 413 | `FILE_TOO_LARGE` | File > 10.485.760 byte |
 | 415 | `UNSUPPORTED_FILE_TYPE` | Bukan PDF/DOCX valid |
 | 429 | `TOO_MANY_REQUESTS` | Pembatasan percobaan login (jika diterapkan) |
@@ -163,6 +164,12 @@ Validasi file (ADR-011): ekstensi `.pdf`/`.docx`, MIME sesuai, signature/struktu
 | `POST` | `/theses/:id/notes` | DOSEN (S) | UC-09 | Body `{ content, revisionId?, scheduleId?, correctsNoteId? }` |
 
 Tidak ada `PATCH`/`DELETE` untuk catatan (ADR-010). `content` 1–5.000 karakter. ID yang ditautkan harus milik Thesis yang sama.
+
+Koreksi (`DCR-002`):
+
+- Satu catatan dikoreksi paling banyak sekali. Koreksi kedua atas catatan yang sama dibalas `409 NOTE_ALREADY_CORRECTED`, termasuk bila dua request datang bersamaan (index unik `LecturerNote_correctsNoteId_key`).
+- Ralat berikutnya dibuat atas koreksinya, sehingga koreksi membentuk rantai A → B → C.
+- Setiap item `GET` dan respons `POST` membawa `latestCorrection`: ujung rantai koreksi catatan itu (`{ id, content, createdAt, revisionId, scheduleId }`), atau `null` bila belum dikoreksi. Untuk A dan B pada contoh di atas nilainya C, walaupun C berada di halaman lain atau di luar filter tanggal.
 
 ## 8. Modul CRUD utama (syarat minimal 3 CRUD)
 

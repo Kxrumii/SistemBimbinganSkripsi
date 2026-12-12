@@ -9,7 +9,7 @@ import { ListSkeleton } from '../../components/ui/Skeleton';
 import { Toolbar } from '../../components/ui/Toolbar';
 import { useApiData } from '../../hooks/useApiData';
 import { dateRangeParams, EMPTY_DATE_RANGE, isDateRangeInvalid, type DateRangeValue } from '../../lib/dateRange';
-import { fetchThesisLecturerNotes, type LecturerNote } from '../../lib/lecturerNotesApi';
+import { fetchThesisLecturerNotes, type NoteCorrectionTarget } from '../../lib/lecturerNotesApi';
 import { CatatanTimeline } from './CatatanTimeline';
 
 // Lima catatan per halaman agar riwayat tidak memanjang, terutama di layar sempit.
@@ -21,7 +21,7 @@ export interface NotesHistoryProps {
   reloadKey?: number;
   emptyDescription: string;
   emptyAction?: ReactNode;
-  onCorrect?: (note: LecturerNote) => void;
+  onCorrect?: (target: NoteCorrectionTarget) => void;
 }
 
 /**

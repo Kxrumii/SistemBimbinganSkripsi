@@ -182,7 +182,7 @@ export function DosenJadwalView() {
               }
             : undefined
         }
-        searchPlaceholder="Cari topik atau nama mahasiswa..."
+        searchPlaceholder="Cari topik atau mahasiswa..."
         emptyAll={{
           title: 'Belum ada jadwal bimbingan',
           description: 'Permintaan jadwal dari mahasiswa bimbingan akan tampil di sini.',

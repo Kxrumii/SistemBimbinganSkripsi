@@ -1,6 +1,6 @@
-# ERD dan Kamus Data — Versi v1.1
+# ERD dan Kamus Data — Versi v1.2
 
-Dokumen ini adalah kamus data resmi untuk ERD baseline v1.0 ([`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png), sumber [`erd.drawio`](../docs/design/baseline-v1.0/erd.drawio)). Tabel, kolom, tipe, dan relasi di bawah **sama persis** dengan baseline. Versi v1.1 hanya menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu partial unique index (`DCR-001`), yang tidak tergambar di diagram, sehingga gambar ERD tetap. Aturan yang dirinci tanpa mengubah struktur ditandai dengan rujukan CLR dari [`../docs/design/change-register.md`](../docs/design/change-register.md).
+Dokumen ini adalah kamus data resmi untuk ERD baseline v1.0 ([`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png), sumber [`erd.drawio`](../docs/design/baseline-v1.0/erd.drawio)). Tabel, kolom, tipe, dan relasi di bawah **sama persis** dengan baseline. Versi v1.1 hanya menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu partial unique index (`DCR-001`); versi v1.2 menambah satu index unik (`DCR-002`). Keduanya tidak tergambar di diagram, sehingga gambar ERD tetap. Aturan yang dirinci tanpa mengubah struktur ditandai dengan rujukan CLR dari [`../docs/design/change-register.md`](../docs/design/change-register.md).
 
 Target implementasi: PostgreSQL 16 dan Prisma ORM `7.10.1` (`SBS-19`).
 
@@ -226,6 +226,7 @@ CREATE UNIQUE INDEX "Thesis_one_open_per_student"
 Unique biasa (dapat dinyatakan di schema Prisma):
 
 - `User.email`, `User.identityNumber` (nullable unique), `AuthSession.tokenId`, `Thesis.sourceSubmissionId`, `Revision.storedFileName`.
+- `LecturerNote.correctsNoteId` (nullable unique, `DCR-002`): satu koreksi per catatan.
 - `Revision (thesisId, versionNumber)` (ADR-003).
 
 ### Check constraint

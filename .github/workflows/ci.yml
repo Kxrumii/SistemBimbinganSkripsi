@@ -351,6 +351,21 @@ jobs:
               assert data.get("status") == "ok", payload
               assert data.get("service") == "sbs-api", payload
               print("API health response verified:", json.dumps(payload))
+
+          # SBS-13: HTML membawa no-transform (Cloudflare tidak menyisipkan beacon), aset tidak;
+          # header keamanan di API hanya satu salinan (helmet disembunyikan oleh Nginx).
+          security = ("content-security-policy", "referrer-policy", "x-content-type-options", "x-frame-options")
+          def headers(path):
+              with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=10) as res:
+                  return res.headers
+          html = headers("/app/dashboard")
+          assert "no-transform" in (html.get("Cache-Control") or ""), html.get("Cache-Control")
+          api = headers("/api/v1/health")
+          assert api.get("Cache-Control") is None or "no-transform" not in api.get("Cache-Control"), api.get("Cache-Control")
+          for name in security:
+              assert len(api.get_all(name) or []) == 1, (name, api.get_all(name))
+              assert len(html.get_all(name) or []) == 1, (name, html.get_all(name))
+          print("Cache-Control HTML dan header keamanan tunggal terverifikasi")
           PY
           docker compose --env-file "${ENV_FILE}" -p "${COMPOSE_PROJECT_NAME}" -f compose.yaml \
             exec -T db sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" && test "$(psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT 1;")" = "1"'

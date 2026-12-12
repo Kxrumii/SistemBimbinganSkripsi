@@ -20,7 +20,8 @@ export function StatusBadge({ label, tone = 'neutral', className }: StatusBadgeP
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+        // Di kartu mobile label panjang boleh membungkus agar tidak melewati tepi kartu.
+        'inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs font-semibold md:whitespace-nowrap',
         TONE_CLASS[tone],
         className,
       )}

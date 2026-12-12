@@ -15,7 +15,7 @@ export interface SearchInputProps {
 export function SearchInput({ value, onChange, label, placeholder, className }: SearchInputProps) {
   const id = useId();
   return (
-    <div className={cn('relative w-full md:w-72', className)}>
+    <div className={cn('relative w-full md:w-80', className)}>
       <label htmlFor={id} className="sr-only">
         {label}
       </label>

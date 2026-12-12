@@ -131,6 +131,65 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Perbaikan temuan gladi (`SBS-13`, 13 Desember 2026, lokal)
+
+Sembilan temuan dari gladi di domain (entri di bawah) diperbaiki dalam satu PR. Satu catatan dikoreksi paling banyak sekali, dicatat sebagai `DCR-002` (index unik baru, design v1.2).
+
+| Temuan | Perbaikan | Bukti |
+|---|---|---|
+| 1. Koreksi ganda di Riwayat Catatan Dosen | Index unik `LecturerNote_correctsNoteId_key`, `409 NOTE_ALREADY_CORRECTED`, `latestCorrection` (ujung rantai, satu query rekursif). Riwayat menandai "Sudah dikoreksi" dengan cuplikan koreksi terbaru; tombol menjadi **Ralat Koreksi** dan membuka form untuk koreksi terbaru | `test:db`: koreksi kedua `409`, ralat atas koreksi `201`, `latestCorrection` lintas halaman, tiga request bersamaan → tepat satu `201`. Browser: koreksi → penanda → ralat → catatan asal dan koreksi B menunjuk ralat C; `POST` ganda dari browser `409` |
+| 2. Teks basi di Pengajuan Judul | Teks bergantung tahap: pembimbing sudah ditetapkan → "ajukan jadwal bimbingan"; tahap Judul Disetujui → "admin prodi sedang menetapkan pembimbing" | Browser: Aulia (375 px), Aldi, dan mhs4 (tahap Judul Disetujui) |
+| 3. Beacon Cloudflare diblokir CSP | Nginx container mengirim `Cache-Control: no-cache, no-transform` hanya untuk HTML. Menurut FAQ Cloudflare Web Analytics, beacon tidak disisipkan pada respons `no-transform` | Stack Compose lokal: `/` dan `/app/dashboard` membawa header itu, aset `/assets/*.js` dan `/api/*` tidak. Verifikasi beacon di domain setelah rilis |
+| 4. Titik ganda setelah gelar | Kalimat tidak menambah titik bila nama sudah berakhiran titik | Browser: "…S.Kom., M.Kom. Ralat muncul…" |
+| 5. Placeholder terpotong di 1280 px | `SearchInput` `md:w-80`; placeholder Jadwal dosen dan Kelola Pengguna dipersingkat | Browser: lebar teks placeholder 186/238 px dan 185/238 px |
+| 6. Tampilan 375 px | Kolom label kartu `6rem` dan badge boleh membungkus; select aktivitas selebar baris; badge catatan pindah ke baris sendiri, nama penulis utuh, chip dua baris; kartu bimbingan menampilkan "Ditandai selesai oleh"; tab yang terpotong punya tombol geser | Browser: 0 badge melewati tepi kartu (Progres, Skripsi & Pembimbing), "Semua aktivitas" 104/257 px, tombol geser menggeser tab, tanpa scroll horizontal |
+| 7. Teks format berkas dobel | Teks di area pilih berkas dihapus; deskripsi panel tetap menyebutnya | Browser: muncul tepat sekali |
+| 8. Istilah dan huruf kapital | StatCard Title Case ("Total Skripsi", "Sesi Bimbingan", "Versi Revisi", "Catatan Dosen"); status `ACTIVE` memakai label resmi "Aktif" | Browser |
+| 9. Header keamanan dobel di API | `proxy_hide_header` untuk CSP, `Referrer-Policy`, `X-Content-Type-Options`, `X-Frame-Options` dari helmet | Stack Compose lokal: tiap header tepat satu di `/api/v1/health` dan HTML; asersi baru di CI |
+
+Verifikasi:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `npm test` (server) | 242/242 |
+| `npm run test:db` (database sementara, migration baru diterapkan) | 310/310 |
+| Typecheck, lint, build client | Bersih |
+| Unit test `infra` dan `.github/scripts` | Lulus |
+| Uji browser (Playwright, 1280 dan 375 px, database pratinjau sementara + `demo_data.py`) | 39/39 pemeriksaan: temuan 1–8, axe 0 pelanggaran di Catatan Dosen, tanpa `pageerror`/error console/5xx. Kegagalan pada putaran awal berasal dari skrip uji (toast ditahan kursor, catatan asal pindah halaman, sisa data putaran sebelumnya, penantian teks statis) dan diperbaiki di skrip; putaran akhir memakai data segar |
+| Stack Compose production lokal (project uji terpisah) | Header sesuai temuan 3 dan 9; smoke test 11 PASS, 2 SKIP (HTTP lokal). Container, volume, dan image uji dihapus |
+
+Database dev tidak disentuh; database `sbs_testdb_13` dan `sbs_demo_preview` dihapus setelah uji.
+
+### Rilis `ca8c4b1`, akses publik, dan gladi demo end-to-end di domain (`SBS-13`, `SBS-14`, 12–13 Desember 2026)
+
+Prosedur: [`deployment.md` §7 dan §7.1](deployment.md#71-memuat-data-demo-di-staging-sbs-13) untuk rilis dan data demo (OPS-11), lalu naskah [`demo-e2e.md`](demo-e2e.md) dijalankan langsung di `https://sbs.kxrumii.my.id` (SUITE-05).
+
+| | Hasil |
+|---|---|
+| Rilis `main` `ca8c4b1` | Backup skrip `SBS-15` (`Backup selesai`, checksum valid, folder `700`). Tag `rollback-2392a45`. `merge --ff-only`, `build`, `--profile tools build migrate` |
+| Data demo (OPS-11) | Volume database dan upload project dikosongkan eksplisit (`down` tanpa `-v`, `docker volume rm` dua volume). Migration: 2 migration diterapkan, status *up to date*. Seed: 21 akun (1 admin, 5 dosen, 15 mahasiswa), 11 skripsi, semua akun non-admin ber-NIM/NIP sesuai CLR-015. `infra/demo_data.py` dari laptop: 3 revisi, 1 catatan, 1 skripsi selesai. Smoke test dengan kredensial: 13 PASS. Image `api` tanpa CLI Prisma; password seed tidak muncul di log |
+| Akses publik | Basic Auth Nginx host dilepas oleh Project Owner (backup konfigurasi disimpan di server, berkas kredensial dibiarkan untuk mengunci ulang bila perlu); ditambah `X-Robots-Tag: noindex, nofollow`. `curl -sI`: `200`, tanpa `WWW-Authenticate`. Smoke test tanpa kredensial: `akses-staging` "publik tanpa Basic Auth (200)", 10 PASS, login `SKIP` |
+| Gladi (SUITE-05) | Enam agent browser memperagakan admin (Aldi), Fahri, Alden, Azkiya, Azmi, dan Aulia (375 px). Masing-masing login sekali dengan mengetik di form login, menjalankan langkah 1–15 berurutan, dan hasil satu akun dipakai akun berikutnya. Semua langkah PASS. Langkah 6 dan 9 sempat salah karena skrip agent (memilih dosen urutan pertama; tautan toast "Tulis catatan sesi" tidak diklik) dan dikoreksi lewat fitur **Ganti** pembimbing dan **Buat Koreksi** catatan, sehingga kedua alur itu ikut teruji. 78 rekaman log: tanpa `pageerror`, tanpa 5xx, tanpa `429`; 4xx hanya `auth/me` `401` sebelum login/sesudah keluar dan kartu Aulia `404` bagi Azmi (langkah 11) |
+| CSRF-03 | 22 endpoint tulis (judul, review, penetapan pembimbing, pengguna, jadwal, catatan, revisi, selesai/hentikan skripsi, logout) × dua varian (cookie sesi sah tanpa token; `Origin` asing): semuanya `403 CSRF_INVALID`, sesi tetap aktif |
+| RBAC-09 | Setiap response JSON selama gladi dipindai: 0 kunci `passwordHash`, `tokenId`, `storedFileName`, maupun path. 16 GET eksplisit (pengguna, skripsi, kartu, riwayat tahap/pembimbing, revisi, catatan, jadwal) bersih. Unduhan revisi: `Content-Disposition` tanpa path server; mahasiswa lain ditolak |
+| SEC-06 | Payload `<img src=x onerror>` dan `<script>` di catatan dosen, ringkasan dan nama berkas revisi, serta topik dan lokasi jadwal: tampil sebagai teks di semua halaman pembaca, `window.__xss` tetap `undefined`, tanpa elemen `img[src=x]` maupun dialog, juga setelah reload. Unduhan berkas bernama payload: `attachment`, `application/pdf`, `nosniff` |
+| Pemeriksaan menyeluruh | Semua menu keenam akun di 1280 px dan 375 px beserta dialog utamanya, tanpa mengubah data: tanpa scroll horizontal, enum/UUID mentah, `undefined`/`null`/`NaN`, maupun gambar rusak. Temuan tampilan dan teks dicatat sebagai tindak lanjut (lihat di bawah) |
+| Setelah gladi | Data demo dimuat ulang (§7.1) dengan backup baru; `demo_data.py` membuat ulang 5 data; smoke test 13 PASS dengan `akses-staging` publik. Retensi §9: tersisa tiga backup. Image `migrate` dihapus, tanpa `prune` |
+
+Temuan tindak lanjut (tidak menghalangi demo; semuanya sudah diperbaiki, lihat entri "Perbaikan temuan gladi" di atas):
+- **Sedang:**
+  - Riwayat Catatan Dosen tidak menandai catatan yang sudah dikoreksi, sehingga koreksi ganda masih mungkin.
+  - Teks status di Pengajuan Judul mahasiswa tidak diperbarui setelah pembimbing ditetapkan.
+  - Beacon Cloudflare Web Analytics yang disisipkan di edge diblokir CSP, sehingga error console muncul di setiap halaman.
+- **Rendah:**
+  - Titik ganda setelah gelar dosen di subjudul Catatan Dosen.
+  - Placeholder pencarian terpotong di 1280 px.
+  - Badge tahap menempel di tepi kartu, dan beberapa teks terpotong di 375 px.
+  - Teks format berkas muncul dua kali di dialog unggah.
+  - Istilah "Skripsi Aktif" dan "Berjalan" belum seragam.
+  - Header `X-Content-Type-Options` terkirim dua kali.
+- **Naskah demo:** langkah 6, 9, dan 14 diperjelas di `demo-e2e.md`.
+
 ### Verifikasi `SBS-13`: kesiapan demo (12 Desember 2026, lokal)
 
 - **Perubahan:**

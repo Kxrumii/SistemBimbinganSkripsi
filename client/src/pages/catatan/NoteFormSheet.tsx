@@ -5,10 +5,11 @@ import { Button } from '../../components/ui/Button';
 import { Select, Textarea } from '../../components/ui/FormField';
 import { Sheet } from '../../components/ui/Sheet';
 import { useApiData } from '../../hooks/useApiData';
+import { ApiClientError } from '../../lib/apiClient';
 import { errorMessage, fieldErrors } from '../../lib/errors';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { fetchThesisGuidanceSchedules } from '../../lib/guidanceApi';
-import { createLecturerNote, type LecturerNote } from '../../lib/lecturerNotesApi';
+import { createLecturerNote, type LecturerNote, type NoteCorrectionTarget } from '../../lib/lecturerNotesApi';
 import type { ThesisView } from '../../lib/monitoringApi';
 import { fetchThesisRevisions } from '../../lib/revisionApi';
 
@@ -19,15 +20,17 @@ const OPTION_PAGE_SIZE = 100;
 export interface NoteFormSheetProps {
   open: boolean;
   thesis: ThesisView;
-  /** Catatan yang dikoreksi; `null` untuk catatan baru. */
-  correcting: LecturerNote | null;
+  /** Catatan yang dikoreksi (atau koreksi terbarunya, DCR-002); `null` untuk catatan baru. */
+  correcting: NoteCorrectionTarget | null;
   /** Sesi yang ditautkan otomatis (dari tombol "Tulis catatan sesi"). Koreksi memakai tautan catatan asal. */
   initialScheduleId?: string;
   onClose: () => void;
   onSaved: (note: LecturerNote) => void;
+  /** Dipanggil saat server menolak karena catatan baru saja dikoreksi orang/tab lain, agar riwayat dimuat ulang. */
+  onStale?: () => void;
 }
 
-export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onClose, onSaved }: NoteFormSheetProps) {
+export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onClose, onSaved, onStale }: NoteFormSheetProps) {
   const [content, setContent] = useState('');
   const [revisionId, setRevisionId] = useState('');
   const [scheduleId, setScheduleId] = useState('');
@@ -113,6 +116,7 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
     } catch (err) {
       setErrors(fieldErrors(err));
       setError(errorMessage(err, 'Catatan gagal disimpan.'));
+      if (err instanceof ApiClientError && err.code === 'NOTE_ALREADY_CORRECTED') onStale?.();
     } finally {
       setBusy(false);
     }
@@ -122,7 +126,7 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
     <Sheet
       open={open}
       onClose={onClose}
-      title={correcting ? 'Tulis Koreksi' : 'Tulis Catatan'}
+      title={correcting ? (correcting.chainOf ? 'Ralat Koreksi' : 'Tulis Koreksi') : 'Tulis Catatan'}
       description={`Untuk ${thesis.studentName}. Catatan tidak dapat diubah setelah disimpan.`}
       busy={busy}
       dirty={trimmedLength > 0}
@@ -141,8 +145,16 @@ export function NoteFormSheet({ open, thesis, correcting, initialScheduleId, onC
       <div className="space-y-5">
         {error && <Alert tone="danger">{error}</Alert>}
 
+        {correcting?.chainOf && (
+          <Alert tone="info" title={`Catatan ${formatDateTime(correcting.chainOf.createdAt)} WIB sudah dikoreksi`}>
+            Catatan tidak dapat diedit. Ralat ini dibuat atas koreksi terbarunya, sehingga riwayat perubahan tetap utuh.
+          </Alert>
+        )}
         {correcting && (
-          <Alert tone="warning" title={`Mengoreksi catatan ${formatDateTime(correcting.createdAt)} WIB`}>
+          <Alert
+            tone="warning"
+            title={`${correcting.chainOf ? 'Meralat koreksi' : 'Mengoreksi catatan'} ${formatDateTime(correcting.createdAt)} WIB`}
+          >
             <span className="line-clamp-3 whitespace-pre-wrap break-words">“{correcting.content}”</span>
           </Alert>
         )}

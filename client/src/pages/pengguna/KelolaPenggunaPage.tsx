@@ -147,7 +147,7 @@ export function KelolaPenggunaPage() {
         <Toolbar className="mb-5">
           <SearchInput
             label="Cari pengguna"
-            placeholder="Cari nama, email, NIM, atau NIP..."
+            placeholder="Cari nama, email, NIM/NIP..."
             value={search}
             onChange={(value) => {
               setSearch(value);
