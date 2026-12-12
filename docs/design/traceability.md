@@ -55,7 +55,7 @@ Pembaruan terakhir: `SBS-13` (kesiapan demo: nomor identitas CLR-015, persona de
 | Dockerfile dan Compose | `client/Dockerfile`, `server/Dockerfile`, `compose.yaml` | SBS-04 | Diimplementasikan |
 | Migration dan seed production | Service sekali-jalan `migrate` (profile `tools`, target `builder`) di `compose.yaml`; image `api` tanpa CLI Prisma | SBS-21 | Teruji (CI job `Docker Compose Integration`, `test-matrix.md` OPS-06–OPS-08) |
 | Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Teruji (restart, recreate, backup dan restore ke project baru; `test-matrix.md` OPS-01–OPS-04, `infra/backup_restore.py`) |
-| Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Diimplementasikan (staging terkunci Basic Auth, deploy manual dan smoke test di `docs/testing.md`) |
+| Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Diimplementasikan (publik tanpa Basic Auth sejak 13 Des 2026, `noindex`; deploy manual, smoke test, dan gladi demo end-to-end di `docs/testing.md`) |
 
 ## 4. Use case → Issue
 

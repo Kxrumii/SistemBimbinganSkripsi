@@ -3,7 +3,7 @@
 Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas Besar Pengembangan Aplikasi Web (PAW) Kelompok A4.
 
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
-- **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
+- **Domain:** `https://sbs.kxrumii.my.id` *(publik sejak 13 Desember 2026, tidak diindeks mesin pencari. Rilis manual, smoke test, dan gladi demo end-to-end di domain tercatat di [`docs/testing.md`](docs/testing.md))*
 
 > **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`), serta kesiapan demo: format NIM/NIP per role (CLR-015), panel Profil Saya, dan data demo bertanggal relatif dengan persona anggota kelompok (`SBS-13`, CLR-016). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
 
