@@ -96,6 +96,12 @@ export async function deactivateUser(id: string): Promise<ManagedUser> {
   return res.data;
 }
 
+/** CLR-017: mengaktifkan kembali akun nonaktif (bukan akun admin lain). */
+export async function activateUser(id: string): Promise<ManagedUser> {
+  const res = await apiFetch<ManagedUser>(`${userPath(id)}/activate`, { method: 'POST' });
+  return res.data;
+}
+
 // --- Pembimbing (api-contract §4) ------------------------------------------
 
 /** ADMIN menerima seluruh riwayat; DOSEN dan MAHASISWA hanya assignment aktif. */

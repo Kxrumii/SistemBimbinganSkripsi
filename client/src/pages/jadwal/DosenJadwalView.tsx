@@ -1,18 +1,24 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Ban, CalendarClock, CheckCircle2, Check, MessageSquare, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { FilterSelect } from '../../components/ui/FilterSelect';
 import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { ListSkeleton } from '../../components/ui/Skeleton';
 import { useAuth } from '../../contexts/useAuth';
+import { useApiData } from '../../hooks/useApiData';
 import {
   cancelGuidanceSchedule,
   completeGuidanceSchedule,
   decideGuidanceSchedule,
   fetchGuidanceSchedules,
+  fetchThesisGuidanceSchedules,
   proposeGuidanceReschedule,
   respondGuidanceReschedule,
   type GuidanceScheduleListItem,
 } from '../../lib/guidanceApi';
+import { fetchTheses } from '../../lib/monitoringApi';
 import { ScheduleBoard } from './ScheduleBoard';
 import { SessionNotesDialog } from './SessionNotesDialog';
 import { withProposers, type ActionKind, type ActionValues } from './scheduleShared';
@@ -47,6 +53,25 @@ async function runAction(schedule: GuidanceScheduleListItem, kind: ActionKind, v
 export function DosenJadwalView() {
   const { user } = useAuth();
   const [notesFor, setNotesFor] = useState<GuidanceScheduleListItem | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Filter per mahasiswa bimbingan; pilihan disimpan di URL (`?thesis=`) agar bisa ditautkan.
+  const theses = useApiData(() => fetchTheses({ pageSize: 100 }), []);
+  const students = (theses.data?.items ?? [])
+    .map((thesis) => ({ value: thesis.id, label: thesis.studentName }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'id'));
+  const requested = searchParams.get('thesis');
+  // ID yang tidak ada di daftar bimbingan diabaikan setelah daftar termuat.
+  const thesisId = requested && students.some((s) => s.value === requested) ? requested : null;
+  const setThesis = (value: string) =>
+    setSearchParams(
+      (params) => {
+        if (value === 'all') params.delete('thesis');
+        else params.set('thesis', value);
+        return params;
+      },
+      { replace: true },
+    );
 
   return (
     <PageContainer>
@@ -54,10 +79,30 @@ export function DosenJadwalView() {
         eyebrow="Penjadwalan"
         title="Jadwal Bimbingan"
         description="Konfirmasi permintaan jadwal dari mahasiswa bimbingan, usulkan waktu lain bila bentrok, dan tandai sesi yang sudah selesai."
+        actions={
+          students.length > 1 && (
+            <FilterSelect
+              label="Filter mahasiswa bimbingan"
+              value={thesisId ?? 'all'}
+              onChange={setThesis}
+              options={[{ value: 'all', label: 'Semua mahasiswa' }, ...students]}
+              className="md:min-w-64"
+            />
+          )
+        }
       />
 
+      {requested && !theses.data && !theses.error ? (
+        // Tautan `?thesis=` diperiksa dulu terhadap daftar bimbingan agar ID asing tidak memicu request.
+        <ListSkeleton rows={3} label="Memuat jadwal bimbingan..." />
+      ) : (
+
       <ScheduleBoard
-        loadAll={(params) => withProposers(fetchGuidanceSchedules(params))}
+        loadAll={(params) =>
+          withProposers(thesisId ? fetchThesisGuidanceSchedules(thesisId, params) : fetchGuidanceSchedules(params))
+        }
+        scopeKey={thesisId}
+        actionableFilter={thesisId ? (schedule) => schedule.thesisId === thesisId : undefined}
         counterpart={(schedule) => schedule.student.name}
         proposerText={(schedule, proposerId) => {
           if (!proposerId) return undefined;
@@ -144,6 +189,7 @@ export function DosenJadwalView() {
         }}
         emptyActionable="Permintaan jadwal baru dan usulan ganti waktu dari mahasiswa akan muncul di sini."
       />
+      )}
       <SessionNotesDialog
         schedule={notesFor}
         counterpart={notesFor?.student.name}

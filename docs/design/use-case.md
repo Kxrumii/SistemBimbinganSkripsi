@@ -55,9 +55,11 @@ Semua use case selain UC-01 mensyaratkan sesi login aktif. Setiap akses data mel
 ### UC-02 — Kelola Akun Pengguna
 
 - **Aktor:** ADMIN.
-- **Alur utama:** admin melihat daftar pengguna (cari nama/email, filter role/status, pagination) → membuat akun (password di-hash) → mengubah data yang diizinkan → menonaktifkan akun.
+- **Alur utama:** admin melihat daftar pengguna (cari nama/email, filter role/status, pagination) → membuat akun mahasiswa atau dosen (password di-hash) → mengubah data yang diizinkan → menonaktifkan akun → mengaktifkan kembali akun nonaktif bila diperlukan.
 - **Aturan:** menonaktifkan akun mengisi `User.status = INACTIVE` dan mencabut semua sesi aktifnya. Akun tidak dihapus fisik agar riwayat akademik tetap utuh.
 - **Aturan role (CLR-007):** role hanya dapat diubah bila akun belum memiliki data akademik. Admin tidak dapat mengubah role akunnya sendiri.
+- **Aturan nomor identitas (CLR-015):** akun mahasiswa wajib memiliki NIM 10 digit sesuai Pedoman Akademik, akun dosen wajib memiliki NIP 18 digit, dan akun admin tidak memakai nomor identitas. Diperiksa saat akun dibuat dan saat role atau nomor identitas diubah.
+- **Aturan akun admin dan siklus hidup akun (CLR-017):** akun admin tidak dapat dibuat, dijadikan, atau dicabut lewat aplikasi, dan admin lain tidak dapat diubah, dinonaktifkan, atau diaktifkan. Admin tetap boleh mengubah nama, email, dan password akunnya sendiri. Akun admin dikelola pengelola server lewat perintah `admin:upsert`. Akun nonaktif dapat diaktifkan kembali; tidak ada hapus permanen maupun hapus otomatis.
 - **Aturan penonaktifan (CLR-013):** dosen yang masih menjadi pembimbing aktif pada skripsi `ACTIVE` dan mahasiswa yang masih memiliki skripsi `ACTIVE` tidak dapat dinonaktifkan. Admin mengganti pembimbing atau menghentikan skripsi lebih dulu.
 - **Data:** `User`, `AuthSession`.
 

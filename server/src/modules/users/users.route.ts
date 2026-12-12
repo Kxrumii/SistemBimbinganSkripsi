@@ -3,7 +3,7 @@ import type { AppEnv } from '../../config/env.js';
 import { asyncHandler, createAuthMiddlewares, requireRole } from '../../middlewares/auth.js';
 import { sendList, sendOk } from '../../utils/response.js';
 import { parseInput } from '../../utils/validate.js';
-import { createUser, deactivateUser, getUser, listUsers, updateUser } from './users.service.js';
+import { activateUser, createUser, deactivateUser, getUser, listUsers, updateUser } from './users.service.js';
 import {
   createUserBodySchema,
   idParamSchema,
@@ -45,6 +45,13 @@ export function createUsersRouter(config: AppEnv): Router {
     const { id } = parseInput(idParamSchema, req.params);
     const actor = { id: req.auth!.user.id, sessionId: req.auth!.sessionId };
     sendOk(res, await deactivateUser(actor, id), 'Pengguna dinonaktifkan');
+  }));
+
+  // CLR-017: membalik penonaktifan; tidak ada hapus permanen
+  router.post('/users/:id/activate', ...write, admin, asyncHandler(async (req, res) => {
+    const { id } = parseInput(idParamSchema, req.params);
+    const actor = { id: req.auth!.user.id, sessionId: req.auth!.sessionId };
+    sendOk(res, await activateUser(actor, id), 'Pengguna diaktifkan kembali');
   }));
 
   return router;

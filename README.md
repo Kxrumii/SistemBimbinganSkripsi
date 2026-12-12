@@ -5,7 +5,7 @@ Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), serta perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`), serta kesiapan demo: format NIM/NIP per role (CLR-015), panel Profil Saya, dan data demo bertanggal relatif dengan persona anggota kelompok (`SBS-13`, CLR-016). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
 
 ---
 
@@ -115,8 +115,10 @@ SistemBimbinganSkripsi/
 ├── infra/
 │   ├── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
 │   ├── backup_restore.py          # Backup dan restore database + volume upload (SBS-15)
+│   ├── demo_data.py               # Data demo lewat API setelah seed: revisi, catatan, skripsi selesai (SBS-13)
 │   ├── smoke_test.py              # Smoke test domain setelah deploy (SBS-14)
 │   ├── test_backup_restore.py     # Unit test backup/restore dengan docker palsu
+│   ├── test_demo_data.py          # Unit test data demo dengan server API palsu
 │   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
     ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.1)
@@ -128,7 +130,7 @@ SistemBimbinganSkripsi/
     │   ├── traceability.md        # Fitur → UC → tabel → endpoint → Issue → uji
     │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
-    ├── demo-e2e.md                # Naskah demo end-to-end tiga role (SBS-23)
+    ├── demo-e2e.md                # Naskah demo end-to-end akun anggota, maks. 10 menit (SBS-13)
     ├── deployment.md              # Panduan Mode A (Dev Lokal), Mode B (Full Compose), dan rilis dengan service migrate
     ├── frontend-components.md     # Katalog komponen UI bersama dan pola halaman (SBS-12, SBS-23)
     ├── test-matrix.md             # Matrix skenario uji integrasi dan keamanan (SBS-13)
@@ -208,7 +210,7 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    npm run db:migrate:deploy --workspace=server
    npm run db:seed --workspace=server
    ```
-   Seed aman dijalankan berulang. Password semua akun demo diambil dari `SEED_DEMO_PASSWORD`; bila kosong, password-nya `DemoSBS2026!`. Akun utama: `admin@seed.example.test`, `dosen1@seed.example.test`, dan `mhs1@seed.example.test` (daftar lengkap di [`database/README.md`](database/README.md#akun-demo-data-sintetis)). Jika `SEED_DEMO_PASSWORD` diubah, jalankan ulang `db:seed` agar password akun demo ikut berubah.
+   Seed aman dijalankan berulang. Password semua akun demo diambil dari `SEED_DEMO_PASSWORD`; bila kosong, password-nya `DemoSBS2026!`. Akun utama: `admin@seed.example.test`, `dosen1@seed.example.test`, dan `mhs1@seed.example.test`, ditambah persona anggota kelompok untuk demo (CLR-016; daftar lengkap di [`database/README.md`](database/README.md#akun-demo)). Berkas revisi demo diisi lewat API dengan `infra/demo_data.py` setelah aplikasi berjalan. Jika `SEED_DEMO_PASSWORD` diubah, jalankan ulang `db:seed` agar password akun demo ikut berubah.
 3. Jalankan frontend Vite dan backend Express secara bersamaan:
    ```bash
    npm run dev

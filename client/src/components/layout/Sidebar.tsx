@@ -17,6 +17,7 @@ import { getNavItems } from '../../config/navigation';
 import { ROLE_LABEL } from '../../lib/labels';
 import { EASE_EMPHASIZED, EASE_STANDARD } from '../../lib/motion';
 import { Avatar } from '../ui/Avatar';
+import { ProfileDialog } from './ProfileDialog';
 import { BrandMark } from './BrandMark';
 
 /**
@@ -86,6 +87,7 @@ export function Sidebar() {
   const reduceMotion = useReducedMotion();
   const noHover = useMediaQuery('(hover: none)');
   const [expanded, setExpanded] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const width = useMotionValue(COLLAPSED);
   const timer = useRef<number | undefined>(undefined);
   const asideRef = useRef<HTMLElement>(null);
@@ -143,8 +145,8 @@ export function Sidebar() {
         <div className="flex h-10 items-center px-4">
           <BrandMark />
           <Label width={width} className="ml-3 leading-tight">
-            <span className="block font-heading text-lg font-bold tracking-tight text-white">SBS A4</span>
-            <span className="block text-xs font-medium tracking-wide text-emerald-200/80">Sistem Bimbingan</span>
+            <span className="block font-heading text-base font-bold tracking-tight text-white">Sistem Bimbingan</span>
+            <span className="block font-heading text-base font-bold tracking-tight text-white">Skripsi</span>
           </Label>
         </div>
 
@@ -218,7 +220,13 @@ export function Sidebar() {
           </Label>
         </button>
 
-        <div className="mt-2 flex h-12 items-center rounded-2xl">
+        <button
+          type="button"
+          onClick={() => setProfileOpen(true)}
+          aria-haspopup="dialog"
+          title={expanded ? undefined : 'Profil saya'}
+          className={cn(rowClass, 'mt-2 h-12 text-left hover:bg-white/10')}
+        >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center">
             <Avatar name={user.name} size="sm" variant="light" />
           </span>
@@ -226,8 +234,10 @@ export function Sidebar() {
             <span className="block max-w-[170px] truncate text-xs font-semibold text-white">{user.name}</span>
             <span className="block text-xs text-emerald-200/80">{ROLE_LABEL[user.role]}</span>
           </Label>
-        </div>
+          <span className="sr-only">, buka profil saya</span>
+        </button>
       </div>
+      <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
     </motion.aside>
   );
 }

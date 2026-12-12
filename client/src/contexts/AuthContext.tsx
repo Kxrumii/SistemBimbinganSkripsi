@@ -17,6 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [initialized, setInitialized] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const userRef = useRef<User | null>(null);
   userRef.current = user;
 
@@ -58,16 +59,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.data.user);
     setCsrfToken(res.data.csrfToken);
     setSessionExpired(false);
+    setSignedOut(false);
   };
 
   const logout = async () => {
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
     } finally {
+      setSignedOut(true);
       setUser(null);
       setCsrfToken(null);
     }
   };
 
-  return <AuthContext.Provider value={{ user, initialized, login, logout, sessionExpired }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initialized, login, logout, sessionExpired, signedOut }}>{children}</AuthContext.Provider>;
 }

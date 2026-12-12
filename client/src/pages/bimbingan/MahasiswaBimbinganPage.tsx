@@ -8,13 +8,13 @@ import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
-import { StatusBadge } from '../../components/ui/StatusBadge';
+import { ThesisStageBadges } from '../../components/ui/ThesisStageBadges';
 import { Toolbar } from '../../components/ui/Toolbar';
 import { useApiData } from '../../hooks/useApiData';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { buttonClassName } from '../../lib/buttonStyles';
 import { formatDate } from '../../lib/format';
-import { guidanceSessionLabel, MIN_GUIDANCE_SESSIONS, stageLabel, THESIS_STATUS_LABEL } from '../../lib/labels';
+import { guidanceSessionLabel, MIN_GUIDANCE_SESSIONS } from '../../lib/labels';
 import { fetchTheses, type ThesisView } from '../../lib/monitoringApi';
 
 const PAGE_SIZE = 10;
@@ -44,15 +44,11 @@ export function MahasiswaBimbinganPage() {
       key: 'stage',
       header: 'Tahap',
       render: (row) => (
-        <div className="flex flex-col items-start gap-1">
-          <StatusBadge label={stageLabel(row.currentStage)} tone="info" />
-          {row.status !== 'ACTIVE' && (
-            <StatusBadge label={THESIS_STATUS_LABEL[row.status]} tone={row.status === 'CANCELLED' ? 'danger' : 'success'} />
-          )}
+        <ThesisStageBadges stage={row.currentStage} status={row.status}>
           {row.isInactive && row.status === 'ACTIVE' && (
             <span className="text-xs font-medium text-amber-700">Aktivitas terakhir {formatDate(row.lastActivityAt)}</span>
           )}
-        </div>
+        </ThesisStageBadges>
       ),
     },
     {

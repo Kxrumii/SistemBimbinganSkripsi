@@ -70,6 +70,9 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | CLR-012 | 2026-12-06 | Keputusan judul wajib melalui peninjauan (`UNDER_REVIEW`) | SBS-07 | ADR-006, CLR-005, UC-03 | Project Owner |
 | CLR-013 | 2026-12-06 | Penonaktifan akun yang masih terikat bimbingan aktif | SBS-06 | ADR-007, DCR-001, UC-02, UC-04 | Project Owner |
 | CLR-014 | 2026-12-07 | Slot jadwal terkonfirmasi selama usulan jadwal ulang | SBS-08 | ADR-008, ADR-017, CLR-004, CLR-006 | Project Owner |
+| CLR-015 | 2026-12-12 | Format dan kewajiban nomor identitas akun (NIM/NIP) | SBS-13 | ADR-020, UC-02, CLR-011, Pedoman Akademik bag. D, juknis B.1 | Project Owner |
+| CLR-016 | 2026-12-12 | Persona demo memakai nama anggota kelompok | SBS-13, SBS-17 | ADR-021, proposal §7.2, NFR *Privacy* | Project Owner |
+| CLR-017 | 2026-12-12 | Siklus hidup akun dan akun admin | SBS-13 | ADR-022, UC-02, CLR-007, CLR-013, UU 27/2022 Pasal 43 | Project Owner |
 
 ### CLR-001 — Penanda skripsi selesai
 
@@ -249,3 +252,54 @@ Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Tekn
   - menolak usulan selalu dapat mengembalikan jadwal ke slot lamanya tanpa bentrok;
   - tidak ada struktur yang berubah: enum, tabel, dan kontrak API tetap.
 - **Implementasi:** `SBS-08`.
+
+### CLR-015 — Format dan kewajiban nomor identitas akun (NIM/NIP)
+
+- **Celah:** UC-02 dan `POST /users` menerima `identityNumber` sebagai teks bebas dan opsional, sehingga akun mahasiswa atau dosen bisa dibuat tanpa nomor identitas atau dengan nomor yang tidak mengikuti ketentuan kampus. Kartu bimbingan (CLR-010) menampilkan NIM mahasiswa dan identitas pembimbing, jadi nomor yang kosong atau keliru ikut tercetak.
+- **Rujukan:**
+  - **NIM:** Pedoman Akademik UIN Sunan Gunung Djati Bandung bagian D. NIM terdiri atas 10 digit: jenjang (1 digit: 0 profesi, 1 S1, 2 S2, 3 S3), tahun masuk (2 digit), kode program studi (3 digit), dan nomor urut (4 digit).
+  - **NIP:** juknis B.1 mensyaratkan pembimbing berstatus dosen tetap (PNS/P3K/BLU), dan formulir jurusan memakai "NIP". Struktur NIP 18 digit mengikuti Peraturan Kepala BKN Nomor 22 Tahun 2007: tanggal lahir (8 digit), tahun dan bulan pengangkatan pertama/TMT (6 digit), jenis kelamin 1 atau 2 (1 digit), dan nomor urut (3 digit).
+- **Aturan:**
+  - `MAHASISWA`: NIM wajib, 10 digit dengan digit pertama `0`–`3`. Kode program studi tidak dibatasi.
+  - `DOSEN`: NIP wajib, 18 digit. Digit 1–8 harus tanggal yang valid (tahun 1900 sampai tahun berjalan). Digit 9–14 harus bulan `01`–`12` dengan tahun tidak sebelum tahun lahir dan tidak melewati tahun berjalan. Digit 15 harus `1` atau `2`.
+  - `ADMIN`: tidak memakai nomor identitas (`identityNumber` harus kosong).
+  - Spasi dibuang sebelum diperiksa dan disimpan, sehingga NIP yang ditulis berkelompok (`19850312 201001 1 001`) tetap diterima. Keunikan nomor tetap berlaku.
+- **Kapan diperiksa:** saat akun dibuat (`POST /users`) dan saat `role` atau `identityNumber` diubah (`PATCH /users/:id`). Mengubah nama, email, atau password saja tidak memeriksa ulang nomor lama, sehingga akun lama yang nomornya belum sesuai tetap bisa diubah.
+- **Penolakan:** `400 VALIDATION_ERROR` dengan `details` pada field `identityNumber` dan pesan yang menjelaskan struktur nomor. Form Kelola Pengguna memeriksa aturan yang sama sebelum mengirim; server tetap menjadi penentu.
+- **Tampilan:** label nomor identitas menjadi "NIM" untuk mahasiswa dan "NIP" untuk dosen (form, daftar pengguna, profil, dan kartu bimbingan). Login dan `GET /auth/me` ikut mengembalikan `identityNumber` untuk panel profil (perubahan aditif).
+- **Dampak:** tidak ada struktur yang berubah. Kolom `User.identityNumber` tetap `VARCHAR(255)` unik dan nullable. Kontrak `/users` dan `/auth` di `api-contract.md` serta UC-02 disesuaikan.
+- **Implementasi:** `SBS-13`.
+
+### CLR-016 — Persona demo memakai nama anggota kelompok
+
+- **Celah:** proposal §7.2 dan kebutuhan nonfungsional *Privacy* menetapkan seluruh data uji dan demonstrasi bersifat sintetis. Untuk demo pengumpulan akhir, setiap anggota kelompok memperagakan satu peran dengan akun atas namanya sendiri.
+- **Penyimpangan yang disetujui:** enam akun seed memakai nama anggota kelompok sebagai persona:
+  - mahasiswa: Azkiya Fauzan Sri Hidayat, Azmi Putri Kuswandi, Aulia Safarina Dwi Rahayu;
+  - dosen: Fahri Khairun Ariansyah dan Alden Shalih Falah;
+  - Aldi Pramana sebagai mahasiswa bimbingan Fahri. Aldi memperagakan akun Admin Prodi saat demo, jadi akun mahasiswanya hanya menjadi data latar untuk pencarian dan filter di sisi dosen.
+- **Batasan:**
+  - nama dipakai dengan persetujuan tertulis setiap anggota (dicatat di ADR-021);
+  - NIM, NIP, gelar dosen, email (`@seed.example.test`), dan password tetap fiktif; NIM asli anggota tidak dipakai;
+  - tidak ada data pribadi lain (tanggal lahir asli, nomor telepon, alamat, foto);
+  - seluruh data lain di seed, termasuk akun pengaya, judul, sesi, catatan, dan berkas revisi, tetap sintetis.
+- **Dampak:** tidak ada struktur maupun aturan bisnis yang berubah. Isi seed, `docs/demo-e2e.md`, dan baris *Privacy* di `traceability.md` disesuaikan. Penyimpangan ini dicantumkan di laporan (BAB III) melalui tabel register perubahan.
+- **Implementasi:** `SBS-13`.
+
+### CLR-017 — Siklus hidup akun dan akun admin
+
+- **Celah:** UC-02 hanya menyebut "admin mengelola akun pengguna". Akibatnya admin bisa membuat akun Admin baru, menjadikan akun lain Admin, serta mengubah atau menonaktifkan admin lain lewat aplikasi. Akun yang sudah dinonaktifkan juga tidak bisa diaktifkan kembali, sehingga salah klik membuat akun tidak terpakai selamanya.
+- **Rujukan:**
+  - praktik umum sistem identitas: akun dinonaktifkan, tidak dihapus, agar relasi data dan jejak audit tetap utuh dan akun bisa dipulihkan;
+  - UU 27/2022 tentang Pelindungan Data Pribadi Pasal 43: data pribadi dihapus bila tidak lagi diperlukan atau masa retensinya berakhir;
+  - masa retensi arsip akademik ditetapkan Jadwal Retensi Arsip (JRA) perguruan tinggi (Perka ANRI 14/2015 dan 22/2015), bukan oleh aplikasi.
+- **Aturan:**
+  - **Membuat akun:** `POST /users` hanya menerima role `MAHASISWA` dan `DOSEN`. Role `ADMIN` ditolak `400 VALIDATION_ERROR` pada field `role`.
+  - **Mengubah role:** perubahan role menjadi atau dari `ADMIN` ditolak `409 INVALID_STATE_TRANSITION`.
+  - **Admin lain:** `PATCH /users/:id`, `DELETE /users/:id`, dan `POST /users/:id/activate` pada akun `ADMIN` lain ditolak `409 INVALID_STATE_TRANSITION`.
+  - **Akun sendiri:** admin tetap boleh mengubah nama, email, dan password akunnya sendiri. Larangan mengubah role sendiri (CLR-007) dan menonaktifkan diri sendiri tetap berlaku.
+  - **Aktifkan kembali:** `POST /users/:id/activate` (ADMIN, CSRF) mengubah `INACTIVE` menjadi `ACTIVE`. Akun yang sudah aktif dikembalikan tanpa perubahan. Sesi lama tetap tercabut sehingga pengguna login ulang. Nomor identitas tidak diperiksa ulang (sama dengan CLR-015 untuk perubahan selain role dan nomor).
+  - **Tanpa hapus permanen dan tanpa hapus otomatis:** penonaktifan tetap satu-satunya cara menghentikan akun. Kesalahan data diperbaiki lewat **Ubah**. Pemusnahan atau anonimisasi data setelah masa retensi JRA kampus berada di luar lingkup sistem ini.
+  - **Akun admin dikelola pengelola server:** dibuat, di-reset password, diaktifkan, atau dinonaktifkan lewat perintah `admin:upsert` di service `migrate` (`docs/deployment.md` §7.2). Password dibaca dari stdin dan tidak pernah dicetak. Reset password mencabut semua sesi akun itu. Email milik akun non-admin dan penonaktifan admin aktif terakhir ditolak.
+- **Tampilan:** form Kelola Pengguna hanya menawarkan role Mahasiswa dan Dosen. Baris admin lain menampilkan "Dikelola sistem" tanpa tombol aksi. Baris akun nonaktif mendapat tombol **Aktifkan** dengan dialog konfirmasi.
+- **Dampak:** tidak ada struktur yang berubah. Kontrak `/users` di `api-contract.md` (§2) dan UC-02 disesuaikan. Endpoint `POST /users/:id/activate` bersifat aditif.
+- **Implementasi:** `SBS-13`.

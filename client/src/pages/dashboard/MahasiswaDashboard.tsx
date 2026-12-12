@@ -122,7 +122,18 @@ function nextStep(
       action: { label: 'Ajukan Jadwal', to: '/app/jadwal?open=new' },
     };
   }
-  const next = summary.upcomingSchedules[0];
+  // Jadwal mendatang bisa berupa sesi terkonfirmasi atau permintaan yang belum ditanggapi pembimbing.
+  const next = summary.upcomingSchedules.find((schedule) => schedule.status === 'CONFIRMED');
+  if (!next) {
+    const waiting = summary.upcomingSchedules[0];
+    return {
+      icon: Hourglass,
+      tone: 'info',
+      title: 'Menunggu konfirmasi pembimbing',
+      description: `Permintaan bimbingan ${formatDateTime(waiting.scheduledAt)} WIB (${waiting.topic}) belum dikonfirmasi pembimbing.`,
+      action: { label: 'Lihat Jadwal', to: '/app/jadwal' },
+    };
+  }
   return {
     icon: Calendar,
     tone: 'info',
@@ -308,7 +319,7 @@ export function MahasiswaDashboard() {
                   <div className="min-w-0">
                     <p className="font-bold text-slate-900 wrap-break-word">{thesis.supervisorName}</p>
                     {detail?.supervisorIdentityNumber && (
-                      <p className="mt-0.5 text-sm text-slate-500">NIP/NIDN {detail.supervisorIdentityNumber}</p>
+                      <p className="mt-0.5 text-sm text-slate-500">NIP {detail.supervisorIdentityNumber}</p>
                     )}
                   </div>
                 </div>

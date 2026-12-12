@@ -13,7 +13,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { StatCard, StatGrid } from '../../components/ui/StatCard';
-import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
+import { ThesisStageBadges } from '../../components/ui/ThesisStageBadges';
 import { Toolbar } from '../../components/ui/Toolbar';
 import { useApiData } from '../../hooks/useApiData';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -23,7 +23,6 @@ import {
   guidanceSessionLabel,
   INACTIVITY_DAYS,
   MIN_GUIDANCE_SESSIONS,
-  stageLabel,
   THESIS_STAGE_FILTER_OPTIONS,
   THESIS_STATUS_LABEL,
 } from '../../lib/labels';
@@ -33,18 +32,6 @@ import type { ThesisStage } from '../../types';
 const PAGE_SIZE = 10;
 const REASON_MIN = 10;
 const REASON_MAX = 500;
-
-function stageTone(stage: ThesisStage): StatusTone {
-  if (stage === 'COMPLETED') return 'success';
-  if (stage === 'TITLE_APPROVED') return 'warning';
-  return 'info';
-}
-
-function thesisStatusTone(status: ThesisStatus): StatusTone {
-  if (status === 'COMPLETED') return 'success';
-  if (status === 'CANCELLED') return 'danger';
-  return 'info';
-}
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Semua status' },
@@ -125,15 +112,11 @@ export function AdminProgresView() {
       key: 'stage',
       header: 'Tahap',
       render: (row) => (
-        <div className="flex flex-col items-start gap-1">
-          <StatusBadge label={stageLabel(row.currentStage)} tone={stageTone(row.currentStage)} />
-          {row.status !== 'ACTIVE' && (
-            <StatusBadge label={THESIS_STATUS_LABEL[row.status]} tone={thesisStatusTone(row.status)} />
-          )}
+        <ThesisStageBadges stage={row.currentStage} status={row.status}>
           {row.isInactive && row.status === 'ACTIVE' && (
             <span className="text-xs font-medium text-amber-700">Aktivitas terakhir {formatDate(row.lastActivityAt)}</span>
           )}
-        </div>
+        </ThesisStageBadges>
       ),
     },
     {

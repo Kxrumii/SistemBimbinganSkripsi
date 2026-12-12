@@ -6,7 +6,7 @@ const prisma = createPrismaClient();
 
 try {
   await seedDatabase(prisma);
-  console.log(`Seed data sintetis selesai (akun demo memakai domain @${SEED_EMAIL_DOMAIN}).`);
+  console.log(`Seed data demo selesai (akun demo memakai domain @${SEED_EMAIL_DOMAIN}).`);
 } catch (error) {
   console.error('Seed gagal:', error instanceof Error ? error.message : error);
   process.exitCode = 1;
