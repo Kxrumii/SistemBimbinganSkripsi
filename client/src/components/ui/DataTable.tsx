@@ -94,7 +94,7 @@ export function DataTable<T>({
               </div>
             )}
             {metaColumns.length > 0 && (
-              <dl className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+              <dl className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
                 {metaColumns.map((column) => (
                   <div key={column.key} className="contents">
                     <dt className="text-xs font-semibold text-slate-500 pt-0.5">{column.mobileLabel ?? column.header}</dt>

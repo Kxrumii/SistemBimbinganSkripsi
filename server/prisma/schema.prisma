@@ -281,7 +281,8 @@ model LecturerNote {
   authorId       String   @db.Uuid
   revisionId     String?  @db.Uuid
   scheduleId     String?  @db.Uuid
-  correctsNoteId String?  @db.Uuid
+  /// DCR-002: satu catatan dikoreksi paling banyak sekali; ralat berikutnya merujuk koreksinya.
+  correctsNoteId String?  @unique @db.Uuid
   content        String   @db.Text
   createdAt      DateTime @default(now())
 
@@ -290,7 +291,7 @@ model LecturerNote {
   revision     Revision?         @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   schedule     GuidanceSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
   correctsNote LecturerNote?     @relation("LecturerNoteCorrection", fields: [correctsNoteId], references: [id], onDelete: Restrict)
-  corrections  LecturerNote[]    @relation("LecturerNoteCorrection")
+  correction   LecturerNote?     @relation("LecturerNoteCorrection")
 
   @@index([thesisId, createdAt])
 }

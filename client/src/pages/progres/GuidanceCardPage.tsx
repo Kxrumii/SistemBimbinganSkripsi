@@ -138,6 +138,11 @@ export function GuidanceCardPage() {
                   <p className="mt-1 break-words text-sm text-slate-600">{session.locationOrLink}</p>
                 )}
                 <SessionNotes notes={session.notes} corrected={correctedIds} className="mt-2 text-sm" />
+                {session.completedBy && session.completedAt && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    Ditandai selesai oleh {session.completedBy.name}, {formatDateTime(session.completedAt)} WIB
+                  </p>
+                )}
               </li>
             ))
           )}

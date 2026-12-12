@@ -212,16 +212,16 @@ export function MahasiswaProgresView() {
 
       <StatGrid columns={3}>
         <StatCard
-          label="Sesi bimbingan selesai"
+          label="Sesi Bimbingan"
           value={`${sessions}/${MIN_GUIDANCE_SESSIONS}`}
           hint={sessions >= MIN_GUIDANCE_SESSIONS ? 'Syarat minimal terpenuhi' : `Minimal ${MIN_GUIDANCE_SESSIONS} sesi`}
           icon={CheckCircle2}
           tone={sessions >= MIN_GUIDANCE_SESSIONS ? 'success' : 'default'}
           to="/app/jadwal"
         />
-        <StatCard label="Versi revisi" value={detail.counts.revisions} hint="Lihat riwayat berkas" icon={FileText} to="/app/revisi" />
+        <StatCard label="Versi Revisi" value={detail.counts.revisions} hint="Lihat riwayat berkas" icon={FileText} to="/app/revisi" />
         <StatCard
-          label="Catatan dosen"
+          label="Catatan Dosen"
           value={detail.counts.lecturerNotes}
           hint="Baca umpan balik"
           icon={MessageSquare}

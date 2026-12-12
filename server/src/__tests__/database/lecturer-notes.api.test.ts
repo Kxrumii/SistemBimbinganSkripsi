@@ -206,6 +206,56 @@ describe('SBS-10 HTTP integration PostgreSQL', () => {
     assert.equal(detailAfter.body.data.lastActivityAt, detailBefore.body.data.lastActivityAt);
   });
 
+  it('DCR-002: satu koreksi per catatan, ralat berikutnya merujuk koreksi terbaru', async () => {
+    const chainStudent = await makeUser(suffix, 'mhs-rantai', 'MAHASISWA');
+    const chainThesisId = await makeSupervisedThesis(chainStudent, 'Skripsi Rantai Koreksi');
+    const first = await postNote(sessions.supervisor, chainThesisId, { content: 'Catatan A' });
+    assert.equal(first.status, 201);
+    assert.equal(first.body.data.latestCorrection, null);
+
+    const b = await postNote(sessions.supervisor, chainThesisId, { content: 'Koreksi B', correctsNoteId: first.body.data.id });
+    assert.equal(b.status, 201);
+
+    const again = await postNote(sessions.supervisor, chainThesisId, { content: 'Koreksi ganda', correctsNoteId: first.body.data.id });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error.code, 'NOTE_ALREADY_CORRECTED');
+
+    const c = await postNote(sessions.supervisor, chainThesisId, { content: 'Ralat C', correctsNoteId: b.body.data.id });
+    assert.equal(c.status, 201, 'Ralat atas koreksi diterima');
+
+    // Halaman 2 hanya memuat A (terlama): ujung rantai tetap C walau C di halaman lain.
+    const page2 = await sessions.supervisor.agent.get(`${notesUrl(chainThesisId)}?pageSize=2&page=2`);
+    assert.equal(page2.status, 200);
+    assert.equal(page2.body.data[0].id, first.body.data.id);
+    assert.equal(page2.body.data[0].latestCorrection.id, c.body.data.id);
+    assert.equal(page2.body.data[0].latestCorrection.content, 'Ralat C');
+    assert.deepEqual(
+      Object.keys(page2.body.data[0].latestCorrection).sort(),
+      ['content', 'createdAt', 'id', 'revisionId', 'scheduleId'],
+    );
+
+    const page1 = await sessions.supervisor.agent.get(`${notesUrl(chainThesisId)}?pageSize=2&page=1`);
+    const byId = new Map(page1.body.data.map((item: { id: string }) => [item.id, item]));
+    assert.equal((byId.get(c.body.data.id) as { latestCorrection: unknown }).latestCorrection, null);
+    assert.equal(
+      (byId.get(b.body.data.id) as { latestCorrection: { id: string } }).latestCorrection.id,
+      c.body.data.id,
+    );
+
+    // Dua koreksi bersamaan atas catatan yang sama: tepat satu diterima.
+    const target = await postNote(sessions.supervisor, chainThesisId, { content: 'Catatan D' });
+    const racing = await Promise.all(
+      [1, 2, 3].map((n) =>
+        postNote(sessions.supervisor, chainThesisId, { content: `Koreksi bersamaan ${n}`, correctsNoteId: target.body.data.id }),
+      ),
+    );
+    assert.deepEqual(racing.map((res) => res.status).sort(), [201, 409, 409]);
+    for (const res of racing.filter((item) => item.status === 409)) {
+      assert.equal(res.body.error.code, 'NOTE_ALREADY_CORRECTED');
+    }
+    assert.equal(await prisma.lecturerNote.count({ where: { correctsNoteId: target.body.data.id } }), 1);
+  });
+
   it('F6-02: tidak ada route PATCH, PUT, atau DELETE untuk catatan', async () => {
     const note = await prisma.lecturerNote.findFirstOrThrow({ where: { thesisId } });
     for (const method of ['patch', 'put', 'delete'] as const) {

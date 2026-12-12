@@ -10,6 +10,11 @@ import { buttonClassName } from '../../lib/buttonStyles';
 import { fetchDashboardSummary } from '../../lib/monitoringApi';
 import { NotesHistory } from './NotesHistory';
 
+/** Akhiri kalimat dengan titik tanpa menggandakan titik gelar, mis. "M.Kom.". */
+function withPeriod(text: string): string {
+  return text.endsWith('.') ? text : `${text}.`;
+}
+
 /** Mahasiswa hanya membaca catatan pada skripsinya sendiri (RBAC-04). */
 export function MahasiswaCatatanView() {
   const summaryHook = useApiData(() => fetchDashboardSummary(), []);
@@ -20,7 +25,7 @@ export function MahasiswaCatatanView() {
     <PageHeader
       eyebrow="Bimbingan"
       title="Catatan Dosen"
-      description={`Instruksi dan umpan balik dari ${thesis?.supervisorName ?? 'dosen pembimbing'}. Ralat muncul sebagai koreksi yang merujuk catatan sebelumnya.`}
+      description={`Instruksi dan umpan balik dari ${withPeriod(thesis?.supervisorName ?? 'dosen pembimbing')} Ralat muncul sebagai koreksi yang merujuk catatan sebelumnya.`}
       actions={
         canUpload && (
           <Link to="/app/revisi?open=upload" className={buttonClassName('outline')}>

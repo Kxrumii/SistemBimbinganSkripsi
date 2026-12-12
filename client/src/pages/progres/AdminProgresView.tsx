@@ -167,9 +167,9 @@ export function AdminProgresView() {
       />
 
       <StatGrid columns={4}>
-        <StatCard label="Total skripsi" value={total ?? '—'} icon={GraduationCap} to="/app/progres" />
+        <StatCard label="Total Skripsi" value={total ?? '—'} icon={GraduationCap} to="/app/progres" />
         <StatCard
-          label="Berjalan"
+          label="Aktif"
           value={statuses?.ACTIVE ?? '—'}
           hint={summary ? `${summary.inactiveTheses} tanpa aktivitas > ${INACTIVITY_DAYS} hari` : undefined}
           icon={Hourglass}
@@ -194,6 +194,7 @@ export function AdminProgresView() {
           <FilterSelect label="Filter tahap" value={stage} onChange={(value) => setFilter('stage', value)} options={STAGE_OPTIONS} />
           <FilterSelect label="Filter status" value={status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
           <FilterSelect
+            className="col-span-2 md:col-span-1"
             label="Filter aktivitas"
             value={activity}
             onChange={(value) => setFilter('activity', value)}
