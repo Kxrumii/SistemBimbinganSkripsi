@@ -131,6 +131,27 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `2392a45` ke server (12 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21), dipakai pertama kali di server (OPS-09). Rilis ini membawa service `migrate` `SBS-21` (#59) dan image `api` tanpa CLI Prisma (`npm ci --omit=dev --omit=optional`). Tanpa migration baru dan tanpa perubahan seed, client, maupun `nginx.conf`.
+
+| | `2392a45` |
+|---|---|
+| Verifikasi sebelum merge (lokal) | Lihat "Verifikasi `SBS-21`". CI PR #59 dan CI `main` hijau (4 job) |
+| Kondisi awal | `2c942ad`, repository bersih, `api`/`web`/`db` `healthy`, tanpa container `migrate` tersisa, disk 39% terpakai |
+| 1. Backup dan titik rollback (OPS-05) | `python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>`: 4× `OK`, `Backup selesai`; `sha256sum -c` valid, folder `700` dan berkas `600`, password tidak muncul di output. `rowcounts.txt`: 10 `User`, 4 `Thesis`, 1 `Revision`, 2 `_prisma_migrations`. Tag image `rollback-2c942ad` untuk `api` dan `web`; tag `rollback-bc4a0a4` dihapus per tag tanpa `prune` |
+| 2. Update kode dan build | `merge --ff-only` ke `2392a45`, `config --quiet`, `build`, lalu `--profile tools build migrate`. Image `api` 779 MB → 461 MB |
+| 3. Migration | `--profile tools run --rm migrate`: `No pending migrations to apply.` |
+| 4. Seed | Tidak dijalankan (seed tidak berubah) |
+| 5. Status migration | `db:migrate:status`: `Database schema is up to date!` |
+| 6. Versi baru | `up -d --no-build --wait`: `api` dibuat ulang; `db` tidak disentuh (uptime 9 hari); `web` tetap karena image-nya tidak berubah. Ketiga service `healthy`. Tanpa container `migrate-run` tersisa |
+| Image `api` tanpa CLI Prisma | Asersi yang sama dengan CI (`test ! -e node_modules/.bin/prisma`, `node_modules/prisma`, `server/node_modules/prisma`): lulus |
+| Probe lewat listener loopback `web` | `/healthz` `200`, `/api/v1/health` `success: true`. Login `admin`, `dosen1`, `mhs1` `200`. `GET /users` tanpa sesi `401`, oleh `dosen1` `403`, oleh admin `200` (10 akun, tanpa `passwordHash`). Revisi `mhs1` `200` (1 revisi); `dosen1` mengunduh `uji-staging-sbs09.pdf` `200` (169 byte, sama dengan rilis `2c942ad`); tanpa sesi `401`. Logout tiga akun `200` |
+| Log `api` | Tanpa password database, password seed, `JWT_SECRET`, `DATABASE_URL`, cookie sesi, maupun error |
+| 7. Smoke test domain tanpa kredensial | 08:35 UTC: `tls` (TLSv1.3, berlaku sampai 17 Feb 2027), `redirect-https`, dan `akses-staging` (terkunci Basic Auth) PASS; 10 pemeriksaan lain `SKIP` karena butuh Basic Auth |
+| Smoke test domain dengan kredensial | Menunggu Project Owner (`--prompt-secrets`) |
+| Kebersihan | Image `migrate` dihapus dengan `docker image rm`, tanpa `prune`. Retensi §9: dump tertua dihapus; tersisa tiga backup (dua folder skrip `SBS-15` dan satu dump), semuanya `700`/`600`. Disk 40% terpakai |
+
 ### Verifikasi `SBS-21`: service `migrate` untuk migration dan seed production (10 Desember 2026, lokal)
 
 - **Perubahan (PR #59):**
