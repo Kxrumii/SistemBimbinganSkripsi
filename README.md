@@ -1,6 +1,8 @@
 <div align="center">
 
-<img src="docs/assets/readme/banner.webp" width="100%" alt="Sistem Bimbingan Skripsi: pengajuan judul, jadwal bimbingan, berkas revisi, catatan dosen, dan kartu bimbingan untuk admin prodi, dosen pembimbing, dan mahasiswa" />
+<p><img src="docs/assets/readme/banner.webp" width="100%" alt="Sistem Bimbingan Skripsi: pengajuan judul, jadwal bimbingan, berkas revisi, catatan dosen, dan kartu bimbingan untuk admin prodi, dosen pembimbing, dan mahasiswa" /></p>
+
+<br />
 
 [![CI](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml)
 [![Staging](https://img.shields.io/website?url=https%3A%2F%2Fsbs.kxrumii.my.id%2Fhealthz&label=staging&up_message=online&down_message=offline)](https://sbs.kxrumii.my.id)
