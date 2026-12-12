@@ -4,7 +4,7 @@
 Melengkapi gitleaks (secret) dengan tiga pemeriksaan yang khusus proyek ini:
 
 1. ``env-file``: file ``.env`` selain ``.env.example`` tidak boleh dilacak Git.
-2. ``email``: alamat email di luar domain sintetis (``example.test`` dan sejenisnya)
+2. ``email``: alamat email di luar domain sintetis (TLD ``.test``, ``example.com`` dan sejenisnya)
    dianggap data pribadi nyata.
 3. ``host-identity``: identitas server privat (ADR-012) dicocokkan dengan denylist
    regex yang disimpan di luar repository (GitHub Secret ``HOST_DENYLIST`` atau file
@@ -24,7 +24,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ALLOWED_EMAIL_DOMAINS = ("example.test", "example.com", "example.org", "example.net")
+# TLD `.test` dicadangkan RFC 2606/6761 dan tidak dapat menerima email, sehingga seluruh
+# alamat di bawahnya (termasuk `example.test`) dianggap sintetis.
+ALLOWED_EMAIL_DOMAINS = ("test", "example.com", "example.org", "example.net")
 # Placeholder input email di halaman login, bukan alamat milik seseorang.
 ALLOWED_EMAILS = frozenset({"email@kampus.ac.id"})
 ALLOWED_ENV_FILES = frozenset({".env.example"})

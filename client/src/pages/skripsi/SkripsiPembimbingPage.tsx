@@ -10,14 +10,13 @@ import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
 import { SearchInput } from '../../components/ui/SearchInput';
-import { StatusBadge } from '../../components/ui/StatusBadge';
+import { ThesisStageBadges } from '../../components/ui/ThesisStageBadges';
 import { Tabs } from '../../components/ui/Tabs';
 import { Toolbar } from '../../components/ui/Toolbar';
 import { useActionCounts } from '../../hooks/useActionCounts';
 import { useApiData } from '../../hooks/useApiData';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useToast } from '../../hooks/useToast';
-import { stageLabel, THESIS_STATUS_LABEL } from '../../lib/labels';
 import { fetchThesis, fetchTheses, type ThesisStatus, type ThesisView } from '../../lib/monitoringApi';
 import { AssignSupervisorSheet } from './AssignSupervisorSheet';
 import { SupervisorHistorySheet } from './SupervisorHistorySheet';
@@ -116,12 +115,7 @@ export function SkripsiPembimbingPage() {
       key: 'stage',
       header: 'Tahap',
       render: (row) => (
-        <div className="flex flex-col items-start gap-1">
-          <StatusBadge label={stageLabel(row.currentStage)} tone={row.currentStage === 'TITLE_APPROVED' ? 'warning' : 'info'} />
-          {row.status !== 'ACTIVE' && (
-            <StatusBadge label={THESIS_STATUS_LABEL[row.status]} tone={row.status === 'CANCELLED' ? 'danger' : 'success'} />
-          )}
-        </div>
+        <ThesisStageBadges stage={row.currentStage} status={row.status} />
       ),
     },
     {

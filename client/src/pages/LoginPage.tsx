@@ -8,15 +8,6 @@ import { Button } from '../components/ui/Button';
 import { errorMessage } from '../lib/errors';
 import { EASE_EMPHASIZED } from '../lib/motion';
 
-const DEMO_ACCOUNTS = [
-  { role: 'Admin prodi', email: 'admin@seed.example.test' },
-  { role: 'Dosen pembimbing', email: 'dosen1@seed.example.test' },
-  { role: 'Mahasiswa', email: 'mhs1@seed.example.test' },
-];
-
-/** Daftar akun demo tampil kecuali `VITE_SHOW_DEMO_ACCOUNTS=false` saat build. */
-const SHOW_DEMO_ACCOUNTS = import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
-
 const inputClass =
   'h-12 w-full rounded-xl border border-border-subtle bg-surface-muted pl-11 text-sm text-ink placeholder:text-slate-400 transition-[border-color,box-shadow,background-color] duration-150 focus:border-primary focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary/15';
 
@@ -72,11 +63,11 @@ export function LoginPage() {
           <div className="relative z-20 max-w-sm space-y-3 text-center lg:space-y-6">
             <div className="mb-1 flex items-center justify-center gap-2 lg:mb-4">
               <BookOpen size={28} className="lg:h-9 lg:w-9" aria-hidden="true" />
-              <span className="font-heading text-xl font-bold text-white lg:text-3xl">SBS A4</span>
+              <span className="font-heading text-lg font-bold text-white lg:text-xl">Sistem Bimbingan Skripsi</span>
             </div>
             <p className="font-heading text-2xl font-bold tracking-tight text-white lg:text-4xl">Selamat Datang</p>
             <p className="text-sm font-medium text-white/85 lg:text-base">
-              Sistem Bimbingan Skripsi. Masuk untuk mengelola pengajuan judul, jadwal, revisi, dan catatan bimbingan.
+              Masuk untuk mengelola pengajuan judul, jadwal, revisi, dan catatan bimbingan skripsi.
             </p>
           </div>
         </motion.div>
@@ -160,29 +151,9 @@ export function LoginPage() {
               </Button>
             </form>
 
-            {SHOW_DEMO_ACCOUNTS && (
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-semibold text-slate-600">Akun demo (data sintetis)</p>
-                <p className="mt-0.5 text-xs text-slate-500">Pilih untuk mengisi email, lalu masukkan kata sandi demo.</p>
-                <ul className="mt-3 space-y-1.5">
-                  {DEMO_ACCOUNTS.map((account) => (
-                    <li key={account.email}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmail(account.email);
-                          document.getElementById(passwordId)?.focus();
-                        }}
-                        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs transition-colors hover:bg-white focus-visible:bg-white"
-                      >
-                        <span className="font-semibold text-slate-700">{account.role}</span>
-                        <span className="truncate font-mono text-slate-500">{account.email}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {/* CLR-011: tidak ada reset password mandiri; akun dikelola admin program studi. */}
+            <p className="-mt-2 text-center text-xs text-slate-500">Lupa password? Hubungi admin program studi.</p>
+
           </div>
         </div>
       </div>

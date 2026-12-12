@@ -84,7 +84,7 @@ Berjalan paralel dengan `Quality Gate` (`SBS-13`):
 2. **gitleaks** (`ghcr.io/gitleaks/gitleaks:v8.30.1`, di-pin dengan digest) memindai seluruh riwayat Git dengan [`.gitleaks.toml`](../.gitleaks.toml): ruleset bawaan ditambah aturan password di URL PostgreSQL. Output memakai `--redact`, sehingga nilai secret tidak tercetak di log.
 3. **[`scan_repository_hygiene.py`](../.github/scripts/scan_repository_hygiene.py) `--history`** memeriksa file terlacak dan seluruh riwayat untuk:
    - file `.env` selain `.env.example`;
-   - email di luar domain sintetis (`example.test` dan sejenisnya), sebagai indikasi data pribadi nyata;
+   - email di luar domain sintetis (TLD `.test` yang dicadangkan RFC 6761, serta `example.com`, `example.org`, `example.net`), sebagai indikasi data pribadi nyata;
    - identitas host privat (ADR-012) berdasarkan denylist regex dari GitHub Secret `HOST_DENYLIST`. Denylist tidak disimpan di repository, dan output hanya menyebut lokasi serta nomor pola.
 
    Bila `HOST_DENYLIST` kosong, job gagal dengan exit code `2` agar pemeriksaan tidak terlewat diam-diam. Unit test skrip ini (`test_scan_repository_hygiene.py`) ikut berjalan di `Quality Gate`.

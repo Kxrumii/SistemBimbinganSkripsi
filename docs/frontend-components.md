@@ -82,6 +82,7 @@ Halaman membaca parameter URL agar tautan dari dashboard, badge menu, dan toast 
 | `Button` | `variant`, `size`, `loading?` | Tombol aksi |
 | `IconButton` | `icon`, `aria-label` (wajib), `variant?` | Tombol ikon saja |
 | `StatusBadge` | `label`, `tone` | Badge status |
+| `ThesisStageBadges` | `stage`, `status`, `children?` | Badge tahap skripsi, ditambah badge status bila skripsi tidak `ACTIVE` dan labelnya berbeda dari tahap |
 | `Avatar` | `name`, `size?`, `variant?` | Inisial nama (gelar dibuang) |
 | `StatCard` / `StatGrid` | `label`, `value`, `hint?`, `icon?`, `tone?`, `to?` / `columns?` | Kartu angka ringkas, bisa berupa tautan |
 | `ActionPanel` | `title`, `items`, `loading?` | Panel "Perlu tindakan" / "Langkah berikutnya" di dashboard |
@@ -124,7 +125,9 @@ Komponen di `client/src/components/layout/` dipasang sekali oleh router lewat `M
 - **`MobileNav` (<1024 px):** bar atas sticky berisi tombol menu, judul halaman (`getPageTitle` di `config/navigation.ts`), dan avatar, ditambah drawer hijau dari kiri.
   - Drawer tertutup saat pindah halaman, menekan Esc, klik latar, atau layar melebar ke `lg`.
   - Selama drawer terbuka, fokus terkunci di dalamnya dan scroll halaman dikunci.
+- **`ProfileDialog`:** panel "Profil Saya" *read-only* (`Dialog`) yang dibuka dari blok profil `Sidebar`, avatar topbar `MobileNav`, dan blok profil di drawer. Isinya nama, role, email, dan NIM/NIP (CLR-015); untuk mahasiswa juga pembimbing aktif dari `fetchDashboardSummary`. Tombol Tutup dan Keluar. Data akun tidak bisa diubah di sini karena dikelola admin.
 - Semua elemen navigasi memakai `print:hidden`.
+- **`NotFoundPage`** (`pages/`): rute `*` di dalam layout terautentikasi. Saat login menampilkan `EmptyState` "Halaman tidak ditemukan" dengan tautan ke Dashboard; tanpa sesi, `RequireAuth` tetap mengarahkan ke `/login`.
 
 ## Sheet
 
@@ -295,6 +298,8 @@ Mengikuti pola WAI-ARIA `tablist`: panah kiri/kanan, Home, dan End memindah tab.
 | Tahap skripsi | `COMPLETED` | `success` |
 | | `TITLE_APPROVED` | `warning` |
 | | tahap berjalan lainnya | `info` |
+
+Tahap dan status skripsi ditampilkan lewat `ThesisStageBadges`, bukan dua `StatusBadge` terpisah. Komponen ini tidak menampilkan badge status untuk skripsi `ACTIVE`, dan tidak mengulang label yang sama (skripsi `COMPLETED` cukup satu badge "Selesai"). Skripsi `CANCELLED` mendapat badge "Dihentikan" bertone `danger` di samping tahapnya.
 
 ## StageTimeline
 

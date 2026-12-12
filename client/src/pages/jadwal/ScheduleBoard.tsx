@@ -51,6 +51,8 @@ export interface ScheduleBoardProps {
   successToast?: (schedule: GuidanceScheduleListItem, kind: ActionKind) => ToastOptions | undefined;
   /** Penanda muat ulang dari luar (mis. setelah jadwal baru diajukan). */
   refreshKey?: number;
+  /** Penyaring tab "Perlu tanggapan" yang sejalan dengan cakupan `loadAll` (mis. satu mahasiswa). */
+  actionableFilter?: (schedule: GuidanceScheduleListItem) => boolean;
 }
 
 const SUCCESS_TITLE: Record<ActionKind, string> = {
@@ -80,6 +82,7 @@ export function ScheduleBoard({
   emptyActionable,
   successToast,
   refreshKey = 0,
+  actionableFilter,
 }: ScheduleBoardProps) {
   const { user } = useAuth();
   const toast = useToast();
@@ -96,6 +99,12 @@ export function ScheduleBoard({
   const query = useDebouncedValue(search.trim());
   const [status, setStatus] = useState<'all' | GuidanceScheduleStatus>('all');
   const [page, setPage] = useState(1);
+  // Halaman kembali ke 1 saat cakupan berganti (mis. dosen memilih mahasiswa lain).
+  const [pageScope, setPageScope] = useState(scopeKey);
+  if (pageScope !== scopeKey) {
+    setPageScope(scopeKey);
+    setPage(1);
+  }
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [nonce, setNonce] = useState(0);
 
@@ -131,8 +140,13 @@ export function ScheduleBoard({
     );
   };
 
-  const actionableCount = actionable.data?.items.length ?? counts.jadwal ?? 0;
-  const filtered = Boolean(query) || status !== 'all';
+  const actionableItems = actionable.data
+    ? actionableFilter
+      ? actionable.data.items.filter(actionableFilter)
+      : actionable.data.items
+    : null;
+  const actionableCount = actionableItems?.length ?? counts.jadwal ?? 0;
+  const filtered = Boolean(query) || status !== 'all' || Boolean(actionableFilter);
 
   return (
     <>
@@ -148,9 +162,9 @@ export function ScheduleBoard({
         {tab === 'perlu' ? (
           actionable.error ? (
             <ErrorState message={actionable.error} onRetry={actionable.reload} />
-          ) : !actionable.data ? (
+          ) : !actionable.data || !actionableItems ? (
             <ListSkeleton rows={3} label="Memuat jadwal yang perlu ditanggapi..." />
-          ) : actionable.data.items.length === 0 ? (
+          ) : actionableItems.length === 0 ? (
             <EmptyState
               icon={CalendarCheck2}
               title="Tidak ada jadwal yang menunggu Anda"
@@ -158,7 +172,7 @@ export function ScheduleBoard({
             />
           ) : (
             <div className="flex flex-col gap-3">
-              {actionable.data.items.map((schedule) => renderCard(schedule, actionable.data?.proposers ?? {}, true))}
+              {actionableItems.map((schedule) => renderCard(schedule, actionable.data?.proposers ?? {}, true))}
             </div>
           )
         ) : (
@@ -191,7 +205,7 @@ export function ScheduleBoard({
               <EmptyState
                 icon={CalendarX2}
                 title={filtered ? 'Tidak ada jadwal yang cocok' : emptyAll.title}
-                description={filtered ? 'Ubah kata kunci atau filter status.' : emptyAll.description}
+                description={filtered ? 'Ubah kata kunci atau filter.' : emptyAll.description}
                 action={filtered ? undefined : emptyAll.action}
               />
             ) : (

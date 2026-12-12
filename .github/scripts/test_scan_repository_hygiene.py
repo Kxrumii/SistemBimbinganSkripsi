@@ -80,11 +80,11 @@ class DenylistParsingTests(unittest.TestCase):
 
 class EmailTests(unittest.TestCase):
     def test_allows_synthetic_domains_and_login_placeholder(self) -> None:
-        for address in ("admin@seed.example.test", "a@example.com", "EMAIL@kampus.ac.id"):
+        for address in ("admin@seed.example.test", "a@unit.test", "a@example.com", "EMAIL@kampus.ac.id"):
             self.assertTrue(h.is_allowed_email(address), address)
 
     def test_rejects_real_looking_domains(self) -> None:
-        for address in (email("mahasiswa", "gmail.com"), email("dosen", "kampus.ac.id"), email("x", "notexample.test")):
+        for address in (email("mahasiswa", "gmail.com"), email("dosen", "kampus.ac.id"), email("x", "notexample.com"), email("x", "test.ac.id")):
             self.assertFalse(h.is_allowed_email(address), address)
 
     def test_ignores_package_versions(self) -> None:

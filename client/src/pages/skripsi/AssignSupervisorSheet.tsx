@@ -112,7 +112,7 @@ export function AssignSupervisorSheet({ thesis, onClose, onDone }: AssignSupervi
           {options.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name}
-              {item.identityNumber ? ` (${item.identityNumber})` : ''}
+              {item.identityNumber ? ` (NIP ${item.identityNumber})` : ''}
             </option>
           ))}
         </Select>

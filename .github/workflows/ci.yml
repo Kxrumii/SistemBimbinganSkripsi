@@ -397,7 +397,7 @@ jobs:
 
           print("Verified port isolation, internal network (Internal=true), and volume mounts.")
           PY
-      - name: Verify migrate service (migration, idempotent seed, status)
+      - name: Verify migrate service (migration, idempotent seed, status, demo data)
         run: |
           set -euo pipefail
           trap 'rm -f "${RUNNER_TEMP}"/sbs-migrate-*.log "${RUNNER_TEMP}"/sbs-counts.sql' EXIT
@@ -463,9 +463,36 @@ jobs:
           fi
           echo "Seed menolak berjalan tanpa SEED_DEMO_PASSWORD (sesuai harapan)."
 
-          # 7. Secret tidak muncul di log migrate
+          # 7. Data demo lewat API (SBS-13): revisi, catatan revisi, dan skripsi selesai;
+          #    run kedua melewati semua langkah. Lalu smoke test login tiga role.
+          export SMOKE_PASSWORD="${SEED_DEMO_PASSWORD}"
+          python3 infra/demo_data.py --base-url "http://127.0.0.1:${CI_WEB_PORT}" 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-demo-1.log"
+          python3 infra/demo_data.py --base-url "http://127.0.0.1:${CI_WEB_PORT}" 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-demo-2.log"
+          test "$(grep -c '^DIBUAT' "${RUNNER_TEMP}/sbs-migrate-demo-1.log")" = "5"
+          test "$(grep -c '^LEWATI' "${RUNNER_TEMP}/sbs-migrate-demo-2.log")" = "5"
+          test "$(echo 'select count(*) from "Revision";' | psql_db)" = "3"
+          test "$(echo "select count(*) from \"Thesis\" where status = 'COMPLETED';" | psql_db)" = "1"
+          test "$(echo "select count(distinct \"currentStage\") from \"Thesis\" where status <> 'CANCELLED';" | psql_db)" = "5"
+          echo "Data demo: 3 revisi, 1 skripsi selesai, kelima tahap progres terwakili; run kedua idempoten."
+          python3 infra/smoke_test.py --base-url "http://127.0.0.1:${CI_WEB_PORT}" 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-smoke.log"
+          unset SMOKE_PASSWORD
+
+          # 7b. Akun admin dikelola lewat admin:upsert (CLR-017): buat dari stdin,
+          #     nonaktifkan, lalu pastikan admin aktif terakhir tidak bisa dinonaktifkan.
+          ADMIN_CLI_PASSWORD="$(openssl rand -hex 16)"
+          printf '%s\n' "${ADMIN_CLI_PASSWORD}" | $DC --profile tools run --rm -T migrate npm run admin:upsert --workspace=server -- --email ci-admin@seed.example.test --name "Admin CI" 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-admin-1.log"
+          test "$(echo "select count(*) from \"User\" where role = 'ADMIN' and status = 'ACTIVE';" | psql_db)" = "2"
+          $DC --profile tools run --rm -T migrate npm run admin:upsert --workspace=server -- --email ci-admin@seed.example.test --deactivate </dev/null 2>&1 | tee "${RUNNER_TEMP}/sbs-migrate-admin-2.log"
+          if $DC --profile tools run --rm -T migrate npm run admin:upsert --workspace=server -- --email admin@seed.example.test --deactivate </dev/null > "${RUNNER_TEMP}/sbs-migrate-admin-3.log" 2>&1; then
+            echo "admin:upsert seharusnya menolak menonaktifkan admin aktif terakhir"
+            exit 1
+          fi
+          test "$(echo "select count(*) from \"User\" where role = 'ADMIN' and status = 'ACTIVE';" | psql_db)" = "1"
+          echo "admin:upsert: buat, nonaktifkan, dan tolak menonaktifkan admin terakhir sesuai harapan."
+
+          # 8. Secret tidak muncul di log migrate, data demo, smoke test, dan admin:upsert
           cat "${RUNNER_TEMP}"/sbs-migrate-*.log > "${RUNNER_TEMP}/sbs-migrate-all.log"
-          if grep -qF -e "${PG_PASSWORD}" -e "${SEED_DEMO_PASSWORD}" "${RUNNER_TEMP}/sbs-migrate-all.log"; then
+          if grep -qF -e "${PG_PASSWORD}" -e "${SEED_DEMO_PASSWORD}" -e "${ADMIN_CLI_PASSWORD}" "${RUNNER_TEMP}/sbs-migrate-all.log"; then
             echo "Secret terdeteksi di log migrate"
             exit 1
           fi

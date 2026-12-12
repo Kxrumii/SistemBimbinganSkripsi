@@ -69,6 +69,7 @@ export function createAuthMiddlewares(config: AppEnv, prisma?: PrismaClient) {
         name: session.user.name,
         email: session.user.email,
         role: session.user.role,
+        identityNumber: session.user.identityNumber,
       },
       sessionId: session.id,
       csrfToken: deriveCsrfToken(config, session.tokenId),

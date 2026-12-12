@@ -46,6 +46,16 @@ describe('Login', () => {
       assert.equal(me.body.data.user.role, role, tag);
     }
   });
+  it('login dan /auth/me memuat identityNumber untuk panel profil (CLR-015)', async () => {
+    const prisma = getPrismaClient();
+    await prisma.user.update({ where: { email: `auth-mhs${SUFFIX}` }, data: { identityNumber: '3997058777' } });
+    const { agent, res } = await loginAs(app, ORIGIN, `auth-mhs${SUFFIX}`);
+    assert.equal(res.body.data.user.identityNumber, '3997058777');
+    const me = await agent.get(`${BASE}/me`);
+    assert.equal(me.body.data.user.identityNumber, '3997058777');
+    const admin = await loginAs(app, ORIGIN, `auth-admin${SUFFIX}`);
+    assert.equal(admin.res.body.data.user.identityNumber, null);
+  });
   it('mode production: cookie ber-Secure', async () => {
     const prodApp = createApp({ ...config, nodeEnv: 'production' });
     const res = await request(prodApp).post(`${BASE}/login`).set('Origin', ORIGIN)

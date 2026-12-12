@@ -127,9 +127,11 @@ class SmokeTest:
         *,
         headers: dict[str, str] | None = None,
         body: dict | None = None,
+        raw: tuple[bytes, str] | None = None,
         scheme: str | None = None,
         auth: bool = True,
     ) -> Response:
+        """`body` dikirim sebagai JSON; `raw` = (payload, content type) untuk body lain, mis. multipart."""
         scheme = scheme or self.scheme
         port = self.port if scheme == self.scheme else (443 if scheme == "https" else 80)
         if scheme == "https":
@@ -144,6 +146,8 @@ class SmokeTest:
         if body is not None:
             payload = json.dumps(body).encode()
             send_headers["Content-Type"] = "application/json"
+        elif raw is not None:
+            payload, send_headers["Content-Type"] = raw
         send_headers.update(headers or {})
         try:
             conn.request(method, path, body=payload, headers=send_headers)

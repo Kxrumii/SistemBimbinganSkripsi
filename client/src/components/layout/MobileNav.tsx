@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
-import { LogOut, Menu, X } from 'lucide-react';
+import { ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../../contexts/useAuth';
 import { useActionCounts } from '../../hooks/useActionCounts';
 import { useModalBehavior } from '../../hooks/useModalBehavior';
@@ -12,6 +12,7 @@ import { fadeTransition, panelEnter, panelExit } from '../../lib/motion';
 import { Avatar } from '../ui/Avatar';
 import { IconButton } from '../ui/IconButton';
 import { BrandMark } from './BrandMark';
+import { ProfileDialog } from './ProfileDialog';
 
 /**
  * Navigasi di bawah 1024 px: bar atas sticky (tombol menu, judul halaman,
@@ -24,6 +25,7 @@ export function MobileNav() {
   const { user } = useAuth();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // Tutup drawer setiap pindah halaman atau saat layar melebar ke desktop.
   useEffect(() => {
@@ -53,15 +55,35 @@ export function MobileNav() {
           onClick={() => setOpen(true)}
         />
         <p className="min-w-0 flex-1 truncate font-heading text-base font-bold text-slate-900">{title}</p>
-        <Avatar name={user.name} size="sm" />
+        <button
+          type="button"
+          onClick={() => setProfileOpen(true)}
+          aria-haspopup="dialog"
+          aria-label="Profil saya"
+          className="-mr-1 inline-flex h-11 w-11 items-center justify-center rounded-full outline-none transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-primary/60"
+        >
+          <Avatar name={user.name} size="sm" />
+        </button>
       </header>
 
-      <AnimatePresence>{open && <Drawer key="drawer" onClose={() => setOpen(false)} />}</AnimatePresence>
+      <AnimatePresence>
+        {open && (
+          <Drawer
+            key="drawer"
+            onClose={() => setOpen(false)}
+            onOpenProfile={() => {
+              setOpen(false);
+              setProfileOpen(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
+      <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
     </>
   );
 }
 
-function Drawer({ onClose }: { onClose: () => void }) {
+function Drawer({ onClose, onOpenProfile }: { onClose: () => void; onOpenProfile: () => void }) {
   const { user, logout } = useAuth();
   const { counts } = useActionCounts();
   const location = useLocation();
@@ -103,8 +125,8 @@ function Drawer({ onClose }: { onClose: () => void }) {
           <div className="flex items-center gap-3 px-5 pt-5">
             <BrandMark />
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="font-heading text-lg font-bold tracking-tight text-white">SBS A4</p>
-              <p className="text-xs font-medium tracking-wide text-emerald-200/80">Sistem Bimbingan</p>
+              <p className="font-heading text-base font-bold tracking-tight text-white">Sistem Bimbingan</p>
+              <p className="font-heading text-base font-bold tracking-tight text-white">Skripsi</p>
             </div>
             <button
               ref={closeRef}
@@ -150,13 +172,20 @@ function Drawer({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="flex flex-col gap-2 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            aria-haspopup="dialog"
+            className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-left outline-none transition-colors hover:bg-white/10 active:bg-white/10 focus-visible:ring-2 focus-visible:ring-emerald-300/70"
+          >
             <Avatar name={user.name} size="sm" variant="light" />
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
-              <p className="truncate text-xs text-emerald-200/80">{ROLE_LABEL[user.role]}</p>
-            </div>
-          </div>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
+              <span className="block truncate text-xs text-emerald-200/80">{ROLE_LABEL[user.role]}</span>
+            </span>
+            <ChevronRight size={18} className="shrink-0 text-emerald-200/80" aria-hidden="true" />
+            <span className="sr-only">, buka profil saya</span>
+          </button>
           <button
             type="button"
             onClick={() => {
