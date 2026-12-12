@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, initialized } = useAuth();
+  const { user, initialized, signedOut } = useAuth();
   const location = useLocation();
 
   // Sesi masih dipulihkan dari server — tampilkan pemuat, jangan loncat ke login
@@ -17,7 +17,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
 
-  // Simpan tujuan agar setelah masuk pengguna kembali ke halaman yang dibuka.
-  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  // Simpan tujuan agar setelah masuk pengguna kembali ke halaman yang dibuka, kecuali setelah Keluar.
+  if (!user) {
+    return <Navigate to="/login" replace state={signedOut ? null : { from: `${location.pathname}${location.search}` }} />;
+  }
   return <>{children}</>;
 }

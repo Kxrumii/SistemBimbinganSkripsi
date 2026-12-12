@@ -47,3 +47,15 @@ describe('identityNumberError', () => {
     assert.match(identityNumberError('ADMIN', '1227059001', NOW) ?? '', /admin tidak memakai/);
   });
 });
+
+describe('salinan aturan di client', () => {
+  it('client/src/lib/identityNumber.ts memuat aturan yang identik dengan server', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const rulesOf = (source: string) => source.slice(source.indexOf('export type IdentityRole'), source.lastIndexOf('\n}\n') + 3);
+    const server = await readFile(new URL('../modules/users/identityNumber.ts', import.meta.url), 'utf8');
+    const client = await readFile(new URL('../../../client/src/lib/identityNumber.ts', import.meta.url), 'utf8');
+    const serverRules = rulesOf(server);
+    assert.ok(serverRules.includes('function identityNumberError'));
+    assert.ok(client.includes(serverRules), 'Aturan CLR-015 di client berbeda dari server; salin ulang dari server.');
+  });
+});

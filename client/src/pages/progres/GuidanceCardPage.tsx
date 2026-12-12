@@ -68,7 +68,7 @@ export function GuidanceCardPage() {
     [
       card.supervisor && !card.supervisor.isActive ? 'Pembimbing terakhir' : 'Pembimbing',
       card.supervisor
-        ? `${card.supervisor.name}${card.supervisor.identityNumber ? ` (${card.supervisor.identityNumber})` : ''}`
+        ? `${card.supervisor.name}${card.supervisor.identityNumber ? ` (NIP ${card.supervisor.identityNumber})` : ''}`
         : 'Belum ditetapkan',
     ],
     [
@@ -190,6 +190,8 @@ export function GuidanceCardPage() {
             <p>Pembimbing,</p>
             <div className="h-16" />
             <p className="font-medium border-t border-slate-400 pt-1">{card.supervisor?.name ?? '................................'}</p>
+            {/* Seperti formulir jurusan: NIP di bawah nama penanda tangan. */}
+            <p className="text-xs">NIP. {card.supervisor?.identityNumber ?? '................................'}</p>
           </div>
         </footer>
       </article>

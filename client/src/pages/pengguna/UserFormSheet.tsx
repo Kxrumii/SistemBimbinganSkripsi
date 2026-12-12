@@ -6,6 +6,12 @@ import { Sheet } from '../../components/ui/Sheet';
 import { useAuth } from '../../contexts/useAuth';
 import { useRetained } from '../../hooks/useRetained';
 import {
+  IDENTITY_STRUCTURE_HELP,
+  identityLabel,
+  identityNumberError,
+  normalizeIdentityNumber,
+} from '../../lib/identityNumber';
+import {
   createUser,
   errorMessage,
   fieldErrors,
@@ -60,15 +66,28 @@ export function UserFormSheet({ editor, onClose, onSaved }: UserFormSheetProps) 
   const editingSelf = shown?.mode === 'edit' && shown.user.id === me?.id;
   const baseline = initialForm(shown);
   const dirty = (Object.keys(form) as (keyof FormState)[]).some((key) => form[key] !== baseline[key]);
+  const identityField = identityLabel(form.role);
+
+  const setRole = (role: UserRole) =>
+    // Admin tidak memakai nomor identitas (CLR-015); nomor lama dikosongkan agar tidak ikut terkirim.
+    setForm({ ...form, role, identityNumber: role === 'ADMIN' ? '' : form.identityNumber });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!editor) return;
-    setBusy(true);
     setError('');
     setErrors({});
+    const identityNumber = normalizeIdentityNumber(form.identityNumber);
+    // Sama dengan server: diperiksa saat membuat akun, atau saat role/nomor identitas diubah.
+    const identityChanged =
+      editor.mode === 'create' || form.role !== editor.user.role || identityNumber !== editor.user.identityNumber;
+    const identityProblem = identityChanged ? identityNumberError(form.role, identityNumber) : null;
+    if (identityProblem) {
+      setErrors({ identityNumber: identityProblem });
+      return;
+    }
+    setBusy(true);
     try {
-      const identityNumber = form.identityNumber.trim() || null;
       if (editor.mode === 'create') {
         await createUser({
           name: form.name.trim(),
@@ -148,21 +167,29 @@ export function UserFormSheet({ editor, onClose, onSaved }: UserFormSheetProps) 
             value={form.role}
             disabled={editingSelf}
             error={errors.role}
-            onChange={(event) => setForm({ ...form, role: event.target.value as UserRole })}
+            onChange={(event) => setRole(event.target.value as UserRole)}
           >
             <option value="MAHASISWA">Mahasiswa</option>
             <option value="DOSEN">Dosen</option>
             <option value="ADMIN">Admin</option>
           </Select>
-          <Input
-            label={form.role === 'DOSEN' ? 'NIDN' : form.role === 'MAHASISWA' ? 'NIM' : 'Nomor induk'}
-            hint="Opsional"
-            maxLength={255}
-            value={form.identityNumber}
-            error={errors.identityNumber}
-            onChange={(event) => setForm({ ...form, identityNumber: event.target.value })}
-          />
+          {identityField && (
+            <Input
+              label={identityField}
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={40}
+              hint={form.role === 'MAHASISWA' ? '10 digit' : '18 digit'}
+              value={form.identityNumber}
+              error={errors.identityNumber}
+              onChange={(event) => setForm({ ...form, identityNumber: event.target.value })}
+            />
+          )}
         </div>
+        {(form.role === 'MAHASISWA' || form.role === 'DOSEN') && (
+          <p className="-mt-3 text-xs leading-relaxed text-slate-500">{IDENTITY_STRUCTURE_HELP[form.role]}</p>
+        )}
         {(editingSelf || editing) && (
           <p className="-mt-3 text-xs text-slate-500">
             {editingSelf

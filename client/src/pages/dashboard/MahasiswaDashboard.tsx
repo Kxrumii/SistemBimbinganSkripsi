@@ -308,7 +308,7 @@ export function MahasiswaDashboard() {
                   <div className="min-w-0">
                     <p className="font-bold text-slate-900 wrap-break-word">{thesis.supervisorName}</p>
                     {detail?.supervisorIdentityNumber && (
-                      <p className="mt-0.5 text-sm text-slate-500">NIP/NIDN {detail.supervisorIdentityNumber}</p>
+                      <p className="mt-0.5 text-sm text-slate-500">NIP {detail.supervisorIdentityNumber}</p>
                     )}
                   </div>
                 </div>

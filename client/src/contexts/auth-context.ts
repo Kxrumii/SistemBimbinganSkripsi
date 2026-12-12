@@ -9,6 +9,11 @@ export interface AuthContextType {
   logout: () => Promise<void>;
   /** true bila sesi berakhir di tengah pemakaian (API membalas 401). */
   sessionExpired: boolean;
+  /**
+   * true setelah pengguna menekan Keluar. Halaman terakhir tidak diingat, supaya akun
+   * berikutnya yang login di perangkat yang sama mulai dari dashboard-nya sendiri.
+   */
+  signedOut: boolean;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

@@ -7,11 +7,27 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { errorMessage } from '../lib/errors';
 import { EASE_EMPHASIZED } from '../lib/motion';
+import { cn } from '../lib/utils';
 
-const DEMO_ACCOUNTS = [
-  { role: 'Admin prodi', email: 'admin@seed.example.test' },
-  { role: 'Dosen pembimbing', email: 'dosen1@seed.example.test' },
-  { role: 'Mahasiswa', email: 'mhs1@seed.example.test' },
+/** Akun persona anggota kelompok untuk demo (CLR-016). Data lain di seed tetap sintetis. */
+const DEMO_ACCOUNTS: { role: string; accounts: { name: string; email: string }[] }[] = [
+  { role: 'Admin', accounts: [{ name: 'Admin Prodi', email: 'admin@seed.example.test' }] },
+  {
+    role: 'Dosen',
+    accounts: [
+      { name: 'Fahri', email: 'fahri@seed.example.test' },
+      { name: 'Alden', email: 'alden@seed.example.test' },
+      { name: 'Aldi', email: 'aldi@seed.example.test' },
+    ],
+  },
+  {
+    role: 'Mahasiswa',
+    accounts: [
+      { name: 'Azkiya', email: 'azkiya@seed.example.test' },
+      { name: 'Azmi', email: 'azmi@seed.example.test' },
+      { name: 'Aulia', email: 'aulia@seed.example.test' },
+    ],
+  },
 ];
 
 /** Daftar akun demo tampil kecuali `VITE_SHOW_DEMO_ACCOUNTS=false` saat build. */
@@ -160,27 +176,42 @@ export function LoginPage() {
               </Button>
             </form>
 
+            {/* CLR-011: tidak ada reset password mandiri; akun dikelola admin program studi. */}
+            <p className="-mt-2 text-center text-xs text-slate-500">Lupa password? Hubungi admin program studi.</p>
+
             {SHOW_DEMO_ACCOUNTS && (
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-semibold text-slate-600">Akun demo (data sintetis)</p>
-                <p className="mt-0.5 text-xs text-slate-500">Pilih untuk mengisi email, lalu masukkan kata sandi demo.</p>
-                <ul className="mt-3 space-y-1.5">
-                  {DEMO_ACCOUNTS.map((account) => (
-                    <li key={account.email}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmail(account.email);
-                          document.getElementById(passwordId)?.focus();
-                        }}
-                        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-xs transition-colors hover:bg-white focus-visible:bg-white"
-                      >
-                        <span className="font-semibold text-slate-700">{account.role}</span>
-                        <span className="truncate font-mono text-slate-500">{account.email}</span>
-                      </button>
-                    </li>
+                <p className="text-xs font-semibold text-slate-600">Akun demo</p>
+                <p className="mt-0.5 text-xs text-slate-500">Pilih akun untuk mengisi email, lalu masukkan kata sandi demo.</p>
+                <dl className="mt-3 space-y-2.5">
+                  {DEMO_ACCOUNTS.map((group) => (
+                    <div key={group.role} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                      <dt className="w-20 shrink-0 text-xs font-medium text-slate-500">{group.role}</dt>
+                      <dd className="flex flex-1 flex-wrap gap-1.5">
+                        {group.accounts.map((account) => (
+                          <button
+                            key={account.email}
+                            type="button"
+                            title={account.email}
+                            aria-label={`Gunakan akun demo ${account.name} (${group.role})`}
+                            onClick={() => {
+                              setEmail(account.email);
+                              document.getElementById(passwordId)?.focus();
+                            }}
+                            className={cn(
+                              'min-h-9 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                              email === account.email
+                                ? 'border-primary bg-primary/10 text-primary'
+                                : 'border-slate-200 bg-white text-slate-700 hover:border-primary/40 hover:text-primary',
+                            )}
+                          >
+                            {account.name}
+                          </button>
+                        ))}
+                      </dd>
+                    </div>
                   ))}
-                </ul>
+                </dl>
               </div>
             )}
           </div>

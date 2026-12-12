@@ -5,6 +5,8 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  /** NIM (mahasiswa) atau NIP (dosen), CLR-015. Admin: `null`. */
+  identityNumber: string | null;
 }
 
 export type TitleSubmissionStatus =

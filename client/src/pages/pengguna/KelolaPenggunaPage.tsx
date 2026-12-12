@@ -75,7 +75,7 @@ export function KelolaPenggunaPage() {
     },
     {
       key: 'identityNumber',
-      header: 'NIM / NIDN',
+      header: 'NIM / NIP',
       render: (row) => row.identityNumber ?? <span className="text-slate-500">—</span>,
     },
     {
@@ -130,7 +130,7 @@ export function KelolaPenggunaPage() {
         <Toolbar className="mb-5">
           <SearchInput
             label="Cari pengguna"
-            placeholder="Cari nama, email, atau NIM..."
+            placeholder="Cari nama, email, NIM, atau NIP..."
             value={search}
             onChange={(value) => {
               setSearch(value);
