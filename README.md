@@ -1,11 +1,22 @@
 # Sistem Bimbingan Skripsi — Kelompok A4
 
+[![CI](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml)
+[![Staging](https://img.shields.io/website?url=https%3A%2F%2Fsbs.kxrumii.my.id%2Fhealthz&label=staging&up_message=online&down_message=offline)](https://sbs.kxrumii.my.id)
+![Node.js](https://img.shields.io/badge/Node.js-22-5FA04E?logo=nodedotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7.10.1-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker_Compose-ready-2496ED?logo=docker&logoColor=white)
+
 Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas Besar Pengembangan Aplikasi Web (PAW) Kelompok A4.
 
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain:** `https://sbs.kxrumii.my.id` *(publik sejak 13 Desember 2026, tidak diindeks mesin pencari. Rilis manual, smoke test, dan gladi demo end-to-end di domain tercatat di [`docs/testing.md`](docs/testing.md))*
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`), serta kesiapan demo: format NIM/NIP per role (CLR-015), panel Profil Saya, dan data demo bertanggal relatif dengan persona anggota kelompok (`SBS-13`, CLR-016). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.2 (`docs/design/`, `SBS-03`, `DCR-001`, `DCR-002`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`), serta kesiapan demo: format NIM/NIP per role (CLR-015), panel Profil Saya, dan data demo bertanggal relatif dengan persona anggota kelompok (`SBS-13`, CLR-016). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
 
 ---
 
@@ -93,7 +104,7 @@ SistemBimbinganSkripsi/
 │   ├── tsconfig.build.json
 │   ├── prisma7.config.ts          # Konfigurasi Prisma 7.10.1 (memuat .env di root repository)
 │   ├── prisma/
-│   │   ├── schema.prisma          # Schema database sesuai ERD v1.1 (11 tabel, DCR-001)
+│   │   ├── schema.prisma          # Schema database sesuai ERD v1.2 (11 tabel, DCR-001, DCR-002)
 │   │   ├── migrations/            # Migration PostgreSQL (yang sudah di main tidak boleh diubah)
 │   │   └── seed.ts                # Entry point seed data sintetis
 │   └── src/
@@ -111,7 +122,7 @@ SistemBimbinganSkripsi/
 │           └── database/          # Test integrasi API dan database terhadap PostgreSQL (npm run test:db)
 ├── database/
 │   ├── README.md                  # Kontrak service PostgreSQL 16 untuk SBS-03 & SBS-19
-│   └── erd.md                     # Kamus data ERD v1.1 (11 tabel), constraint, state machine
+│   └── erd.md                     # Kamus data ERD v1.2 (11 tabel), constraint, state machine
 ├── infra/
 │   ├── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
 │   ├── backup_restore.py          # Backup dan restore database + volume upload (SBS-15)
@@ -121,7 +132,7 @@ SistemBimbinganSkripsi/
 │   ├── test_demo_data.py          # Unit test data demo dengan server API palsu
 │   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
-    ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.1)
+    ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.2)
     │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
     │   ├── baseline-v1.0/         # Use Case Diagram & ERD asli dari proposal (drawio + png)
     │   ├── use-case.md            # Spesifikasi UC-01 s.d. UC-15
