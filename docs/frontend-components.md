@@ -124,7 +124,9 @@ Komponen di `client/src/components/layout/` dipasang sekali oleh router lewat `M
 - **`MobileNav` (<1024 px):** bar atas sticky berisi tombol menu, judul halaman (`getPageTitle` di `config/navigation.ts`), dan avatar, ditambah drawer hijau dari kiri.
   - Drawer tertutup saat pindah halaman, menekan Esc, klik latar, atau layar melebar ke `lg`.
   - Selama drawer terbuka, fokus terkunci di dalamnya dan scroll halaman dikunci.
+- **`ProfileDialog`:** panel "Profil Saya" *read-only* (`Dialog`) yang dibuka dari blok profil `Sidebar`, avatar topbar `MobileNav`, dan blok profil di drawer. Isinya nama, role, email, dan NIM/NIP (CLR-015); untuk mahasiswa juga pembimbing aktif dari `fetchDashboardSummary`. Tombol Tutup dan Keluar. Data akun tidak bisa diubah di sini karena dikelola admin.
 - Semua elemen navigasi memakai `print:hidden`.
+- **`NotFoundPage`** (`pages/`): rute `*` di dalam layout terautentikasi. Saat login menampilkan `EmptyState` "Halaman tidak ditemukan" dengan tautan ke Dashboard; tanpa sesi, `RequireAuth` tetap mengarahkan ke `/login`.
 
 ## Sheet
 

@@ -51,26 +51,49 @@ npm run test:db --workspace=server             # test integritas database (forma
 
 Untuk mengosongkan database development lalu menerapkan ulang migration, jalankan `npx prisma migrate reset` dari direktori `server/`. Perintah ini menghapus seluruh data, jadi hanya untuk database development.
 
-### Akun demo (data sintetis)
+### Akun demo
 
-Seed membuat akun berikut. Password semua akun diambil dari `SEED_DEMO_PASSWORD`. Jika variabel itu kosong dan `NODE_ENV` bukan `production`, password default-nya `DemoSBS2026!`. Pada `production`, `SEED_DEMO_PASSWORD` wajib diisi.
+Seed membuat 21 akun berikut, semuanya berdomain `@seed.example.test`. Password semua akun diambil dari `SEED_DEMO_PASSWORD`. Jika variabel itu kosong dan `NODE_ENV` bukan `production`, password default-nya `DemoSBS2026!`. Pada `production`, `SEED_DEMO_PASSWORD` wajib diisi.
 
-| Email | Role | Skenario |
+Nomor identitas mengikuti format CLR-015 tetapi fiktif: NIM `1yy7059xxx` (nomor urut 9xxx) dan NIP 18 digit dengan nomor urut `9xx`. Enam persona memakai nama anggota kelompok dengan persetujuan mereka (CLR-016); gelar dosen, NIM, NIP, dan email tetap fiktif. Seluruh data lain sintetis.
+
+| Akun | Role | Skenario |
 |---|---|---|
-| `admin@seed.example.test` | `ADMIN` | Pengelola sistem |
-| `dosen1@seed.example.test` | `DOSEN` | Pembimbing aktif `mhs1` |
-| `dosen2@seed.example.test` | `DOSEN` | Mantan pembimbing `mhs5` (assignment sudah berakhir) dan pembimbing `mhs6` yang skripsinya dihentikan |
-| `dosen3@seed.example.test` | `DOSEN` | Pembimbing aktif `mhs5` |
-| `mhs1@seed.example.test` | `MAHASISWA` | Thesis tahap `GUIDANCE_IN_PROGRESS`, 8 sesi `COMPLETED` (minimal sesi terpenuhi, CLR-009) dan 1 jadwal `CONFIRMED`, catatan dosen beserta koreksinya |
-| `mhs2@seed.example.test` | `MAHASISWA` | Pengajuan judul `UNDER_REVIEW` |
-| `mhs3@seed.example.test` | `MAHASISWA` | Pengajuan `REJECTED` dan pengajuan baru berstatus `DRAFT` |
-| `mhs4@seed.example.test` | `MAHASISWA` | Thesis `TITLE_APPROVED`, belum ada pembimbing |
-| `mhs5@seed.example.test` | `MAHASISWA` | Thesis `SUPERVISOR_ASSIGNED` dengan riwayat ganti pembimbing, tanpa aktivitas sejak 20 September 2026 (CLR-009) |
-| `mhs6@seed.example.test` | `MAHASISWA` | Thesis `CANCELLED` (dihentikan prodi, `DCR-001`) dan pengajuan judul pengganti berstatus `DRAFT` |
+| `admin` | `ADMIN` | Admin Prodi; dipakai Aldi saat demo |
+| `fahri` | `DOSEN` | Persona anggota. Pembimbing Aulia; akan menjadi pembimbing Azkiya saat demo |
+| `alden` | `DOSEN` | Persona anggota. Pembimbing Azmi dan `mhs10`; ada dua permintaan jadwal `PENDING` |
+| `aldi` | `DOSEN` | Persona anggota. Pembimbing `mhs7` dan `mhs8` |
+| `dosen1` | `DOSEN` | Pembimbing `mhs1` |
+| `dosen2` | `DOSEN` | Pembimbing `mhs9` dan `mhs6` (dihentikan), mantan pembimbing `mhs5` |
+| `dosen3` | `DOSEN` | Pembimbing `mhs5` |
+| `azkiya` | `MAHASISWA` | Persona anggota. Draf judul belum dikirim (awal alur demo) |
+| `azmi` | `MAHASISWA` | Persona anggota. `GUIDANCE_IN_PROGRESS` bersama Alden: 4 sesi selesai dengan catatan, 1 dibatalkan, 1 `CONFIRMED` pagi hari seed dijalankan (siap ditandai selesai), 1 `PENDING` |
+| `aulia` | `MAHASISWA` | Persona anggota. `GUIDANCE_IN_PROGRESS` bersama Fahri: 6 sesi selesai, 1 ditolak, 1 `CONFIRMED` dua hari lagi. Menjadi `REVISION_IN_PROGRESS` setelah `infra/demo_data.py` |
+| `mhs1` | `MAHASISWA` | `GUIDANCE_IN_PROGRESS`, 8 sesi selesai (minimal sesi terpenuhi, CLR-009), 1 `CONFIRMED`, catatan beserta koreksinya |
+| `mhs2` | `MAHASISWA` | Pengajuan judul `UNDER_REVIEW` |
+| `mhs3` | `MAHASISWA` | Pengajuan `REJECTED` dan pengajuan baru berstatus `DRAFT` |
+| `mhs4` | `MAHASISWA` | `TITLE_APPROVED`, belum ada pembimbing |
+| `mhs5` | `MAHASISWA` | `SUPERVISOR_ASSIGNED` dengan riwayat ganti pembimbing, tanpa aktivitas lebih dari 30 hari (CLR-009) |
+| `mhs6` | `MAHASISWA` | `CANCELLED` (dihentikan prodi, `DCR-001`) dan pengajuan pengganti `DRAFT` |
+| `mhs7` | `MAHASISWA` | `GUIDANCE_IN_PROGRESS` bersama Aldi, dengan usulan ganti waktu (`RESCHEDULE_PROPOSED`) |
+| `mhs8` | `MAHASISWA` | 8 sesi selesai bersama Aldi. Menjadi `COMPLETED` setelah `infra/demo_data.py` |
+| `mhs9` | `MAHASISWA` | 6 sesi selesai bersama `dosen2`. Menjadi `REVISION_IN_PROGRESS` setelah `infra/demo_data.py` |
+| `mhs10` | `MAHASISWA` | `SUPERVISOR_ASSIGNED` (Alden), permintaan jadwal pertama `PENDING` |
+| `mhs11` | `MAHASISWA` | Pengajuan judul `SUBMITTED` |
 
-`Revision` tidak di-seed karena membutuhkan file nyata di volume upload (dikerjakan pada `SBS-09`).
+Semua tanggal relatif terhadap waktu seed dijalankan (jam dinding WIB), sehingga riwayat sesi tersebar sekitar 10 minggu ke belakang dan jadwal mendatang berada beberapa hari ke depan. Data akan menua: muat ulang data demo bila tanggalnya sudah terlalu jauh dari hari demo. Seed tidak menimpa baris yang sudah ada, jadi data segar hanya bisa dimuat ke database kosong.
 
-Semua tanggal seed bernilai tetap. Penanda tanpa aktivitas 30 hari dihitung dari tanggal saat aplikasi dibuka, jadi `mhs4` (aktivitas terakhir 12 November 2026) dan `mhs1` (3 Desember 2026) ikut tertandai bila demo dilakukan lebih dari 30 hari setelah tanggal tersebut.
+### Data demo lewat API (`infra/demo_data.py`)
+
+`Revision` tidak dibuat oleh seed, karena berkas harus tersimpan di volume upload dan container `migrate` tidak memasang volume itu. Setelah seed, jalankan:
+
+```bash
+python3 infra/demo_data.py --base-url http://127.0.0.1:8080   # Mode B lokal; Mode A: http://127.0.0.1:5173
+```
+
+Skrip ini (stdlib saja) login lewat API, lalu Aulia, `mhs8`, dan `mhs9` mengunggah PDF sintetis, Fahri menulis catatan untuk revisi Aulia, dan Aldi menandai skripsi `mhs8` selesai. Langkah yang sudah ada dilewati, sehingga aman dijalankan ulang. Password dibaca dari `SMOKE_PASSWORD` atau ditanyakan dengan `--prompt-secrets`.
+
+Untuk memuat ulang dari kondisi bersih di database development: `npx prisma migrate reset` dari direktori `server/` (menghapus seluruh data), lalu `npm run db:seed --workspace=server` dan skrip di atas. Untuk staging, lihat [`docs/deployment.md`](../docs/deployment.md) §7.1.
 
 ### Catatan untuk perubahan schema berikutnya
 

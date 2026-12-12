@@ -71,7 +71,7 @@ Service `migrate` tidak ikut `docker compose up -d` biasa. Service ini hanya ber
 
 ### Daftar akun demo di halaman login (`SBS-23`)
 
-Halaman login menampilkan daftar akun seed sintetis untuk keperluan demo. Daftar ini dikendalikan saat **build** frontend lewat `VITE_SHOW_DEMO_ACCOUNTS`:
+Halaman login menampilkan daftar akun demo (Admin Prodi dan persona anggota kelompok, CLR-016) untuk keperluan demo. Daftar ini dikendalikan saat **build** frontend lewat `VITE_SHOW_DEMO_ACCOUNTS`:
 
 - Default (tanpa nilai, atau nilai selain `false`): daftar tampil. Cocok untuk development lokal dan staging demo.
 - `false`: daftar disembunyikan. Pakai ini bila aplikasi dipakai dengan akun nyata.
@@ -247,6 +247,34 @@ Semua perintah dijalankan di direktori repository server. `<project>` adalah nam
 > Gunakan `</dev/null` pada `docker compose exec`/`run` di dalam skrip heredoc yang dikirim lewat SSH. Tanpa itu, perintah Docker ikut membaca stdin dan sisa skrip tidak pernah dijalankan.
 
 > **Verifikasi CI:** job `Docker Compose Integration` menjalankan service `migrate` dua kali, memastikan jumlah baris `_prisma_migrations` sama dengan jumlah folder di `server/prisma/migrations`, `prisma migrate status` melaporkan *up to date*, seed idempoten (jumlah data sama setelah dua kali seed), dan seed menolak berjalan tanpa `SEED_DEMO_PASSWORD`. Job yang sama memastikan image `api` tidak memuat CLI Prisma.
+
+### 7.1 Memuat data demo di staging (`SBS-13`)
+
+Seed bersifat idempoten dan tidak menimpa baris yang sudah ada, sehingga data demo yang segar hanya bisa dimuat ke database kosong. Tanggal di seed relatif terhadap hari seed dijalankan; muat paling lama seminggu sebelum rekaman demo (`docs/demo-e2e.md`).
+
+> **Peringatan:** prosedur ini menghapus seluruh data dan berkas revisi di project tersebut. Jalankan hanya dengan persetujuan Project Owner, dan hanya setelah backup langkah 1 berakhir dengan `Backup selesai`.
+
+1. **Backup dan titik rollback** seperti §7 langkah 1.
+2. **Rilis kode** seperti §7 langkah 2, 3, dan 5 bila ada versi baru.
+3. **Kosongkan data.** Hentikan project tanpa `-v`, lalu hapus kedua volume project ini secara eksplisit. Periksa nama volume dengan `docker volume ls` sebelum menghapus.
+   ```bash
+   docker compose -p <project> down
+   docker volume rm <project>_sbs_pgdata <project>_sbs_uploads
+   docker compose -p <project> up -d --no-build --wait
+   ```
+4. **Migration dan seed.** `SEED_DEMO_PASSWORD` dibaca dari `.env` server, sehingga tidak muncul di command line.
+   ```bash
+   docker compose -p <project> --profile tools run --rm migrate </dev/null
+   docker compose -p <project> --profile tools run --rm migrate npm run db:seed --workspace=server </dev/null
+   ```
+5. **Data demo lewat API.** `infra/demo_data.py` mengunggah berkas revisi sintetis, menulis catatan revisi, dan menandai satu skripsi selesai. Langkah ini lewat API karena container `migrate` tidak memasang volume upload. Jalankan dari laptop; `--prompt-secrets` menanyakan Basic Auth staging dan password demo tanpa menampilkannya. Skrip aman dijalankan ulang: data yang sudah ada dilewati.
+   ```bash
+   python3 infra/demo_data.py --base-url https://<domain> --prompt-secrets
+   ```
+   Skrip memakai lima login per jalan. Batas login API adalah 20 per 15 menit per IP.
+6. **Verifikasi:** smoke test §6, login akun anggota (`docs/demo-e2e.md`), dan setiap tahap tampil di menu Progres admin. Hapus image `migrate` seperti §7 langkah 7.
+
+Bila gagal, pulihkan dari backup langkah 1 mengikuti §9.4. Job `Docker Compose Integration` di CI menjalankan seed dan `infra/demo_data.py` dua kali pada stack production untuk membuktikan langkah 4 dan 5 idempoten.
 
 ---
 

@@ -58,7 +58,7 @@ npm run test:db --workspace=server
 
 `test:db` untuk auth memanggil `loadEnv()`, jadi `JWT_SECRET` (minimal 32 karakter) harus tersedia di `.env` atau environment proses. Unit test `auth.unit.test.ts` (tanpa database) mencakup `requireRole`, `originCheck`, `csrfProtect`, round-trip JWT, token CSRF per sesi, opsi cookie per environment, `thesisScope`, kode error kontrak, dan `details` pada `VALIDATION_ERROR`. `health.test.ts` menambah validasi `JWT_SECRET` dan `SESSION_TTL_MS`.
 
-Uji manual UI: jalankan `npm run dev`, buka alamat yang **sama persis** dengan `CLIENT_ORIGIN`, login dengan akun seed (password di [`database/README.md`](../database/README.md#akun-demo-data-sintetis)), refresh halaman (sesi pulih lewat `/auth/me`), lalu logout dan pastikan kembali ke halaman login. Di DevTools, cookie `sbs_session` harus berflag `HttpOnly` dan `SameSite=Lax`, dan tidak terbaca lewat `document.cookie`.
+Uji manual UI: jalankan `npm run dev`, buka alamat yang **sama persis** dengan `CLIENT_ORIGIN`, login dengan akun seed (password di [`database/README.md`](../database/README.md#akun-demo)), refresh halaman (sesi pulih lewat `/auth/me`), lalu logout dan pastikan kembali ke halaman login. Di DevTools, cookie `sbs_session` harus berflag `HttpOnly` dan `SameSite=Lax`, dan tidak terbaca lewat `document.cookie`.
 
 ### Pemindaian Secret & Kebersihan Repository (`SBS-13`)
 
@@ -130,6 +130,33 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 ---
 
 ## 5. Log Hasil Pengujian
+
+### Verifikasi `SBS-13`: kesiapan demo (12 Desember 2026, lokal)
+
+- **Perubahan:**
+  - **Nomor identitas (CLR-015):** NIM mahasiswa wajib 10 digit berjenjang `0–3` (Pedoman Akademik bagian D), NIP dosen wajib 18 digit dengan tanggal lahir, TMT, dan jenis kelamin yang sah (Perka BKN 22/2007), admin tanpa nomor. Diperiksa saat akun dibuat dan saat role atau nomor diubah; spasi dibuang. Login dan `/auth/me` memuat `identityNumber`.
+  - **Client:** form Tambah/Ubah Pengguna dengan label NIM/NIP per role dan validasi yang sama dengan server; panel **Profil Saya** *read-only* dari sidebar, topbar mobile, dan drawer; halaman "Halaman tidak ditemukan"; kartu bimbingan memuat "NIP." di bawah nama pembimbing; halaman login menampilkan akun persona per role dan petunjuk lupa password (CLR-011).
+  - **Data demo (CLR-016):** seed ditulis ulang dengan tanggal relatif terhadap waktu seed (WIB), 21 akun termasuk enam persona anggota kelompok, dan skenario di setiap tahap. `infra/demo_data.py` mengisi revisi, catatan revisi, dan satu skripsi selesai lewat API. CI menjalankannya dua kali pada stack production.
+  - **Dokumen:** `change-register.md` (CLR-015, CLR-016), `api-contract.md`, `use-case.md` UC-02, `traceability.md`, naskah [`demo-e2e.md`](demo-e2e.md), `deployment.md` §7.1, `database/README.md`, `test-matrix.md` (AUTH-11, F11-08–F11-13, OPS-10, OPS-11).
+- **Temuan dan perbaikan selama uji:**
+  - Setelah **Keluar**, login akun lain langsung dibuka di halaman terakhir akun sebelumnya (alamat asal tersimpan di state router). Kini alamat asal hanya dipakai bila sesi berakhir tanpa logout.
+  - `infra/demo_data.py` gagal pada run kedua karena skripsi `mhs8` sudah `COMPLETED`. Kini skripsi aktif maupun selesai dikenali, dan langkah yang sudah ada dilewati.
+  - Daftar akun demo di halaman login sesak di 375 px; diganti menjadi tombol per role.
+- **Lingkungan:** Linux. Database development dan server tidak disentuh untuk uji data demo: seed diuji di database PostgreSQL sementara (`sbs_seedcheck`, `sbs_demo_ui`) dan stack Compose production di project khusus uji (`sbs-democheck`, port `18090`). Semua dihapus setelah uji.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Typecheck, lint, build (client dan server) | Lulus |
+| Unit test (`npm test`) | 237/237, termasuk validator CLR-015, salinan aturan client identik dengan server, dan isi seed |
+| `npm run test:db` | 297/297 |
+| Seed di database kosong, dijalankan dua kali | Jumlah baris sama; `integrity.test.ts` 12/12 |
+| Stack Compose production: migrate, seed dua kali, `demo_data.py` dua kali | Run 1 `DIBUAT` 5, run 2 `LEWATI` 5; 3 revisi; tahap `TITLE_APPROVED` 1, `SUPERVISOR_ASSIGNED` 2, `GUIDANCE_IN_PROGRESS` 3, `REVISION_IN_PROGRESS` 2, `COMPLETED` 1, `CANCELLED` 1; PDF valid (1 halaman) |
+| Smoke test pada stack tersebut | 11 PASS, 0 FAIL, 2 SKIP (HTTP lokal) |
+| Unit test `infra` dan `.github/scripts` | 32/32 dan 51/51 |
+| Browser Playwright, 1280 px dan 375 px | 40/40 |
+| Batas akses: Azmi membuka kartu dan revisi skripsi Aulia | `404` "Skripsi tidak ditemukan" / "Data skripsi tidak ditemukan" |
+
+Pemeriksaan browser mencakup: login lewat tombol akun persona; form Tambah Pengguna menolak NIM 8 digit dan NIP dengan bulan TMT `13` di bawah field sebelum request dikirim, lalu menerima nomor yang benar; field nomor tersembunyi untuk Admin; panel profil dari sidebar, topbar mobile, dan drawer, ditutup dengan Esc dan tombol, serta tombol Keluar; dashboard akun persona; sesi terkonfirmasi Azmi yang sudah lewat dapat ditandai selesai oleh Alden; riwayat revisi Aulia; kartu bimbingan memuat NIM dan NIP; URL tidak dikenal menampilkan halaman tidak ditemukan; dan setelah Keluar, akun berikutnya masuk ke dashboard sendiri.
 
 ### Verifikasi `SBS-21`: service `migrate` untuk migration dan seed production (10 Desember 2026, lokal)
 
