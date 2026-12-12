@@ -56,7 +56,7 @@ export function createAuthRouter(config: AppEnv): Router {
 
     // passwordHash TIDAK pernah dikembalikan
     sendOk(res, {
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role, identityNumber: user.identityNumber },
       csrfToken: deriveCsrfToken(config, tokenId),
     }, 'Login berhasil');
   }));

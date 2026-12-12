@@ -52,6 +52,7 @@ async function startTestServer(options: TestRouterOptions) {
               name: 'Test User',
               email: 'test@example.com',
               role: actor.role,
+              identityNumber: null,
             },
             sessionId: 'test-session',
             csrfToken: 'test-csrf',

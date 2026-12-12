@@ -6,6 +6,7 @@ import { hashPassword } from '../../utils/auth.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
 import { listMeta, type ListQuery } from '../../utils/query.js';
 import type { CreateUserBody, UpdateUserBody } from './users.validation.js';
+import { identityNumberError } from './identityNumber.js';
 
 /**
  * Kelola pengguna (SBS-06, UC-02). Semua endpoint khusus ADMIN (dijaga di route).
@@ -158,13 +159,25 @@ export async function updateUser(actor: Actor, id: string, body: UpdateUserBody)
   try {
     return await prisma.$transaction(async (tx) => {
       await lockUser(tx, id);
-      const current = await tx.user.findUniqueOrThrow({ where: { id }, select: { role: true } });
+      const current = await tx.user.findUniqueOrThrow({ where: { id }, select: { role: true, identityNumber: true } });
 
       // CLR-007: role hanya boleh berubah bila akun belum punya data akademik
       if (body.role !== undefined && body.role !== current.role) {
         if (id === actor.id) invalidTransition('Admin tidak dapat mengubah role akunnya sendiri');
         if ((await countAcademicRecords(tx, id)) > 0) {
           invalidTransition('Role tidak dapat diubah karena akun sudah memiliki data akademik');
+        }
+      }
+
+      // CLR-015: nomor identitas diperiksa ulang bila role atau nomornya berubah
+      if (body.role !== undefined || body.identityNumber !== undefined) {
+        const role = body.role ?? current.role;
+        const identityNumber = body.identityNumber !== undefined ? body.identityNumber : current.identityNumber;
+        const message = identityNumberError(role, identityNumber);
+        if (message) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Input tidak valid: identityNumber', [
+            { field: 'identityNumber', message },
+          ]);
         }
       }
 

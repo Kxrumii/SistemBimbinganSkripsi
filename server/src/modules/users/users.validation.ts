@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UserRole, UserStatus } from '../../generated/prisma/enums.js';
 import { parseListQuery, type ListQuery, type ListQuerySpec } from '../../utils/query.js';
+import { identityNumberError, normalizeIdentityNumber } from './identityNumber.js';
 
 export const idParamSchema = z.object({ id: z.uuid({ error: 'Harus berupa UUID' }) });
 
@@ -27,10 +28,17 @@ const passwordSchema = z
   .min(8, 'Password minimal 8 karakter')
   .max(72, 'Password maksimal 72 karakter');
 
-/** NIM/NIDN opsional. String kosong atau null berarti dikosongkan. */
+/**
+ * NIM/NIP. String kosong atau null berarti dikosongkan, dan spasi dibuang.
+ * Kewajiban dan format per role (CLR-015) diperiksa terpisah lewat `identityNumberError`.
+ */
 const identityNumberSchema = z.preprocess(
   blankToNull,
-  z.string({ error: 'Nomor identitas harus berupa teks' }).trim().max(255, 'Maksimal 255 karakter').nullable(),
+  z
+    .string({ error: 'Nomor identitas harus berupa teks' })
+    .max(255, 'Maksimal 255 karakter')
+    .nullable()
+    .transform(normalizeIdentityNumber),
 );
 
 const roleSchema = z.enum(['ADMIN', 'DOSEN', 'MAHASISWA'], {
@@ -38,13 +46,18 @@ const roleSchema = z.enum(['ADMIN', 'DOSEN', 'MAHASISWA'], {
 });
 
 /** Field lain (mis. status, passwordHash) dibuang oleh zod. */
-export const createUserBodySchema = z.object({
-  name: nameSchema,
-  email: emailSchema,
-  identityNumber: identityNumberSchema.optional(),
-  password: passwordSchema,
-  role: roleSchema,
-});
+export const createUserBodySchema = z
+  .object({
+    name: nameSchema,
+    email: emailSchema,
+    identityNumber: identityNumberSchema.optional(),
+    password: passwordSchema,
+    role: roleSchema,
+  })
+  .superRefine((body, ctx) => {
+    const message = identityNumberError(body.role, body.identityNumber ?? null);
+    if (message) ctx.addIssue({ code: 'custom', path: ['identityNumber'], message });
+  });
 export type CreateUserBody = z.infer<typeof createUserBodySchema>;
 
 export const updateUserBodySchema = z

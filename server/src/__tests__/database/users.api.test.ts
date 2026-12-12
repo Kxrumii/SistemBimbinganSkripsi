@@ -41,6 +41,12 @@ function expectError(res: HttpResponse, status: number, code: string) {
 const fields = (res: HttpResponse): string[] =>
   (res.body.error.details ?? []).map((d: { field: string }) => d.field);
 
+// CLR-015: NIM 10 digit (Pedoman Akademik) dan NIP 18 digit (Perka BKN 22/2007).
+// Rentang khusus test (NIM `3997…`, NIP lahir 1 Jan 1970) agar tidak bentrok dengan nilai fiktif seed.
+let seq = Math.floor(Math.random() * 4000);
+const nextNim = () => `399705${String(++seq % 10000).padStart(4, '0')}`;
+const nextNip = () => `19700101199901${(seq % 2) + 1}${String(++seq % 1000).padStart(3, '0')}`;
+
 let admin: Session, dosen: Session, mhs: Session;
 let adminId: string;
 
@@ -58,7 +64,7 @@ after(async () => {
 });
 
 describe('buat dan ubah akun (F11-01, F11-02)', () => {
-  const nim = `NIM-${randomUUID().slice(0, 8)}`;
+  const nim = nextNim();
 
   it('membuat akun: email huruf kecil, password di-hash, respons tanpa passwordHash', async () => {
     const res = await write(admin, 'post', '', {
@@ -82,7 +88,7 @@ describe('buat dan ubah akun (F11-01, F11-02)', () => {
 
   it('F11-02: email yang sama (beda huruf besar/kecil) -> 409 EMAIL_ALREADY_USED', async () => {
     const res = await write(admin, 'post', '', {
-      name: 'Duplikat', email: `BARU.SATU${SUFFIX}`, password: 'PasswordBaru1', role: 'DOSEN',
+      name: 'Duplikat', email: `BARU.SATU${SUFFIX}`, identityNumber: nextNip(), password: 'PasswordBaru1', role: 'DOSEN',
     });
     expectError(res, 409, 'EMAIL_ALREADY_USED');
   });
@@ -105,13 +111,15 @@ describe('buat dan ubah akun (F11-01, F11-02)', () => {
   it('PATCH mengubah nama, email, nomor identitas; status dan passwordHash di body diabaikan', async () => {
     const { user } = await login('MAHASISWA', 'usr-patch');
     const before = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    const newNim = nextNim();
     const res = await write(admin, 'patch', `/${user.id}`, {
-      name: 'Nama Baru', email: `Patch.Baru${SUFFIX}`, identityNumber: '', status: 'INACTIVE', passwordHash: 'x',
+      name: 'Nama Baru', email: `Patch.Baru${SUFFIX}`, identityNumber: ` ${newNim.slice(0, 5)} ${newNim.slice(5)} `,
+      status: 'INACTIVE', passwordHash: 'x',
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.data.name, 'Nama Baru');
     assert.equal(res.body.data.email, `patch.baru${SUFFIX}`);
-    assert.equal(res.body.data.identityNumber, null);
+    assert.equal(res.body.data.identityNumber, newNim, 'spasi dibuang');
     assert.equal(res.body.data.status, 'ACTIVE');
     const after = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     assert.equal(after.passwordHash, before.passwordHash);
@@ -132,6 +140,65 @@ describe('buat dan ubah akun (F11-01, F11-02)', () => {
     assert.equal((await session.agent.get('/api/v1/auth/me')).status, 401);
     assert.equal((await loginAs(app, ORIGIN, user.email)).res.status, 401);
     assert.equal((await loginAs(app, ORIGIN, user.email, 'PasswordBaru2')).res.status, 200);
+  });
+});
+
+describe('nomor identitas per role (CLR-015)', () => {
+  const create = (role: string, identityNumber?: string | null, tag = randomUUID().slice(0, 8)) =>
+    write(admin, 'post', '', {
+      name: `Id ${tag}`, email: `id-${tag}${SUFFIX}`, password: 'PasswordBaru1', role,
+      ...(identityNumber === undefined ? {} : { identityNumber }),
+    });
+  const expectIdentityError = (res: HttpResponse, pattern: RegExp) => {
+    expectError(res, 400, 'VALIDATION_ERROR');
+    assert.deepEqual(fields(res), ['identityNumber']);
+    assert.match(res.body.error.details[0].message, pattern);
+  };
+
+  it('mahasiswa: NIM wajib, 10 digit, jenjang 0-3', async () => {
+    expectIdentityError(await create('MAHASISWA'), /NIM wajib/);
+    expectIdentityError(await create('MAHASISWA', ''), /NIM wajib/);
+    for (const bad of ['122705900', '12270590011', '4227059001', '12270A9001', 'NIM-SEED-1']) {
+      expectIdentityError(await create('MAHASISWA', bad), /10 digit/);
+    }
+    const ok = await create('MAHASISWA', nextNim());
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  });
+
+  it('dosen: NIP wajib, 18 digit dengan tanggal lahir, TMT, dan jenis kelamin valid; spasi diterima', async () => {
+    expectIdentityError(await create('DOSEN'), /NIP wajib/);
+    expectIdentityError(await create('DOSEN', '1985031220100110'), /18 digit/);
+    expectIdentityError(await create('DOSEN', '198502302010011001'), /Tanggal lahir/);
+    expectIdentityError(await create('DOSEN', '198503122010131001'), /pengangkatan/);
+    expectIdentityError(await create('DOSEN', '198503121980011001'), /pengangkatan/);
+    expectIdentityError(await create('DOSEN', '198503122010013001'), /jenis kelamin/);
+    const nip = nextNip();
+    const ok = await create('DOSEN', `${nip.slice(0, 8)} ${nip.slice(8, 14)} ${nip[14]} ${nip.slice(15)}`);
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal(ok.body.data.identityNumber, nip);
+  });
+
+  it('admin: tanpa nomor identitas', async () => {
+    expectIdentityError(await create('ADMIN', nextNim()), /admin tidak memakai/);
+    assert.equal((await create('ADMIN')).status, 201);
+  });
+
+  it('PATCH: mengosongkan NIM mahasiswa atau ganti role tanpa nomor baru ditolak', async () => {
+    const created = await create('MAHASISWA', nextNim());
+    const id = created.body.data.id as string;
+    expectIdentityError(await write(admin, 'patch', `/${id}`, { identityNumber: '' }), /NIM wajib/);
+    expectIdentityError(await write(admin, 'patch', `/${id}`, { role: 'DOSEN' }), /18 digit/);
+    expectIdentityError(await write(admin, 'patch', `/${id}`, { role: 'ADMIN' }), /admin tidak memakai/);
+    const toAdmin = await write(admin, 'patch', `/${id}`, { role: 'ADMIN', identityNumber: null });
+    assert.equal(toAdmin.status, 200, JSON.stringify(toAdmin.body));
+    assert.equal(toAdmin.body.data.identityNumber, null);
+  });
+
+  it('akun lama tanpa nomor yang sah tetap bisa diubah nama, email, dan password-nya', async () => {
+    const { user } = await login('MAHASISWA', 'id-legacy');
+    await prisma.user.update({ where: { id: user.id }, data: { identityNumber: `NIM-LAMA-${randomUUID().slice(0, 6)}` } });
+    const res = await write(admin, 'patch', `/${user.id}`, { name: 'Akun Lama', password: 'PasswordBaru2' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
   });
 });
 
@@ -190,7 +257,7 @@ describe('role dan penonaktifan (F11-03..F11-06)', () => {
 
   it('F11-05: role akun tanpa data akademik boleh diubah', async () => {
     const { user } = await login('MAHASISWA', 'rl-free');
-    const res = await write(admin, 'patch', `/${user.id}`, { role: 'DOSEN' });
+    const res = await write(admin, 'patch', `/${user.id}`, { role: 'DOSEN', identityNumber: nextNip() });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.data.role, 'DOSEN');
   });
