@@ -100,16 +100,21 @@ Ringkasan dari [matriks RBAC](docs/design/rbac-matrix.md). ✅ berarti semua dat
 Tahap skripsi naik otomatis dari peristiwa di database, bukan diisi manual (CLR-002).
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#E7F4EE', 'primaryBorderColor': '#1B5E48', 'primaryTextColor': '#113D2F', 'lineColor': '#1B5E48', 'clusterBkg': '#F6FBF8', 'clusterBorder': '#9CC9B5', 'edgeLabelBackground': '#FFFFFF'}}}%%
 flowchart LR
-    A["Pengajuan Judul<br/>mahasiswa mengirim judul"] --> B["Judul Disetujui<br/>admin menyetujui"]
-    B --> C["Pembimbing Ditetapkan<br/>admin menetapkan"]
-    C --> D["Bimbingan Berjalan<br/>sesi pertama selesai"]
-    D --> E["Revisi Berjalan<br/>berkas revisi pertama diunggah"]
+    A["Pengajuan Judul<br/>mahasiswa mengirim judul"] --> B
+    subgraph aktif["Skripsi aktif"]
+        direction LR
+        B["Judul Disetujui<br/>admin menyetujui"] --> C["Pembimbing Ditetapkan<br/>admin menetapkan"]
+        C --> D["Bimbingan Berjalan<br/>sesi pertama selesai"]
+        D --> E["Revisi Berjalan<br/>berkas revisi pertama diunggah"]
+    end
     E --> F(["Selesai<br/>ditandai pembimbing"])
-    B -. "dihentikan prodi (DCR-001)" .-> X(["Dihentikan"])
-    C -.-> X
-    D -.-> X
-    E -.-> X
+    aktif -. "dihentikan prodi (DCR-001)" .-> X(["Dihentikan"])
+    classDef done fill:#1B5E48,stroke:#113D2F,color:#FFFFFF
+    classDef stop fill:#FDECEC,stroke:#B42318,color:#7A271A
+    class F done
+    class X stop
 ```
 
 Pengajuan yang ditolak tidak membentuk skripsi; mahasiswa dapat membuat pengajuan baru tanpa menghapus riwayat sebelumnya.
@@ -119,6 +124,7 @@ Pengajuan yang ditolak tidak membentuk skripsi; mahasiswa dapat membuat pengajua
 ## Arsitektur
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#E7F4EE', 'primaryBorderColor': '#1B5E48', 'primaryTextColor': '#113D2F', 'lineColor': '#1B5E48', 'clusterBkg': '#F6FBF8', 'clusterBorder': '#9CC9B5', 'edgeLabelBackground': '#FFFFFF'}}}%%
 flowchart LR
     U["Browser"] -->|HTTPS| CF["Cloudflare Tunnel"]
     CF --> HN["Nginx host"]
@@ -127,6 +133,10 @@ flowchart LR
     API --> DB[("PostgreSQL 16<br/>volume pgdata")]
     API --> UP[("Berkas revisi<br/>volume uploads")]
     MIG["migrate<br/>profile tools"] -. "migration dan seed" .-> DB
+    classDef store fill:#FFFFFF,stroke:#1B5E48,color:#113D2F
+    classDef ext fill:#F1F5F9,stroke:#64748B,color:#1E293B
+    class DB,UP store
+    class U,CF,HN ext
 ```
 
 Hanya `web` yang membuka port, dan hanya di loopback host. `api`, `db`, dan `migrate` berada di jaringan Docker internal. Detail ada di [`docs/deployment.md`](docs/deployment.md).
