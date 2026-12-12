@@ -11,18 +11,18 @@ describe('CLI admin:upsert (CLR-017): argumen', () => {
   });
 
   it('aktifkan dan nonaktifkan', () => {
-    assert.deepEqual(parseAdminArgs(['--email', 'a@x.test', '--deactivate']), { action: 'deactivate', email: 'a@x.test' });
-    assert.deepEqual(parseAdminArgs(['--email', 'a@x.test', '--activate']), { action: 'activate', email: 'a@x.test' });
+    assert.deepEqual(parseAdminArgs(['--email', 'a@seed.example.test', '--deactivate']), { action: 'deactivate', email: 'a@seed.example.test' });
+    assert.deepEqual(parseAdminArgs(['--email', 'a@seed.example.test', '--activate']), { action: 'activate', email: 'a@seed.example.test' });
   });
 
   it('argumen salah ditolak, termasuk password lewat argumen', () => {
     for (const argv of [
       [],
       ['--email', 'bukan-email'],
-      ['--email', 'a@x.test', '--password', 'Rahasia123'],
-      ['--email', 'a@x.test', '--activate', '--deactivate'],
-      ['--email', 'a@x.test', '--deactivate', '--name', 'X'],
-      ['--email', 'a@x.test', '--name', '   '],
+      ['--email', 'a@seed.example.test', '--password', 'Rahasia123'],
+      ['--email', 'a@seed.example.test', '--activate', '--deactivate'],
+      ['--email', 'a@seed.example.test', '--deactivate', '--name', 'X'],
+      ['--email', 'a@seed.example.test', '--name', '   '],
       ['posisi'],
     ]) {
       assert.throws(() => parseAdminArgs(argv), AdminCliError, argv.join(' '));
