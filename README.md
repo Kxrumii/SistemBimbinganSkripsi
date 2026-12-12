@@ -5,7 +5,7 @@ Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
 - **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), serta perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9).
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), serta perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
 
 ---
 
@@ -129,7 +129,7 @@ SistemBimbinganSkripsi/
     │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
     ├── demo-e2e.md                # Naskah demo end-to-end tiga role (SBS-23)
-    ├── deployment.md              # Panduan Mode A (Dev Lokal), Mode B (Full Compose), dan rilis manual
+    ├── deployment.md              # Panduan Mode A (Dev Lokal), Mode B (Full Compose), dan rilis dengan service migrate
     ├── frontend-components.md     # Katalog komponen UI bersama dan pola halaman (SBS-12, SBS-23)
     ├── test-matrix.md             # Matrix skenario uji integrasi dan keamanan (SBS-13)
     └── testing.md                 # Panduan verifikasi dan log hasil pengujian
@@ -259,11 +259,16 @@ Untuk menguji seluruh stack container (`web`, `api`, dan `db`) sesuai kondisi pr
    docker compose up -d --build
    docker compose ps
    ```
-3. Verifikasi endpoint melalui satu listener loopback (`127.0.0.1:${WEB_PORT:-8080}`):
+3. Buat tabel dan isi akun demo lewat service sekali-jalan `migrate` (profile `tools`, `SBS-21`). Wajib pada pertama kali dan setiap ada migration baru; seed menolak berjalan bila `SEED_DEMO_PASSWORD` kosong:
+   ```bash
+   docker compose --profile tools run --rm migrate
+   docker compose --profile tools run --rm migrate npm run db:seed --workspace=server
+   ```
+4. Verifikasi endpoint melalui satu listener loopback (`127.0.0.1:${WEB_PORT:-8080}`):
    - Frontend: `http://127.0.0.1:8080/`
    - Nginx health: `http://127.0.0.1:8080/healthz`
    - API health melalui proxy: `http://127.0.0.1:8080/api/v1/health`
-4. Lihat log atau hentikan container tanpa menghapus volume:
+5. Lihat log atau hentikan container tanpa menghapus volume:
    ```bash
    docker compose logs -f
    docker compose down

@@ -70,7 +70,13 @@ Berjalan setelah `Quality Gate` lulus (paralel dengan `Database Integration`):
    - `GET /api/v1/health` mengembalikan HTTP `200`, `success: true`, `data.status: "ok"`, dan `data.service: "sbs-api"`.
    - `pg_isready` dan `psql -Atc "SELECT 1;"` pada container `db` memastikan PostgreSQL 16 menerima koneksi dan mengeksekusi query SQL.
 5. **Verifikasi isolasi port, jaringan, dan volume:** Memastikan `db` dan `api` tidak memiliki port host publik, `web` hanya di-bind ke `127.0.0.1`, network `internal` memiliki `Internal=true`, `sbs_pgdata` terpasang pada `db`, serta `sbs_uploads` hanya terpasang pada `api` (tidak pada `web`).
-6. **Cleanup aman:** Langkah `if: always()` menghentikan stack dengan `docker compose ... down --remove-orphans` (tanpa `-v` dan tanpa `docker volume prune`) serta menghapus file environment sementara.
+6. **Verifikasi service `migrate` (`SBS-21`):**
+   - `migrate` hanya muncul dengan `--profile tools`, tanpa port host, dan hanya di jaringan `internal`.
+   - Migration dijalankan dua kali; jumlah baris `_prisma_migrations` (semuanya selesai) sama dengan jumlah folder di `server/prisma/migrations`, dan `npm run db:migrate:status --workspace=server` melaporkan *up to date*.
+   - Image `api` tidak memuat CLI Prisma, sedangkan image `migrate` memuatnya.
+   - Seed dijalankan dua kali dengan jumlah baris semua tabel tetap sama, dan seed menolak berjalan tanpa `SEED_DEMO_PASSWORD` (`NODE_ENV=production`).
+   - Password database dan `SEED_DEMO_PASSWORD` acak (di-mask) tidak muncul di log `migrate`.
+7. **Cleanup aman:** Langkah `if: always()` menghentikan stack dengan `docker compose ... down --remove-orphans` (tanpa `-v` dan tanpa `docker volume prune`) serta menghapus file environment sementara.
 
 ### Job 4: `Security Scan` (`security-scan`)
 Berjalan paralel dengan `Quality Gate` (`SBS-13`):

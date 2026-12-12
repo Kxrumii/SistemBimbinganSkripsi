@@ -51,6 +51,7 @@ Pembaruan terakhir: `SBS-06` (#54, kelola pengguna dan penetapan pembimbing, CLR
 | Upload file divalidasi | ADR-011 | SBS-09 | Teruji (`revisions.api.test.ts`, `revisions.test.ts`: ekstensi, MIME, signature dan struktur PDF/DOCX, ukuran maksimal 10.485.760 byte) |
 | Tanpa data pribadi nyata | Seed sintetis domain `seed.example.test` (`server/src/database/seed.ts`), dicek oleh `integrity.test.ts` | SBS-19 | Teruji (seed) |
 | Dockerfile dan Compose | `client/Dockerfile`, `server/Dockerfile`, `compose.yaml` | SBS-04 | Diimplementasikan |
+| Migration dan seed production | Service sekali-jalan `migrate` (profile `tools`, target `builder`) di `compose.yaml`; image `api` tanpa CLI Prisma | SBS-21 | Teruji (CI job `Docker Compose Integration`, `test-matrix.md` OPS-06–OPS-08) |
 | Volume persisten | Named volume `sbs_pgdata` (PostgreSQL) dan `sbs_uploads` (berkas revisi) | SBS-04, SBS-15 | Teruji (restart, recreate, backup dan restore ke project baru; `test-matrix.md` OPS-01–OPS-04, `infra/backup_restore.py`) |
 | Deployment, domain, HTTPS | Nginx + Cloudflare Tunnel, `sbs.kxrumii.my.id` | SBS-14 | Diimplementasikan (staging terkunci Basic Auth, deploy manual dan smoke test di `docs/testing.md`) |
 

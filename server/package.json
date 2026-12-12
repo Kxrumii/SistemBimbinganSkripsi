@@ -14,6 +14,7 @@
     "db:generate": "prisma generate --schema=prisma/schema.prisma",
     "db:validate": "prisma validate --schema=prisma/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "db:migrate:status": "prisma migrate status --schema=prisma/schema.prisma",
     "db:seed": "tsx prisma/seed.ts",
     "test:db": "NODE_ENV=test node --import tsx --test --test-reporter=tap src/__tests__/database/*.test.ts"
   },
