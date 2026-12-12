@@ -63,11 +63,11 @@ export function LoginPage() {
           <div className="relative z-20 max-w-sm space-y-3 text-center lg:space-y-6">
             <div className="mb-1 flex items-center justify-center gap-2 lg:mb-4">
               <BookOpen size={28} className="lg:h-9 lg:w-9" aria-hidden="true" />
-              <span className="font-heading text-xl font-bold text-white lg:text-3xl">SBS</span>
+              <span className="font-heading text-lg font-bold text-white lg:text-xl">Sistem Bimbingan Skripsi</span>
             </div>
             <p className="font-heading text-2xl font-bold tracking-tight text-white lg:text-4xl">Selamat Datang</p>
             <p className="text-sm font-medium text-white/85 lg:text-base">
-              Sistem Bimbingan Skripsi. Masuk untuk mengelola pengajuan judul, jadwal, revisi, dan catatan bimbingan.
+              Masuk untuk mengelola pengajuan judul, jadwal, revisi, dan catatan bimbingan skripsi.
             </p>
           </div>
         </motion.div>
