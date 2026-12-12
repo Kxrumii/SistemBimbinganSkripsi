@@ -20,16 +20,15 @@ Tugas Besar Pengembangan Aplikasi Web (PAW) · Kelompok A4
 
 [![Buka Demo](https://img.shields.io/badge/Buka_Demo-sbs.kxrumii.my.id-1B5E48?style=for-the-badge&logo=googlechrome&logoColor=white)](https://sbs.kxrumii.my.id)
 [![Rancangan Sistem](https://img.shields.io/badge/Rancangan-Use_Case_·_ERD_·_API-113D2F?style=for-the-badge&logo=readthedocs&logoColor=white)](docs/design/README.md)
-[![Naskah Demo](https://img.shields.io/badge/Naskah_Demo-End--to--End-0F766E?style=for-the-badge&logo=googleslides&logoColor=white)](docs/demo-e2e.md)
 
-[Tampilan](#tampilan) · [Fitur](#fitur-per-role) · [Alur Skripsi](#alur-skripsi) · [Arsitektur](#arsitektur) · [Mulai Cepat](#mulai-cepat) · [Tim](#tim-pengembang) · [Dokumentasi](#dokumentasi-terkait)
+[Tampilan](#tampilan) · [Fitur](#fitur-utama) · [Alur Skripsi](#alur-skripsi) · [Arsitektur](#arsitektur) · [Mulai Cepat](#mulai-cepat) · [Tim](#tim-pengembang) · [Dokumentasi](#dokumentasi-terkait)
 
 <img src="docs/assets/readme/mahasiswa-progres.webp" width="880" alt="Halaman Progres Skripsi mahasiswa: tahapan skripsi, ringkasan sesi, revisi, dan catatan dosen" />
 
 </div>
 
 > [!NOTE]
-> Ketujuh fitur wajib Kelompok A4 sudah ada di `main` dan berjalan di domain sebagai staging (publik sejak 13 Desember 2026, tidak diindeks mesin pencari). Rilis manual, smoke test, dan gladi demo end-to-end di domain tercatat di [`docs/testing.md`](docs/testing.md). Rancangan sistem berada di versi kerja v1.2 (baseline v1.0 dari proposal, perubahan `DCR-001` dan `DCR-002`, lihat [change register](docs/design/change-register.md)).
+> Aplikasi dapat dicoba langsung di [sbs.kxrumii.my.id](https://sbs.kxrumii.my.id) dengan data demo sintetis. Situs ini terbuka untuk umum tetapi tidak diindeks mesin pencari. Ketujuh fitur wajib Kelompok A4 sudah tersedia, dan hasil pengujian (termasuk uji end-to-end di domain) tercatat di [`docs/testing.md`](docs/testing.md). Rancangan sistem berada di versi kerja v1.2: baseline v1.0 dari proposal ditambah perubahan `DCR-001` dan `DCR-002` (lihat [change register](docs/design/change-register.md)).
 
 ---
 
@@ -41,13 +40,13 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
 
 ## Tampilan
 
-| Admin: dashboard dan pekerjaan yang menunggu | Dosen: jadwal bimbingan dengan filter mahasiswa |
+| Halaman login | Mahasiswa: dashboard dan langkah berikutnya |
 |---|---|
+| <img src="docs/assets/readme/login.webp" alt="Halaman login" /> | <img src="docs/assets/readme/mahasiswa-dashboard.webp" alt="Dashboard mahasiswa" /> |
+| **Admin: dashboard dan pekerjaan yang menunggu** | **Dosen: jadwal bimbingan dengan filter mahasiswa** |
 | <img src="docs/assets/readme/admin-dashboard.webp" alt="Dashboard administrator" /> | <img src="docs/assets/readme/dosen-jadwal.webp" alt="Jadwal bimbingan dosen" /> |
-| **Dosen: catatan dosen per mahasiswa bimbingan** | **Mahasiswa: dashboard dan langkah berikutnya** |
-| <img src="docs/assets/readme/dosen-catatan.webp" alt="Catatan dosen" /> | <img src="docs/assets/readme/mahasiswa-dashboard.webp" alt="Dashboard mahasiswa" /> |
-| **Admin: monitoring progres semua skripsi** | **Halaman login** |
-| <img src="docs/assets/readme/admin-progres.webp" alt="Monitoring progres admin" /> | <img src="docs/assets/readme/login.webp" alt="Halaman login" /> |
+| **Dosen: catatan dosen per mahasiswa bimbingan** | **Admin: monitoring progres semua skripsi** |
+| <img src="docs/assets/readme/dosen-catatan.webp" alt="Catatan dosen" /> | <img src="docs/assets/readme/admin-progres.webp" alt="Monitoring progres admin" /> |
 
 <p align="center">
   <img src="docs/assets/readme/mobile-dashboard.webp" width="250" alt="Dashboard mahasiswa di layar 375 px" />
@@ -57,11 +56,11 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
   <sub>Tampilan mobile (375 px): dashboard mahasiswa dan riwayat berkas revisi.</sub>
 </p>
 
-<sub>Screenshot diambil dari data demo sintetis (`db:seed` dan `infra/demo_data.py`). Nama anggota kelompok dipakai dengan persetujuan; NIM, NIP, dan email bersifat fiktif (CLR-016).</sub>
+<sub>Semua screenshot memakai data demo sintetis (`db:seed` dan `infra/demo_data.py`). Nama anggota tim dipakai sebagai persona demo dengan persetujuan mereka; NIM, NIP, dan email bersifat fiktif (CLR-016).</sub>
 
 ---
 
-## Fitur Target (Kelompok A4)
+## Fitur Utama
 
 1. **Pengajuan judul skripsi** (`SBS-07`) — satu pengajuan aktif per mahasiswa; pengajuan ulang membuat record baru tanpa menghapus histori.
 2. **Persetujuan judul** (`SBS-07`) — administrator menandai pengajuan sedang ditinjau lalu memutusnya (CLR-012). Persetujuan membentuk entitas skripsi secara atomik.
@@ -273,7 +272,7 @@ SistemBimbinganSkripsi/
     │   ├── traceability.md        # Fitur → UC → tabel → endpoint → Issue → uji
     │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
-    ├── demo-e2e.md                # Naskah demo end-to-end akun anggota, maks. 10 menit (SBS-13)
+    ├── demo-e2e.md                # Naskah demo end-to-end untuk video presentasi (SBS-13)
     ├── deployment.md              # Panduan Mode A (Dev Lokal), Mode B (Full Compose), dan rilis dengan service migrate
     ├── frontend-components.md     # Katalog komponen UI bersama dan pola halaman (SBS-12, SBS-23)
     ├── test-matrix.md             # Matrix skenario uji integrasi dan keamanan (SBS-13)
@@ -293,20 +292,12 @@ SistemBimbinganSkripsi/
 
 ---
 
-## 1. Clone Repository dan Checkout Branch Issue
-
-Setiap Issue dikerjakan pada remote branch yang sudah disiapkan oleh Project Owner. **Jangan** membuat branch baru secara manual menggunakan `git switch -c`.
-
-Contoh checkout untuk branch Issue yang belum di-merge (ganti dengan branch Issue terkait, misalnya `issue/5-authentication-rbac` untuk `#5`):
+## 1. Clone Repository
 
 ```bash
 git clone https://github.com/Kxrumii/SistemBimbinganSkripsi.git
 cd SistemBimbinganSkripsi
-git fetch origin
-git switch --track origin/issue/<nomor-issue>-<slug>
 ```
-
-Jika branch Issue tersebut belum memiliki commit pekerjaan dan tertinggal dari `main`, jalankan `git merge --ff-only origin/main` sebelum mulai bekerja.
 
 ---
 
@@ -317,8 +308,6 @@ Install seluruh dependency monorepo dari root menggunakan root `package-lock.jso
 ```bash
 npm ci
 ```
-
-*(Gunakan `npm install` hanya saat menambahkan atau memperbarui dependency sesuai persetujuan Issue terkait.)*
 
 ---
 
@@ -351,12 +340,12 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    ```bash
    npm run dev:db:up
    ```
-2. Buat tabel dan isi akun demo. **Wajib pada pertama kali**, dan diulang setiap kali `main` membawa migration baru. Tanpa langkah ini, login gagal dengan `500` karena tabel belum ada.
+2. Buat tabel dan isi akun demo. **Wajib pada pertama kali**, dan diulang setelah memperbarui kode yang membawa migration baru. Tanpa langkah ini, login gagal dengan `500` karena tabel belum ada.
    ```bash
    npm run db:migrate:deploy --workspace=server
    npm run db:seed --workspace=server
    ```
-   Seed aman dijalankan berulang. Password semua akun demo diambil dari `SEED_DEMO_PASSWORD`; bila kosong, password-nya `DemoSBS2026!`. Akun utama: `admin@seed.example.test`, `dosen1@seed.example.test`, dan `mhs1@seed.example.test`, ditambah persona anggota kelompok untuk demo (CLR-016; daftar lengkap di [`database/README.md`](database/README.md#akun-demo)). Berkas revisi demo diisi lewat API dengan `infra/demo_data.py` setelah aplikasi berjalan. Jika `SEED_DEMO_PASSWORD` diubah, jalankan ulang `db:seed` agar password akun demo ikut berubah.
+   Seed aman dijalankan berulang. Password semua akun demo diambil dari `SEED_DEMO_PASSWORD`; bila kosong, password-nya `DemoSBS2026!` (hanya untuk lokal; akun demo di domain memakai password berbeda). Akun utama: `admin@seed.example.test`, `dosen1@seed.example.test`, dan `mhs1@seed.example.test`, ditambah persona anggota kelompok untuk demo (CLR-016; daftar lengkap di [`database/README.md`](database/README.md#akun-demo)). Berkas revisi demo diisi lewat API dengan `infra/demo_data.py` setelah aplikasi berjalan. Jika `SEED_DEMO_PASSWORD` diubah, jalankan ulang `db:seed` agar password akun demo ikut berubah.
 3. Jalankan frontend Vite dan backend Express secara bersamaan:
    ```bash
    npm run dev
@@ -368,7 +357,7 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    ```
    - Backend API mendengarkan pada `127.0.0.1:3000` (`API_HOST=127.0.0.1` secara default di `.env`).
    - Frontend dev berjalan di `http://127.0.0.1:5173` dan meneruskan request `/api/*` ke backend melalui Vite proxy.
-4. Setelah selesai bekerja, hentikan database development **tanpa menghapus volume data**:
+4. Setelah selesai, hentikan database development **tanpa menghapus volume data**:
    ```bash
    npm run dev:db:down
    ```
@@ -434,7 +423,7 @@ Untuk menguji seluruh stack container (`web`, `api`, dan `db`) sesuai kondisi pr
 
 ## 6. Perintah Build dan Verifikasi
 
-Jalankan dari root repository sebelum membuat Pull Request:
+Jalankan dari root repository untuk memeriksa kode:
 
 ```bash
 npm run typecheck
@@ -451,9 +440,16 @@ Perintah per workspace:
 
 ## 7. Continuous Integration (GitHub Actions)
 
-Repository dilengkapi automated CI pada [`.github/workflows/ci.yml`](.github/workflows/ci.yml) untuk setiap Pull Request menuju `main`, push ke `main`, dan trigger manual (`workflow_dispatch`). Pipeline menjalankan empat job: **`Security Scan`** (pemindaian secret gitleaks dan kebersihan repository), **`Quality Gate`** (self-test validator, uji runtime fixture sementara Prisma `7.10.1` untuk pemuatan root `.env`, typecheck, lint, build, dan unit tests Node.js `22.x`), kemudian **`Database Integration`** (PostgreSQL Mode A `127.0.0.1:5432`, proteksi anti-hapus schema, penguncian versi Prisma `7.10.1` & canonical `server/prisma7.config.ts`, serta gate kondisional `db:validate`, `db:migrate:deploy`, `db:seed`, dan `test:db` mulai `SBS-19`) bersama **`Docker Compose Integration`** (validasi konfigurasi, build, healthcheck, smoke test, serta verifikasi isolasi port, jaringan, dan volume) secara paralel.
+Setiap push dan Pull Request ke `main` diperiksa otomatis oleh GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Empat job berjalan pada setiap pemeriksaan:
 
-Workflow ini tidak melakukan deployment ke server atau publish image ke container registry. Penjelasan detail kontrak database, batas baseline sebelum `SBS-19`, dan panduan troubleshooting tersedia pada [Dokumentasi CI](docs/ci.md) serta [Panduan Pengujian](docs/testing.md).
+| Job | Yang diperiksa |
+|---|---|
+| **Security Scan** | Pemindaian secret dengan gitleaks dan kebersihan repository (tanpa `.env`, email asli, atau identitas server) |
+| **Quality Gate** | Typecheck, lint, build, dan unit test di Node.js 22 |
+| **Database Integration** | Migration, seed, dan test integrasi database di PostgreSQL 16 |
+| **Docker Compose Integration** | Build image, healthcheck, smoke test, header keamanan, serta isolasi port, jaringan, dan volume |
+
+CI tidak melakukan deployment ke server dan tidak menerbitkan image ke container registry. Penjelasan lengkap ada di [Dokumentasi CI](docs/ci.md) dan [Panduan Pengujian](docs/testing.md).
 
 ---
 
@@ -461,25 +457,25 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 
 <table>
   <tr>
-    <td align="center"><a href="https://github.com/Kxrumii"><img src="https://github.com/Kxrumii.png?size=120" width="80" alt="Fahri" /><br /><b>Fahri</b></a><br /><sub>Project Owner</sub></td>
+    <td align="center"><a href="https://github.com/Kxrumii"><img src="https://github.com/Kxrumii.png?size=120" width="80" alt="Fahri" /><br /><b>Fahri</b></a><br /><sub>Project Manager</sub></td>
     <td align="center"><a href="https://github.com/Azkiya51"><img src="https://github.com/Azkiya51.png?size=120" width="80" alt="Azkiya" /><br /><b>Azkiya</b></a><br /><sub>Autentikasi &amp; pengguna</sub></td>
     <td align="center"><a href="https://github.com/auliasdr24"><img src="https://github.com/auliasdr24.png?size=120" width="80" alt="Aulia" /><br /><b>Aulia</b></a><br /><sub>Judul &amp; jadwal</sub></td>
     <td align="center"><a href="https://github.com/putriazmi657-collab"><img src="https://github.com/putriazmi657-collab.png?size=120" width="80" alt="Azmi" /><br /><b>Azmi</b></a><br /><sub>Revisi &amp; catatan</sub></td>
     <td align="center"><a href="https://github.com/allprmn"><img src="https://github.com/allprmn.png?size=120" width="80" alt="Aldi" /><br /><b>Aldi</b></a><br /><sub>Monitoring &amp; UI</sub></td>
-    <td align="center"><a href="https://github.com/aldenfalah26-dotcom"><img src="https://github.com/aldenfalah26-dotcom.png?size=120" width="80" alt="Alden" /><br /><b>Alden</b></a><br /><sub>Backup &amp; migration</sub></td>
+    <td align="center"><a href="https://github.com/aldenfalah26-dotcom"><img src="https://github.com/aldenfalah26-dotcom.png?size=120" width="80" alt="Alden" /><br /><b>Alden</b></a><br /><sub>Database, backup &amp; migration</sub></td>
   </tr>
 </table>
 
 | Anggota | Issue | Lingkup |
 |---|---|---|
-| Fahri | `SBS-01`–`SBS-04`, `SBS-13`, `SBS-14`, `SBS-19`, `SBS-20`, `SBS-22`, `SBS-23` | Rancangan, fondasi aplikasi, database, CI, deployment, integrasi, audit keamanan, dan UI/UX |
-| Azkiya | `SBS-05`, `SBS-06` | Login, RBAC, kelola pengguna, dan penetapan pembimbing |
-| Aulia | `SBS-07`, `SBS-08` | Pengajuan dan persetujuan judul, jadwal bimbingan |
-| Azmi | `SBS-09`, `SBS-10` | Unggah dan riwayat berkas revisi, catatan dosen |
-| Aldi | `SBS-11`, `SBS-12` | Monitoring progres, pencarian, filter, dan komponen UI bersama |
-| Alden | `SBS-15`, `SBS-21` | Backup dan restore, service `migrate` untuk production |
+| Fahri (Project Manager) | [`SBS-01`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/1)–[`SBS-04`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/4), [`SBS-13`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/13), [`SBS-14`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/14), [`SBS-19`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/19), [`SBS-20`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/21), [`SBS-22`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/36), [`SBS-23`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/55) | Rancangan, fondasi aplikasi, database, CI, deployment, integrasi, audit keamanan, dan UI/UX |
+| Azkiya | [`SBS-05`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/5), [`SBS-06`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/6) | Login, RBAC, kelola pengguna, dan penetapan pembimbing |
+| Aulia | [`SBS-07`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/7), [`SBS-08`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/8) | Pengajuan dan persetujuan judul, jadwal bimbingan |
+| Azmi | [`SBS-09`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/9), [`SBS-10`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/10) | Unggah dan riwayat berkas revisi, catatan dosen |
+| Aldi | [`SBS-11`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/11), [`SBS-12`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/12) | Monitoring progres, pencarian, filter, dan komponen UI bersama |
+| Alden | [`SBS-15`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/15), [`SBS-21`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/26) | Database production: backup dan restore, service `migrate` untuk migration dan seed |
 
-`SBS-16` sampai `SBS-18` (dokumen pengujian, laporan, slide, video demo, dan paket pengumpulan) dikerjakan bersama.
+[`SBS-16`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/16) sampai [`SBS-18`](https://github.com/Kxrumii/SistemBimbinganSkripsi/issues/18) (dokumen pengujian, laporan, slide, video demo, dan paket pengumpulan) dikerjakan bersama.
 
 ---
 
@@ -491,7 +487,6 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
 - [Komponen UI Bersama](docs/frontend-components.md)
-- [Naskah Demo End-to-End](docs/demo-e2e.md)
 - [Kontrak Database (`database/README.md`)](database/README.md)
 - [Kontrak Infrastruktur (`infra/README.md`)](infra/README.md)
-- [Template Pull Request](.github/pull_request_template.md)
+- [Matriks Skenario Uji](docs/test-matrix.md)
