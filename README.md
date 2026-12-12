@@ -1,11 +1,6 @@
 <div align="center">
 
-<img src="client/public/favicon.svg" width="76" alt="Logo Sistem Bimbingan Skripsi" />
-
-# Sistem Bimbingan Skripsi
-
-**Pengajuan judul dan pemantauan bimbingan skripsi dalam satu aplikasi web.**<br />
-Tugas Besar Pengembangan Aplikasi Web (PAW) · Kelompok A4
+<img src="docs/assets/readme/banner.webp" width="100%" alt="Sistem Bimbingan Skripsi: pengajuan judul, jadwal bimbingan, berkas revisi, catatan dosen, dan kartu bimbingan untuk admin prodi, dosen pembimbing, dan mahasiswa" />
 
 [![CI](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml)
 [![Staging](https://img.shields.io/website?url=https%3A%2F%2Fsbs.kxrumii.my.id%2Fhealthz&label=staging&up_message=online&down_message=offline)](https://sbs.kxrumii.my.id)
@@ -22,8 +17,6 @@ Tugas Besar Pengembangan Aplikasi Web (PAW) · Kelompok A4
 [![Rancangan Sistem](https://img.shields.io/badge/Rancangan-Use_Case_·_ERD_·_API-113D2F?style=for-the-badge&logo=readthedocs&logoColor=white)](docs/design/README.md)
 
 [Tampilan](#tampilan) · [Fitur](#fitur-utama) · [Alur Skripsi](#alur-skripsi) · [Arsitektur](#arsitektur) · [Mulai Cepat](#mulai-cepat) · [Tim](#tim-pengembang) · [Dokumentasi](#dokumentasi-terkait)
-
-<img src="docs/assets/readme/mahasiswa-progres.webp" width="880" alt="Halaman Progres Skripsi mahasiswa: tahapan skripsi, ringkasan sesi, revisi, dan catatan dosen" />
 
 </div>
 
