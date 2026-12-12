@@ -149,7 +149,7 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migr
 | Probe lewat listener loopback `web` | `/healthz` `200`, `/api/v1/health` `success: true`. Login `admin`, `dosen1`, `mhs1` `200`. `GET /users` tanpa sesi `401`, oleh `dosen1` `403`, oleh admin `200` (10 akun, tanpa `passwordHash`). Revisi `mhs1` `200` (1 revisi); `dosen1` mengunduh `uji-staging-sbs09.pdf` `200` (169 byte, sama dengan rilis `2c942ad`); tanpa sesi `401`. Logout tiga akun `200` |
 | Log `api` | Tanpa password database, password seed, `JWT_SECRET`, `DATABASE_URL`, cookie sesi, maupun error |
 | 7. Smoke test domain tanpa kredensial | 08:35 UTC: `tls` (TLSv1.3, berlaku sampai 17 Feb 2027), `redirect-https`, dan `akses-staging` (terkunci Basic Auth) PASS; 10 pemeriksaan lain `SKIP` karena butuh Basic Auth |
-| Smoke test domain dengan kredensial | Menunggu Project Owner (`--prompt-secrets`) |
+| Smoke test domain dengan kredensial | 10:49 UTC oleh Project Owner (`--prompt-secrets`): 13 PASS, 0 FAIL, 0 SKIP. `tls` (TLSv1.3, Let's Encrypt, sisa 66 hari), `redirect-https` `301`, `akses-staging` (tanpa kredensial `401`, kredensial diterima), `healthz`, `spa`, `spa-deep-link`, `header-keamanan` lengkap, `api-health`, `api-tanpa-sesi` `401`, `login-tanpa-origin` `403 CSRF_INVALID`, serta login, `/me`, logout, dan replay `401` untuk admin, dosen, dan mahasiswa (cookie `httponly`, `samesite=lax`, `secure`). OPS-09 lulus |
 | Kebersihan | Image `migrate` dihapus dengan `docker image rm`, tanpa `prune`. Retensi §9: dump tertua dihapus; tersisa tiga backup (dua folder skrip `SBS-15` dan satu dump), semuanya `700`/`600`. Disk 40% terpakai |
 
 ### Verifikasi `SBS-21`: service `migrate` untuk migration dan seed production (10 Desember 2026, lokal)
