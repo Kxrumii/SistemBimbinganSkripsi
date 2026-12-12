@@ -131,9 +131,78 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Verifikasi `SBS-21`: service `migrate` untuk migration dan seed production (10 Desember 2026, lokal)
+
+- **Perubahan (PR #59):**
+  - Service sekali-jalan `migrate` di `compose.yaml`: profile `tools`, target `builder` di `server/Dockerfile`, hanya jaringan `internal`, tanpa port. `DATABASE_URL` memakai interpolasi `.env` seperti `api`, dan `SEED_DEMO_PASSWORD` diteruskan dari environment.
+  - CI job `Docker Compose Integration` mendapat step `Verify migrate service`.
+  - `deployment.md` §7 ditulis ulang untuk service `migrate`.
+- **Perbaikan saat review PR #59:**
+  - **Image `api` ternyata memuat CLI Prisma.** Ini sudah terjadi sejak `SBS-19`. `prisma` juga peer opsional `@prisma/client`, sehingga lockfile menandainya `devOptional` dan `npm ci --omit=dev` tetap memasangnya, bersama 129 paket lain seperti Prisma Studio, `mysql2`, dan `pglite`. Tahap `prod-deps` kini memakai `--omit=dev --omit=optional`: image `api` turun dari 772 MB ke 458 MB. Paket produksi opsional yang ikut terbuang hanya `pg-cloudflare` (khusus Cloudflare Workers). CI kini memastikan image `api` tanpa CLI Prisma dan image `migrate` memilikinya.
+  - Script `db:migrate:status` di `server/package.json`, dipakai §3, §7, §9.2, dan CI.
+  - §9.2 masih memakai image `migrate` cara lama (`docker run` dengan `DATABASE_URL` manual) yang tidak lagi dibuat. Diganti ke `docker compose -p <project-uji> --profile tools run --rm migrate npm run db:migrate:status --workspace=server`.
+  - §1 dan §3 Mode B (juga README §5) belum punya langkah migration, padahal stack Compose baru membalas `500` saat login. Kini ditambah.
+  - §7 kembali menghapus image `migrate` setelah rilis, tanpa `prune`.
+  - Tujuh tautan ke §7 di dokumen ini putus karena judulnya berubah. Sudah diperbaiki.
+  - `docs/ci.md`, `test-matrix.md` (OPS-06–OPS-09), `traceability.md`, dan README ikut diperbarui.
+- **Lingkungan:** Linux, Docker Compose. Project khusus uji `sbs-mg-src` (port `18080`) dan `sbs-mg-restore` (port `18081`), seed sintetis. Database development dan server tidak disentuh.
+  - Container di laptop penguji tidak bisa memakai resolver DNS Docker saat uji ini, sehingga image dibangun dengan `docker build --add-host binaries.prisma.sh:<ip>`, dengan nama image yang sama seperti yang dipakai Compose.
+  - Pada gladi §7, `docker compose build` dan `--profile tools build migrate` berjalan dari cache dengan perintah persis seperti dokumen.
+  - CI dan server tidak terdampak masalah DNS ini.
+
+**Stack baru (Mode B) dan idempotensi:**
+
+```text
+services tanpa profile: api db web
+services dengan tools: api db migrate web
+container setelah up -d: api db web
+login admin@seed.example.test: 500 INTERNAL_ERROR        (sebelum migration)
+-- migrate run 1
+2 migrations found in prisma/migrations
+All migrations have been successfully applied.
+-- migrate run 2
+No pending migrations to apply.
+folder migration: 2, _prisma_migrations selesai: 2
+-- seed tanpa SEED_DEMO_PASSWORD (.env kosong)
+exit 1
+Seed gagal: SEED_DEMO_PASSWORD is required when seeding with NODE_ENV=production
+-- seed 1 dan seed 2: exit 0, jumlah baris semua tabel sama (idempoten)
+-- npm run db:migrate:status --workspace=server
+Database schema is up to date!
+login admin, dosen1, mhs1: 200 (ADMIN, DOSEN, MAHASISWA)
+```
+
+**Isolasi dan image:**
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Container `migrate` saat `run` (`docker inspect`) | Network hanya `sbs-mg-src_internal` (`Internal=true`), `PortBindings` kosong |
+| Asersi CI: image `api` tanpa `node_modules/.bin/prisma`, `node_modules/prisma`, `server/node_modules/prisma` | Lulus setelah perbaikan; sebelum perbaikan gagal (CLI ada) |
+| Asersi CI: image `migrate` memuat CLI Prisma | Lulus |
+| Uji negatif asersi (kondisi dibalik) | Kedua perintah gagal, jadi step CI memang mendeteksi pelanggaran |
+| Image `api` setelah perbaikan | 458 MB; smoke test 11 PASS; login tiga role, kelola pengguna (`403` untuk dosen, tanpa `passwordHash`), pembimbing, catatan, kartu bimbingan, riwayat tahap, jadwal, dashboard `200`; unggah revisi `201`, unduh identik, tulis catatan `201`; log `api` tanpa error |
+
+**Gladi `deployment.md` §7 lengkap di `sbs-mg-src`:**
+
+```text
+-- 1. backup + tag rollback        Backup selesai: <folder>/sbs-backup-20261210T155220Z, tag rollback-uji
+-- 2. build                        docker compose build: exit 0; --profile tools build migrate: exit 0
+-- 3. migration                    No pending migrations to apply.
+-- 5. status                       Database schema is up to date!
+-- 6. up -d --no-build --wait      api, db, web healthy
+-- 7. smoke test                   11 PASS, 0 FAIL, 2 SKIP; docker image rm sbs-mg-src-migrate
+secret di log: postgres=0 seed=0 jwt=0
+```
+
+**Jalur §9.2 baru:** backup di atas di-restore ke `sbs-mg-restore` (checksum dan jumlah baris cocok). `--profile tools run --rm migrate npm run db:migrate:status` pada project uji: `Database schema is up to date!`. Smoke test `11 PASS, 0 FAIL, 2 SKIP`, revisi dari backup tersedia, dan unggah serta unduh baru berhasil.
+
+- **Pembersihan:** `--profile tools down` tanpa `-v` untuk kedua project, `docker volume rm` dan `docker image rm` untuk semua `sbs-mg-*`, dan folder backup uji dihapus. Tidak tersisa container, volume, image, maupun network uji.
+- **Uji awal oleh pengembang (10 Desember 2026, project `sbs-migrate-test`):** `config --quiet` dengan dan tanpa profile, migration dua kali, status *up to date*, `_prisma_migrations` = 2, `User` = 10 setelah seed berulang, dan seed tanpa `SEED_DEMO_PASSWORD` ditolak. Peringatan `prisma:warn ... libssl/openssl` muncul karena `node:22-slim` tanpa OpenSSL; Prisma tetap berjalan normal dan hal ini di luar scope.
+- **Belum dilakukan:** rilis server dengan §7 baru (OPS-09), dijalankan setelah PR #59 di-merge.
+
 ### Deploy manual `SBS-14`: `main` `2c942ad` ke server (10 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa upload dan riwayat revisi `SBS-09` (#50), catatan dosen `SBS-10` (#53), kelola pengguna dan penetapan pembimbing `SBS-06` (#54), perbaikan UI/UX `SBS-23` (#56), dan skrip backup/restore `SBS-15` (#57). Tanpa perubahan `server/prisma`, seed, `package*.json`, compose, maupun `nginx.conf`. `client/Dockerfile` hanya menambah build argument `VITE_SHOW_DEMO_ACCOUNTS` (default `true`, daftar akun demo tampil di staging; password tidak ditampilkan).
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa upload dan riwayat revisi `SBS-09` (#50), catatan dosen `SBS-10` (#53), kelola pengguna dan penetapan pembimbing `SBS-06` (#54), perbaikan UI/UX `SBS-23` (#56), dan skrip backup/restore `SBS-15` (#57). Tanpa perubahan `server/prisma`, seed, `package*.json`, compose, maupun `nginx.conf`. `client/Dockerfile` hanya menambah build argument `VITE_SHOW_DEMO_ACCOUNTS` (default `true`, daftar akun demo tampil di staging; password tidak ditampilkan).
 
 | | `2c942ad` |
 |---|---|
@@ -405,7 +474,7 @@ Seluruh 12 tabel `OK`. Hasil pemeriksaan project hasil restore:
 
 ### Deploy manual `SBS-14`: `main` `616ddbf` ke server (7 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa jadwal bimbingan `SBS-08` (#51): modul `guidance` (state machine ADR-008, cek bentrok CLR-004 dan CLR-014, jadwal terlewat CLR-008) dan halaman jadwal mahasiswa serta dosen yang tersambung ke API. Tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa jadwal bimbingan `SBS-08` (#51): modul `guidance` (state machine ADR-008, cek bentrok CLR-004 dan CLR-014, jadwal terlewat CLR-008) dan halaman jadwal mahasiswa serta dosen yang tersambung ke API. Tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
 
 | | `616ddbf` (#51) |
 |---|---|
@@ -450,7 +519,7 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
 
 ### Deploy manual `SBS-14`: `main` `bc4a0a4` ke server (6 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perapihan tampilan `SBS-12` (#48): layout responsif dengan menu hamburger di bawah `lg`, aksesibilitas drawer, label "Data contoh" di halaman jadwal, revisi, dan catatan, serta sinkronisasi dokumen. Perubahan server hanya dua komentar di `server/src/routes/`, tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa perapihan tampilan `SBS-12` (#48): layout responsif dengan menu hamburger di bawah `lg`, aksesibilitas drawer, label "Data contoh" di halaman jadwal, revisi, dan catatan, serta sinkronisasi dokumen. Perubahan server hanya dua komentar di `server/src/routes/`, tanpa perubahan `server/prisma`, seed, `package*.json`, Dockerfile, compose, maupun `nginx.conf`.
 
 | | `bc4a0a4` (#48) |
 |---|---|
@@ -561,7 +630,7 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
 
 ### Deploy manual `SBS-14`: `main` `cdb7a8e` dan `390486b` ke server (6 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dua rilis berurutan membawa perbaikan tampilan catatan dan teks panjang di halaman judul (#45 dan #46). Keduanya hanya mengubah `client/src/pages/judul/` dan dokumen, tanpa perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Setiap rilis cukup membangun ulang image `web`.
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Dua rilis berurutan membawa perbaikan tampilan catatan dan teks panjang di halaman judul (#45 dan #46). Keduanya hanya mengubah `client/src/pages/judul/` dan dokumen, tanpa perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Setiap rilis cukup membangun ulang image `web`.
 
 | | `cdb7a8e` (#45) | `390486b` (#46) |
 |---|---|---|
@@ -578,7 +647,7 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
 
 ### Deploy manual `SBS-14`: `main` `b3b6024` ke server (6 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa perbaikan `SBS-07` (#43): catatan keputusan admin tampil di halaman judul mahasiswa (UC-12). Temuannya berasal dari uji manual Project Owner di staging setelah rilis `5d4250f`.
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa perbaikan `SBS-07` (#43): catatan keputusan admin tampil di halaman judul mahasiswa (UC-12). Temuannya berasal dari uji manual Project Owner di staging setelah rilis `5d4250f`.
 
 - **Kondisi awal:** server menjalankan `5d4250f`, repository bersih, dan `api`, `web`, `db` `healthy`.
 - **Cakupan perubahan:** kode yang berubah hanya `client/src/pages/judul/MahasiswaJudulView.tsx`, sisanya dokumen. Tidak ada perubahan API, `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Rilis cukup membangun ulang image `web`.
@@ -603,7 +672,7 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
 
 ### Deploy manual `SBS-14`: `main` `5d4250f` ke server (6 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Rilis ini membawa `SBS-07` (pengajuan dan persetujuan judul, #40) dan pembaruan dokumen.
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa `SBS-07` (pengajuan dan persetujuan judul, #40) dan pembaruan dokumen.
 
 - **Kondisi awal:** server menjalankan `9e99d11`, repository bersih, dan `api`, `web`, `db` `healthy`.
 - **Cakupan perubahan:** tidak ada perubahan `server/prisma`, seed, `package*.json`, Dockerfile, maupun compose. Rilis cukup membangun ulang image `api` dan `web`.
@@ -633,7 +702,7 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-s
 
 ### Deploy manual `SBS-14`: `main` `9e99d11` ke server (6 Desember 2026)
 
-Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-sementara-sebelum-sbs-21). Dipakai sementara sampai service `migrate` `SBS-21` tersedia.
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Dipakai sementara sampai service `migrate` `SBS-21` tersedia.
 
 - **Kondisi awal:** server menjalankan `72dbde0` (`SBS-12`), dan database production masih kosong (belum ada tabel maupun `_prisma_migrations`). Backup `pg_dump -Fc` dan tag image rollback dibuat sebelum perubahan.
 - **Gladi lokal:** image tahap `builder` dijalankan terhadap PostgreSQL 16 sementara di network internal tanpa internet.

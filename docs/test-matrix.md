@@ -144,7 +144,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | SUITE-04 | Stack Compose `healthy` dan endpoint lewat Nginx | CI job `Docker Compose Integration` | Lulus (otomatis) |
 | SUITE-05 | End-to-end tiga role lewat browser di domain online | Menunggu fitur `SBS-06`–`SBS-11` dan `SBS-14` | Belum diuji |
 
-## 8. Operasional: persistensi, backup, dan restore (`SBS-15`)
+## 8. Operasional: persistensi, backup, restore, dan migration (`SBS-15`, `SBS-21`)
 
 | ID | Skenario | Hasil diharapkan | Bukti | Status |
 |---|---|---|---|---|
@@ -153,3 +153,7 @@ Mekanisme (`requireRole`, `thesisScope`) sudah teruji. Baris "per endpoint" diis
 | OPS-03 | Restore ke project Compose baru | Checksum dan jumlah baris cocok, berkas upload identik, `prisma migrate status` *up to date*, smoke test login tiga role PASS, unduhan revisi identik | `testing.md` "Verifikasi `SBS-15`" | Lulus (manual, lokal) |
 | OPS-04 | Restore ke target berisi, checksum rusak, folder tujuan di dalam repository, data berubah selama backup | Ditolak tanpa mengubah target; folder backup setengah jadi dihapus | `infra/test_backup_restore.py`, `testing.md` "Verifikasi `SBS-15`" | Lulus (otomatis + manual, lokal) |
 | OPS-05 | Backup project server sebelum rilis | `Backup selesai`, folder di luar repository | `testing.md` "Deploy manual `SBS-14`: `main` `2c942ad`" (checksum valid, `700`/`600`, password tidak tercetak) | Lulus (manual, server) |
+| OPS-06 | Service `migrate` menerapkan migration ke stack Compose, dijalankan dua kali | Kedua run tanpa error; baris `_prisma_migrations` yang selesai sama dengan jumlah folder migration; `db:migrate:status` *up to date* | CI job `Docker Compose Integration` step `Verify migrate service`; `testing.md` "Verifikasi `SBS-21`" | Lulus (otomatis) |
+| OPS-07 | Seed lewat service `migrate` | Dua kali seed menghasilkan jumlah baris semua tabel yang sama; tanpa `SEED_DEMO_PASSWORD` seed ditolak (`NODE_ENV=production`); secret tidak muncul di log | CI job `Docker Compose Integration`; `testing.md` "Verifikasi `SBS-21`" | Lulus (otomatis) |
+| OPS-08 | Isolasi service `migrate` dan image `api` | `migrate` tidak ikut `up -d` biasa, tanpa port host, hanya jaringan `internal`; image `api` tidak memuat CLI Prisma | CI job `Docker Compose Integration`; `testing.md` "Verifikasi `SBS-21`" | Lulus (otomatis) |
+| OPS-09 | Rilis server memakai `deployment.md` §7 dengan service `migrate` | `migrate` dan `db:migrate:status` *up to date* di server, ketiga service `healthy`, smoke test domain 0 FAIL | Rilis staging setelah `SBS-21` di-merge | Belum diuji |
