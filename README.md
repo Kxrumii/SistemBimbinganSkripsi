@@ -1,4 +1,11 @@
-# Sistem Bimbingan Skripsi — Kelompok A4
+<div align="center">
+
+<img src="client/public/favicon.svg" width="76" alt="Logo Sistem Bimbingan Skripsi" />
+
+# Sistem Bimbingan Skripsi
+
+**Pengajuan judul dan pemantauan bimbingan skripsi dalam satu aplikasi web.**<br />
+Tugas Besar Pengembangan Aplikasi Web (PAW) · Kelompok A4
 
 [![CI](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kxrumii/SistemBimbinganSkripsi/actions/workflows/ci.yml)
 [![Staging](https://img.shields.io/website?url=https%3A%2F%2Fsbs.kxrumii.my.id%2Fhealthz&label=staging&up_message=online&down_message=offline)](https://sbs.kxrumii.my.id)
@@ -11,18 +18,46 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/Docker_Compose-ready-2496ED?logo=docker&logoColor=white)
 
-Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas Besar Pengembangan Aplikasi Web (PAW) Kelompok A4.
+[![Buka Demo](https://img.shields.io/badge/Buka_Demo-sbs.kxrumii.my.id-1B5E48?style=for-the-badge&logo=googlechrome&logoColor=white)](https://sbs.kxrumii.my.id)
+[![Rancangan Sistem](https://img.shields.io/badge/Rancangan-Use_Case_·_ERD_·_API-113D2F?style=for-the-badge&logo=readthedocs&logoColor=white)](docs/design/README.md)
+[![Naskah Demo](https://img.shields.io/badge/Naskah_Demo-End--to--End-0F766E?style=for-the-badge&logo=googleslides&logoColor=white)](docs/demo-e2e.md)
 
-- **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
-- **Domain:** `https://sbs.kxrumii.my.id` *(publik sejak 13 Desember 2026, tidak diindeks mesin pencari. Rilis manual, smoke test, dan gladi demo end-to-end di domain tercatat di [`docs/testing.md`](docs/testing.md))*
+[Tampilan](#tampilan) · [Fitur](#fitur-per-role) · [Alur Skripsi](#alur-skripsi) · [Arsitektur](#arsitektur) · [Mulai Cepat](#mulai-cepat) · [Tim](#tim-pengembang) · [Dokumentasi](#dokumentasi-terkait)
 
-> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.2 (`docs/design/`, `SBS-03`, `DCR-001`, `DCR-002`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`), serta kesiapan demo: format NIM/NIP per role (CLR-015), panel Profil Saya, dan data demo bertanggal relatif dengan persona anggota kelompok (`SBS-13`, CLR-016). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
+<img src="docs/assets/readme/mahasiswa-progres.webp" width="880" alt="Halaman Progres Skripsi mahasiswa: tahapan skripsi, ringkasan sesi, revisi, dan catatan dosen" />
+
+</div>
+
+> [!NOTE]
+> Ketujuh fitur wajib Kelompok A4 sudah ada di `main` dan berjalan di domain sebagai staging (publik sejak 13 Desember 2026, tidak diindeks mesin pencari). Rilis manual, smoke test, dan gladi demo end-to-end di domain tercatat di [`docs/testing.md`](docs/testing.md). Rancangan sistem berada di versi kerja v1.2 (baseline v1.0 dari proposal, perubahan `DCR-001` dan `DCR-002`, lihat [change register](docs/design/change-register.md)).
 
 ---
 
 ## Deskripsi Aplikasi
 
 Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur antara administrator (`ADMIN`), dosen pembimbing (`DOSEN`), dan mahasiswa (`MAHASISWA`). Sistem mengandalkan basis data relasional PostgreSQL 16, kontrol akses di sisi backend, serta pencatatan riwayat revisi dan catatan dosen secara persisten.
+
+---
+
+## Tampilan
+
+| Admin: dashboard dan pekerjaan yang menunggu | Dosen: jadwal bimbingan dengan filter mahasiswa |
+|---|---|
+| <img src="docs/assets/readme/admin-dashboard.webp" alt="Dashboard administrator" /> | <img src="docs/assets/readme/dosen-jadwal.webp" alt="Jadwal bimbingan dosen" /> |
+| **Dosen: catatan dosen per mahasiswa bimbingan** | **Mahasiswa: dashboard dan langkah berikutnya** |
+| <img src="docs/assets/readme/dosen-catatan.webp" alt="Catatan dosen" /> | <img src="docs/assets/readme/mahasiswa-dashboard.webp" alt="Dashboard mahasiswa" /> |
+| **Admin: monitoring progres semua skripsi** | **Halaman login** |
+| <img src="docs/assets/readme/admin-progres.webp" alt="Monitoring progres admin" /> | <img src="docs/assets/readme/login.webp" alt="Halaman login" /> |
+
+<p align="center">
+  <img src="docs/assets/readme/mobile-dashboard.webp" width="250" alt="Dashboard mahasiswa di layar 375 px" />
+  &nbsp;&nbsp;
+  <img src="docs/assets/readme/mobile-revisi.webp" width="250" alt="Berkas revisi di layar 375 px" />
+  <br />
+  <sub>Tampilan mobile (375 px): dashboard mahasiswa dan riwayat berkas revisi.</sub>
+</p>
+
+<sub>Screenshot diambil dari data demo sintetis (`db:seed` dan `infra/demo_data.py`). Nama anggota kelompok dipakai dengan persetujuan; NIM, NIP, dan email bersifat fiktif (CLR-016).</sub>
 
 ---
 
@@ -33,12 +68,76 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
 3. **Penetapan dosen pembimbing** (`SBS-06`) — satu pembimbing utama aktif per skripsi dengan histori assignment terjaga.
 4. **Jadwal bimbingan** (`SBS-08`) — pengajuan, konfirmasi, penolakan, usulan waktu baru, pembatalan beralasan, dan pencegahan benturan jadwal dosen.
 5. **Upload berkas revisi** (`SBS-09`) — berkas PDF/DOCX maksimal 10 MiB (`10.485.760` byte) ke penyimpanan privat berversi (*append-only*) dengan unduhan terotorisasi.
-6. **Catatan dosen** (`SBS-10`) — umpan balik bersifat *append-only*; koreksi dibuat sebagai catatan baru yang merujuk catatan sebelumnya.
+6. **Catatan dosen** (`SBS-10`) — umpan balik bersifat *append-only*; koreksi dibuat sebagai catatan baru yang merujuk catatan sebelumnya, satu koreksi per catatan (`DCR-002`).
 7. **Monitoring progres** (`SBS-11`, `SBS-22`) — pelacakan tahapan proses dan lini masa milestone berbasis peristiwa database, dilengkapi pencarian, filter, dan dashboard per peran. Ditambah penanda skripsi tanpa aktivitas 30 hari, penghitung minimal 8 sesi bimbingan, kartu bimbingan yang dapat dicetak, dan penghentian skripsi oleh prodi (`DCR-001`).
+
+### Fitur per Role
+
+Ringkasan dari [matriks RBAC](docs/design/rbac-matrix.md). ✅ berarti semua data; 🔹 berarti hanya data miliknya (mahasiswa) atau mahasiswa bimbingan aktifnya (dosen).
+
+| Kemampuan | Admin | Dosen | Mahasiswa |
+|---|:---:|:---:|:---:|
+| Login, logout, dan Profil Saya | ✅ | ✅ | ✅ |
+| Kelola akun mahasiswa dan dosen (CLR-015, CLR-017) | ✅ | — | — |
+| Buat, kirim, dan tarik pengajuan judul | — | — | 🔹 |
+| Tinjau lalu setujui atau tolak pengajuan judul | ✅ | — | — |
+| Tetapkan atau ganti dosen pembimbing | ✅ | — | — |
+| Ajukan jadwal bimbingan | — | — | 🔹 |
+| Konfirmasi, tolak, dan tandai selesai jadwal | — | 🔹 | — |
+| Usulkan ganti waktu dan batalkan jadwal | — | 🔹 | 🔹 |
+| Unggah berkas revisi | — | — | 🔹 |
+| Lihat dan unduh berkas revisi | ✅ | 🔹 | 🔹 |
+| Tulis catatan dan koreksi | — | 🔹 | — |
+| Baca catatan dosen | ✅ | 🔹 | 🔹 |
+| Monitoring progres, timeline, dan kartu bimbingan | ✅ | 🔹 | 🔹 |
+| Tandai skripsi selesai | — | 🔹 | — |
+| Hentikan skripsi | ✅ | — | — |
+
+---
+
+## Alur Skripsi
+
+Tahap skripsi naik otomatis dari peristiwa di database, bukan diisi manual (CLR-002).
+
+```mermaid
+flowchart LR
+    A["Pengajuan Judul<br/>mahasiswa mengirim judul"] --> B["Judul Disetujui<br/>admin menyetujui"]
+    B --> C["Pembimbing Ditetapkan<br/>admin menetapkan"]
+    C --> D["Bimbingan Berjalan<br/>sesi pertama selesai"]
+    D --> E["Revisi Berjalan<br/>berkas revisi pertama diunggah"]
+    E --> F(["Selesai<br/>ditandai pembimbing"])
+    B -. "dihentikan prodi (DCR-001)" .-> X(["Dihentikan"])
+    C -.-> X
+    D -.-> X
+    E -.-> X
+```
+
+Pengajuan yang ditolak tidak membentuk skripsi; mahasiswa dapat membuat pengajuan baru tanpa menghapus riwayat sebelumnya.
+
+---
+
+## Arsitektur
+
+```mermaid
+flowchart LR
+    U["Browser"] -->|HTTPS| CF["Cloudflare Tunnel"]
+    CF --> HN["Nginx host"]
+    HN --> WEB["web<br/>Nginx + build React"]
+    WEB -->|"/api/*"| API["api<br/>Express + Prisma"]
+    API --> DB[("PostgreSQL 16<br/>volume pgdata")]
+    API --> UP[("Berkas revisi<br/>volume uploads")]
+    MIG["migrate<br/>profile tools"] -. "migration dan seed" .-> DB
+```
+
+Hanya `web` yang membuka port, dan hanya di loopback host. `api`, `db`, dan `migrate` berada di jaringan Docker internal. Detail ada di [`docs/deployment.md`](docs/deployment.md).
 
 ---
 
 ## Stack Teknologi
+
+<p align="center">
+  <img src="https://skillicons.dev/icons?i=react,vite,ts,tailwind,nodejs,express,prisma,postgres,docker,nginx,cloudflare,githubactions&perline=12" alt="React, Vite, TypeScript, Tailwind CSS, Node.js, Express, Prisma, PostgreSQL, Docker, Nginx, Cloudflare, GitHub Actions" />
+</p>
 
 - **Frontend:** React 19 + Vite + TypeScript + Tailwind CSS v4 (`client/`)
 - **Backend:** Express.js + TypeScript (`server/`)
@@ -50,7 +149,29 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
 
 ---
 
+## Mulai Cepat
+
+Untuk mencoba aplikasi di komputer sendiri dengan database development (Mode A). Penjelasan tiap langkah ada di bagian 1–4 di bawah.
+
+```bash
+git clone https://github.com/Kxrumii/SistemBimbinganSkripsi.git
+cd SistemBimbinganSkripsi
+npm ci
+cp .env.example .env          # isi password database dan JWT_SECRET (bagian 3)
+npm run dev:db:up
+npm run db:migrate:deploy --workspace=server
+npm run db:seed --workspace=server
+npm run dev                   # buka http://127.0.0.1:5173
+```
+
+Akun demo lokal tercantum di [`database/README.md`](database/README.md#akun-demo), misalnya `admin@seed.example.test`.
+
+---
+
 ## Struktur Monorepo
+
+<details>
+<summary>Tampilkan struktur folder</summary>
 
 ```text
 SistemBimbinganSkripsi/
@@ -132,6 +253,7 @@ SistemBimbinganSkripsi/
 │   ├── test_demo_data.py          # Unit test data demo dengan server API palsu
 │   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
+    ├── assets/readme/             # Screenshot WebP untuk README ini
     ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.2)
     │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
     │   ├── baseline-v1.0/         # Use Case Diagram & ERD asli dari proposal (drawio + png)
@@ -147,6 +269,8 @@ SistemBimbinganSkripsi/
     ├── test-matrix.md             # Matrix skenario uji integrasi dan keamanan (SBS-13)
     └── testing.md                 # Panduan verifikasi dan log hasil pengujian
 ```
+
+</details>
 
 ---
 
@@ -204,6 +328,7 @@ npm ci
 4. Isi `JWT_SECRET` dengan nilai acak **berbeda** dari password database (minimal 32 karakter, mis. hasil `openssl rand -hex 32`). Backend menolak start tanpa `JWT_SECRET`, dan `compose.yaml` juga mewajibkannya. `SESSION_TTL_MS` (default `28800000` = 8 jam) mengatur masa berlaku sesi login.
 5. Samakan `CLIENT_ORIGIN` dengan alamat yang dibuka di browser. Backend mencocokkan header `Origin` secara persis untuk request tulis (login, logout, dan seterusnya), jadi `http://localhost:5173` dan `http://127.0.0.1:5173` dianggap berbeda. Default-nya `http://127.0.0.1:5173`, sesuai alamat yang dicetak Vite.
 
+> [!CAUTION]
 > Jangan pernah meng-commit `.env` atau credential asli ke repository Git. File `.env` hanya disimpan di root repository (tidak membuat `server/.env`); konfigurasi Prisma `server/prisma7.config.ts` pada `SBS-19` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan.
 
 ---
@@ -240,6 +365,9 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
 
 ### Login gagal saat development
 
+<details>
+<summary>Tabel gejala, penyebab, dan solusi</summary>
+
 Saat terjadi error `500`, terminal backend mencetak `[sbs-api] Unhandled server error`. Baris terakhir pesannya menunjukkan penyebab:
 
 | Gejala | Penyebab | Solusi |
@@ -258,6 +386,8 @@ Saat terjadi error `500`, terminal backend mencetak `[sbs-api] Unhandled server 
   ```bash
   docker compose -p sbs-dev -f compose.yaml -f compose.dev.yaml down -v
   ```
+
+</details>
 
 ---
 
@@ -286,7 +416,9 @@ Untuk menguji seluruh stack container (`web`, `api`, dan `db`) sesuai kondisi pr
    docker compose logs -f
    docker compose down
    ```
-   > **Peringatan:** Jangan menjalankan `docker compose down -v` atau `docker volume prune` karena akan menghapus named volume `sbs_pgdata` dan `sbs_uploads`.
+
+> [!WARNING]
+> Jangan menjalankan `docker compose down -v` atau `docker volume prune` karena akan menghapus named volume `sbs_pgdata` dan `sbs_uploads`.
 
 ---
 
@@ -312,6 +444,32 @@ Perintah per workspace:
 Repository dilengkapi automated CI pada [`.github/workflows/ci.yml`](.github/workflows/ci.yml) untuk setiap Pull Request menuju `main`, push ke `main`, dan trigger manual (`workflow_dispatch`). Pipeline menjalankan empat job: **`Security Scan`** (pemindaian secret gitleaks dan kebersihan repository), **`Quality Gate`** (self-test validator, uji runtime fixture sementara Prisma `7.10.1` untuk pemuatan root `.env`, typecheck, lint, build, dan unit tests Node.js `22.x`), kemudian **`Database Integration`** (PostgreSQL Mode A `127.0.0.1:5432`, proteksi anti-hapus schema, penguncian versi Prisma `7.10.1` & canonical `server/prisma7.config.ts`, serta gate kondisional `db:validate`, `db:migrate:deploy`, `db:seed`, dan `test:db` mulai `SBS-19`) bersama **`Docker Compose Integration`** (validasi konfigurasi, build, healthcheck, smoke test, serta verifikasi isolasi port, jaringan, dan volume) secara paralel.
 
 Workflow ini tidak melakukan deployment ke server atau publish image ke container registry. Penjelasan detail kontrak database, batas baseline sebelum `SBS-19`, dan panduan troubleshooting tersedia pada [Dokumentasi CI](docs/ci.md) serta [Panduan Pengujian](docs/testing.md).
+
+---
+
+## Tim Pengembang
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/Kxrumii"><img src="https://github.com/Kxrumii.png?size=120" width="80" alt="Fahri" /><br /><b>Fahri</b></a><br /><sub>Project Owner</sub></td>
+    <td align="center"><a href="https://github.com/Azkiya51"><img src="https://github.com/Azkiya51.png?size=120" width="80" alt="Azkiya" /><br /><b>Azkiya</b></a><br /><sub>Autentikasi &amp; pengguna</sub></td>
+    <td align="center"><a href="https://github.com/auliasdr24"><img src="https://github.com/auliasdr24.png?size=120" width="80" alt="Aulia" /><br /><b>Aulia</b></a><br /><sub>Judul &amp; jadwal</sub></td>
+    <td align="center"><a href="https://github.com/putriazmi657-collab"><img src="https://github.com/putriazmi657-collab.png?size=120" width="80" alt="Azmi" /><br /><b>Azmi</b></a><br /><sub>Revisi &amp; catatan</sub></td>
+    <td align="center"><a href="https://github.com/allprmn"><img src="https://github.com/allprmn.png?size=120" width="80" alt="Aldi" /><br /><b>Aldi</b></a><br /><sub>Monitoring &amp; UI</sub></td>
+    <td align="center"><a href="https://github.com/aldenfalah26-dotcom"><img src="https://github.com/aldenfalah26-dotcom.png?size=120" width="80" alt="Alden" /><br /><b>Alden</b></a><br /><sub>Backup &amp; migration</sub></td>
+  </tr>
+</table>
+
+| Anggota | Issue | Lingkup |
+|---|---|---|
+| Fahri | `SBS-01`–`SBS-04`, `SBS-13`, `SBS-14`, `SBS-19`, `SBS-20`, `SBS-22`, `SBS-23` | Rancangan, fondasi aplikasi, database, CI, deployment, integrasi, audit keamanan, dan UI/UX |
+| Azkiya | `SBS-05`, `SBS-06` | Login, RBAC, kelola pengguna, dan penetapan pembimbing |
+| Aulia | `SBS-07`, `SBS-08` | Pengajuan dan persetujuan judul, jadwal bimbingan |
+| Azmi | `SBS-09`, `SBS-10` | Unggah dan riwayat berkas revisi, catatan dosen |
+| Aldi | `SBS-11`, `SBS-12` | Monitoring progres, pencarian, filter, dan komponen UI bersama |
+| Alden | `SBS-15`, `SBS-21` | Backup dan restore, service `migrate` untuk production |
+
+`SBS-16` sampai `SBS-18` (dokumen pengujian, laporan, slide, video demo, dan paket pengumpulan) dikerjakan bersama.
 
 ---
 
