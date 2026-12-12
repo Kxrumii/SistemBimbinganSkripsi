@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { healthRouter } from './health.route.js';
 
-export const apiRouter = Router();
+// Router health dipasang di sini. Router fitur lain dipasang lewat createFeatureRouter.
+export function createApiRouter(): Router {
+  const router = Router();
 
-apiRouter.use('/health', healthRouter);
+  router.use('/health', healthRouter);
 
-// Feature module routers (SBS-05 s.d. SBS-11) akan dipasang di bawah prefix /api/v1.
+  return router;
+}

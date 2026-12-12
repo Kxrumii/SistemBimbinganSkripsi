@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { apiFetch, setCsrfToken } from '../lib/apiClient';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { apiFetch, SESSION_EXPIRED_EVENT, setCsrfToken } from '../lib/apiClient';
 import type { User } from '../types';
 import { AuthContext } from './auth-context';
 
@@ -16,6 +16,20 @@ interface AuthPayload {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [initialized, setInitialized] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
+
+  // Sesi habis di tengah pemakaian: kembali ke login dengan pesan yang jelas.
+  useEffect(() => {
+    const onExpired = () => {
+      if (userRef.current) setSessionExpired(true);
+      setUser(null);
+      setCsrfToken(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -43,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     setUser(res.data.user);
     setCsrfToken(res.data.csrfToken);
+    setSessionExpired(false);
   };
 
   const logout = async () => {
@@ -54,5 +69,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <AuthContext.Provider value={{ user, initialized, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initialized, login, logout, sessionExpired }}>{children}</AuthContext.Provider>;
 }

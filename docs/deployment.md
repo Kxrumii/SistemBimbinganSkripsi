@@ -1,6 +1,6 @@
 # Panduan Deployment & Operasional Kontainer — Sistem Bimbingan Skripsi (Kelompok A4)
 
-> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Integrasi domain publik `sbs.kxrumii.my.id`, HTTPS, dan Cloudflare Tunnel dikerjakan pada `SBS-14` (konfigurasi rantai proxy di §5.1 sudah tersedia), sedangkan backup dan restore pada `SBS-15`.
+> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Domain `sbs.kxrumii.my.id` dengan HTTPS dan Cloudflare Tunnel sudah berjalan sebagai staging yang dikunci Basic Auth (rantai proxy §5.1, rilis manual §7). Finalisasi deployment tetap di `SBS-14`. Backup dan restore (`SBS-15`) memakai `infra/backup_restore.py` (§9).
 
 ---
 
@@ -38,6 +38,9 @@ flowchart LR
 | `web` | `client/Dockerfile` (`nginxinc/nginx-unprivileged:1.30.6-alpine`) | `frontend`, `internal` | `${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080` | — |
 | `api` | `server/Dockerfile` (`node:22-slim`, user `node`) | `internal` | Tidak dibuka | `sbs_uploads` -> `/app/storage/revisions` |
 | `db` | `postgres:16-alpine` | `internal` | Tidak dibuka | `sbs_pgdata` -> `/var/lib/postgresql/data` |
+| `migrate` (profile `tools`, sekali jalan) | `server/Dockerfile` target `builder` (CLI Prisma, `NODE_ENV=production`) | `internal` | Tidak dibuka | — |
+
+Service `migrate` tidak ikut `docker compose up -d` biasa. Service ini hanya berjalan lewat `docker compose --profile tools run --rm migrate` untuk migration, seed, dan pemeriksaan status migration (§3 dan §7).
 
 > **Catatan keamanan:** Detail operasional server privat (hostname internal, IP privat, username, atau credential) tidak dicantumkan di repository sesuai ADR-012.
 
@@ -64,6 +67,22 @@ flowchart LR
    - `TRUST_PROXY`: pertahankan `1` untuk Mode A dan Mode B lokal. Untuk server di belakang reverse proxy tambahan, lihat §5.1.
 4. Pastikan `.env` tidak dilacak Git (`git status --short`) dan tetap masuk `.dockerignore`.
 5. Repository menggunakan satu file `.env` di root saja (**jangan** membuat `server/.env`); `server/prisma7.config.ts` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan di atas `.env` lokal.
+6. `client/vite.config.ts` membaca root `.env` hanya saat `vite serve` (untuk `API_PORT` pada proxy dev server). Saat build, file itu sengaja tidak dibaca, karena `NODE_ENV=development` di dalamnya akan membuat bundle memakai React development.
+
+### Daftar akun demo di halaman login (`SBS-23`)
+
+Halaman login menampilkan daftar akun seed sintetis untuk keperluan demo. Daftar ini dikendalikan saat **build** frontend lewat `VITE_SHOW_DEMO_ACCOUNTS`:
+
+- Default (tanpa nilai, atau nilai selain `false`): daftar tampil. Cocok untuk development lokal dan staging demo.
+- `false`: daftar disembunyikan. Pakai ini bila aplikasi dipakai dengan akun nyata.
+
+Karena `.env` tidak ikut masuk image (`.dockerignore`), nilainya diberikan sebagai build argument:
+
+```bash
+docker compose -p <project> build --build-arg VITE_SHOW_DEMO_ACCOUNTS=false web
+```
+
+Flag ini hanya mengatur tampilan. Akun seed tetap ada di database dan tetap bisa login; untuk menutupnya, nonaktifkan akun tersebut atau isi `SEED_DEMO_PASSWORD` dengan nilai privat sebelum seed.
 
 ---
 
@@ -90,13 +109,20 @@ npm run dev:db:down
    docker compose up -d
    docker compose ps
    ```
-3. Lihat log dan restart service:
+3. Buat tabel dan isi akun demo lewat service `migrate`. **Wajib pada pertama kali** dan setiap kali `main` membawa migration baru. Tanpa langkah ini, login gagal dengan `500` karena tabel belum ada. Seed aman dijalankan berulang:
+   ```bash
+   docker compose --profile tools run --rm migrate
+   docker compose --profile tools run --rm migrate npm run db:seed --workspace=server
+   docker compose --profile tools run --rm migrate npm run db:migrate:status --workspace=server
+   ```
+   `migrate` memakai `NODE_ENV=production`, sehingga seed menolak berjalan bila `SEED_DEMO_PASSWORD` di `.env` kosong.
+4. Lihat log dan restart service:
    ```bash
    docker compose logs --tail=100
    docker compose logs -f api
    docker compose restart api
    ```
-4. Hentikan stack tanpa menghapus volume data:
+5. Hentikan stack tanpa menghapus volume data:
    ```bash
    docker compose stop
    # atau:
@@ -150,9 +176,165 @@ Ketentuan:
 
 ---
 
-## 6. Troubleshooting Singkat
+## 6. Smoke Test Domain (`SBS-14`)
+
+Jalankan [`infra/smoke_test.py`](../infra/smoke_test.py) setiap kali server di-update. Skrip hanya memakai Python standard library, sehingga bisa dijalankan dari laptop maupun dari server:
+
+```bash
+python3 infra/smoke_test.py --prompt-secrets
+```
+
+`--prompt-secrets` menanyakan kredensial Basic Auth staging (`user:password`) dan password akun demo tanpa menampilkannya di layar. Alternatifnya, isi environment `SMOKE_BASIC_AUTH`, `SMOKE_PASSWORD`, `SMOKE_BASE_URL` (default `https://sbs.kxrumii.my.id`), dan `SMOKE_ACCOUNTS`.
+
+| Pemeriksaan | Lulus bila |
+|---|---|
+| `tls` | Sertifikat valid untuk domain dan masih berlaku minimal 7 hari |
+| `redirect-https` | `http://` dialihkan ke `https://` |
+| `akses-staging` | Melaporkan apakah situs masih dikunci Basic Auth. `FAIL` bila kredensial `SMOKE_BASIC_AUTH` ditolak, dan pemeriksaan sesudahnya `SKIP` |
+| `healthz`, `spa`, `spa-deep-link` | Nginx sehat, SPA dan route seperti `/app/dashboard` membalas HTML |
+| `header-keamanan` | `Content-Security-Policy` (`script-src 'self'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ada |
+| `api-health` | `/api/v1/health` membalas `success: true` tanpa detail internal |
+| `api-tanpa-sesi`, `login-tanpa-origin` | `401 UNAUTHENTICATED` dan `403 CSRF_INVALID` |
+| `login-<role>` | Login `200` dengan role benar, cookie `HttpOnly; SameSite=Lax` (+ `Secure` pada HTTPS), `/auth/me` `200`, logout `200`, cookie lama ditolak `401` |
+
+Exit code `0` berarti tidak ada `FAIL`. `SKIP` muncul bila staging terkunci tanpa kredensial, atau `SMOKE_PASSWORD` tidak diisi. Setiap run memakai 4 percobaan login dari batas 20 per 15 menit per klien. Output tidak memuat password, cookie, atau token, sehingga aman dilampirkan sebagai evidence.
+
+---
+
+## 7. Rilis Manual dengan Service `migrate` (`SBS-21`)
+
+Image `api` production sengaja tidak membawa CLI Prisma (`devDependency`), sehingga migration tidak dijalankan dari container `api`. Tahap `prod-deps` di `server/Dockerfile` memakai `npm ci --omit=dev --omit=optional`: `prisma` juga peer opsional `@prisma/client`, sehingga tanpa `--omit=optional` CLI-nya tetap ikut terpasang. Untuk itu `compose.yaml` menyediakan service sekali-jalan **`migrate`**:
+
+- Dibangun dari `server/Dockerfile` dengan `target: builder` (dependency lengkap, CLI Prisma `7.10.1`, dan source `server/`).
+- Memakai Compose profile `tools`, sehingga tidak ikut berjalan pada `docker compose up -d` biasa.
+- Hanya terhubung ke jaringan `internal` dan tidak mempublikasikan port ke host.
+- `DATABASE_URL` dibentuk dari `.env` dengan host `db:5432`, sama seperti service `api`. `SEED_DEMO_PASSWORD` diteruskan dari environment, sehingga secret tidak muncul di argumen command line maupun log.
+- Perintah bawaan: `npm run db:migrate:deploy --workspace=server`. Perintah lain (seed, status) diberikan saat `run`.
+
+Semua perintah dijalankan di direktori repository server. `<project>` adalah nama project Compose yang dipakai server. Image `migrate` dibangun lewat Compose pada langkah 2 (`--profile tools build migrate`), tanpa `docker build` manual.
+
+1. **Backup dan titik rollback.** Backup database dan volume upload dengan skrip §9, ke folder di luar repository:
+   ```bash
+   python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>
+   docker tag <project>-api:latest <project>-api:rollback-<sha-lama>
+   docker tag <project>-web:latest <project>-web:rollback-<sha-lama>
+   ```
+   Lanjutkan hanya bila backup berakhir dengan `Backup selesai`. Catat nama folder `sbs-backup-<timestamp>` yang dihasilkan.
+2. **Update kode dan build:**
+   ```bash
+   git fetch origin && git merge --ff-only origin/main
+   docker compose -p <project> build
+   docker compose -p <project> --profile tools build migrate
+   ```
+3. **Migration.** Aman dijalankan berulang: migration yang sudah diterapkan dilewati.
+   ```bash
+   docker compose -p <project> --profile tools run --rm migrate </dev/null
+   ```
+4. **Seed (opsional, idempoten).** `NODE_ENV=production` pada service `migrate` membuat seed menolak berjalan bila `SEED_DEMO_PASSWORD` kosong. Isi nilainya di `.env` server atau export di shell sebelum menjalankan:
+   ```bash
+   docker compose -p <project> --profile tools run --rm migrate npm run db:seed --workspace=server </dev/null
+   ```
+   Seed hanya membuat akun `@seed.example.test`.
+5. **Periksa status migration.** Hasil yang diharapkan: *up to date*.
+   ```bash
+   docker compose -p <project> --profile tools run --rm migrate npm run db:migrate:status --workspace=server </dev/null
+   ```
+6. **Jalankan versi baru:** `docker compose -p <project> up -d --no-build`, lalu tunggu `docker compose -p <project> ps` menunjukkan ketiga service `healthy`.
+7. **Verifikasi dan bersihkan:** jalankan smoke test §6. Setelah lulus, hapus image `migrate` (tahap `builder`, berukuran besar) dengan `docker image rm <project>-migrate`; image ini dibangun ulang dari cache pada rilis berikutnya. Jangan memakai `prune` pada server bersama.
+
+**Rollback:** tag ulang image `rollback-<sha-lama>` menjadi `latest`, lalu `docker compose -p <project> up -d --no-build`. Bila migration sudah mengubah data, pulihkan dari backup langkah 1 mengikuti §9.4.
+
+> Gunakan `</dev/null` pada `docker compose exec`/`run` di dalam skrip heredoc yang dikirim lewat SSH. Tanpa itu, perintah Docker ikut membaca stdin dan sisa skrip tidak pernah dijalankan.
+
+> **Verifikasi CI:** job `Docker Compose Integration` menjalankan service `migrate` dua kali, memastikan jumlah baris `_prisma_migrations` sama dengan jumlah folder di `server/prisma/migrations`, `prisma migrate status` melaporkan *up to date*, seed idempoten (jumlah data sama setelah dua kali seed), dan seed menolak berjalan tanpa `SEED_DEMO_PASSWORD`. Job yang sama memastikan image `api` tidak memuat CLI Prisma.
+
+---
+
+## 8. Troubleshooting Singkat
 
 - **Backend lokal gagal terhubung ke database:** Pastikan `npm run dev:db:up` sudah dijalankan dan `DATABASE_URL` pada `.env` menggunakan host `127.0.0.1:5432` dengan password hex URL-safe yang identik dengan `POSTGRES_PASSWORD`.
 - **Error validasi environment saat startup `api`:** Periksa `docker compose logs api`. Pastikan `DATABASE_URL` menggunakan skema `postgres://`/`postgresql://`, `API_HOST` berupa IP/hostname valid tanpa skema URL, dan `CLIENT_ORIGIN` berupa URL `http(s)` tanpa wildcard `*`.
 - **Semua pengguna mendapat `429 TOO_MANY_REQUESTS` saat login di server:** `TRUST_PROXY` kemungkinan masih `1`, sehingga semua pengunjung terbaca sebagai satu IP. Set `TRUST_PROXY=loopback,uniquelocal` di `.env` server, lalu jalankan ulang `api` (`docker compose up -d api`).
 - **Port `5432` atau `8080` sudah dipakai di host:** Pastikan instance database atau service lain di host tidak memakai port tersebut; untuk `web`, ubah `WEB_PORT` di `.env` (misalnya `8081`).
+
+---
+
+## 9. Backup dan Restore (`SBS-15`)
+
+Skrip [`infra/backup_restore.py`](../infra/backup_restore.py) hanya memakai Python standard library dan `docker compose`. Skrip tidak memuat host, path, atau port yang di-hardcode. Password maupun `DATABASE_URL` tidak dibaca atau dicetak, karena kredensial dibaca container `db` dari environment-nya sendiri. Skrip juga tidak pernah memakai `down`, `-v`, atau `prune`.
+
+> **Backup berisi data pribadi.** Dump memuat data akun (termasuk hash password), sesi login, dan seluruh catatan bimbingan. Arsip upload memuat berkas skripsi mahasiswa. Simpan hanya di server atau media milik tim, di luar repository, dan jangan dikirim lewat chat, issue, atau email. Simpan paling banyak tiga backup terakhir, lalu hapus yang lebih lama.
+
+### 9.1 Backup
+
+Stack harus berjalan (service `db` dan `api`). Jalankan dari root repository. Folder tujuan wajib di luar repository; skrip menolak folder di dalamnya.
+
+```bash
+python3 infra/backup_restore.py backup --project <project> --dest <folder-di-luar-repo>
+```
+
+Alternatif lewat variabel: `SBS_COMPOSE_PROJECT` dan `SBS_BACKUP_DIR`. Hasilnya satu folder `sbs-backup-<timestamp>` (folder `700`, berkas `600`, efektif di Linux/server):
+
+| Berkas | Isi |
+|---|---|
+| `database.dump` | `pg_dump -Fc` dari service `db` |
+| `uploads.tar` | arsip isi `/app/storage/revisions` dari service `api` |
+| `rowcounts.txt` | jumlah baris tiap tabel saat backup (bahan verifikasi restore) |
+| `SHA256SUMS` | checksum ketiga berkas di atas, bisa dicek dengan `sha256sum -c SHA256SUMS` |
+
+**Konsistensi.** Database di-dump lebih dulu, baru volume upload diarsipkan. Aplikasi menulis berkas revisi sebelum baris `Revision` di-commit, sehingga setiap revisi di dump pasti punya berkasnya di arsip. Jumlah baris dihitung sebelum dump dan sesudah arsip. Bila berbeda, artinya ada penulisan selama backup: folder dihapus dan skrip gagal dengan pesan `data berubah selama backup`. Jalankan ulang saat tidak ada aktivitas, misalnya di luar jam bimbingan.
+
+Bila backup gagal di tengah jalan, folder yang setengah jadi dihapus otomatis. Pola `*.dump`, `*.tar`, dan `sbs-backup-*/` ada di `.gitignore` sebagai pengaman tambahan.
+
+### 9.2 Uji restore di project terpisah
+
+Restore diuji pada project Compose baru dengan volume baru, tidak pernah ke project server maupun database development. Pakai port yang tidak dipakai project lain.
+
+```bash
+WEB_PORT=18081 CLIENT_ORIGIN=http://127.0.0.1:18081 \
+  python3 infra/backup_restore.py restore --project <project-uji> --from <folder-backup>
+```
+
+Skrip memeriksa checksum, membangun image `api`, dan menyalakan `db` project uji. Bila target sudah berisi tabel atau berkas upload, restore ditolak. Database dipulihkan dengan `pg_restore --single-transaction`, sehingga restore yang gagal dibatalkan seluruhnya. Setelah itu berkas upload dipulihkan, dan jumlah baris tiap tabel dibandingkan dengan `rowcounts.txt`.
+
+`--force-nonempty` mengizinkan restore ke target berisi (`pg_restore --clean --if-exists`). Flag ini **hanya untuk project uji**: berkas upload lama yang tidak ada di backup tidak dihapus dan tetap tertinggal di volume. Untuk pemulihan sungguhan, selalu pakai project baru (§9.4).
+
+**Verifikasi hasil restore.** Status migration diperiksa lewat service `migrate` project uji (§7), yang terhubung ke `db` project uji:
+
+```bash
+docker compose -p <project-uji> --profile tools run --rm migrate npm run db:migrate:status --workspace=server   # harus "Database schema is up to date!"
+WEB_PORT=18081 CLIENT_ORIGIN=http://127.0.0.1:18081 docker compose -p <project-uji> up -d --wait
+python3 infra/smoke_test.py --base-url http://127.0.0.1:18081 --prompt-secrets   # login tiga role harus PASS
+```
+
+Unduh salah satu revisi lama sebagai dosen pembimbing, lalu pastikan isinya sama dengan sebelum backup.
+
+**Membersihkan project uji.** `down` tanpa `-v` hanya menghapus container dan network project uji. Volume tidak bisa dihapus selama container yang sudah di-`stop` masih ada, jadi `stop` saja tidak cukup:
+
+```bash
+docker compose -p <project-uji> down
+docker volume rm <project-uji>_sbs_pgdata <project-uji>_sbs_uploads
+docker image rm <project-uji>-api <project-uji>-web <project-uji>-migrate
+```
+
+Periksa ulang nama project sebelum menjalankannya, dan jangan memakai `down -v` atau `prune`.
+
+### 9.3 Pemeriksaan log operasional
+
+- Log container: `docker compose -p <project> logs --tail=100`, atau `logs -f api` untuk mengikuti log API.
+- Status service: `docker compose -p <project> ps`, ketiga service harus `healthy`.
+- Eksekusi di server dilakukan Project Owner.
+
+### 9.4 Pemulihan produksi
+
+Dipakai bila data production rusak atau rilis harus dibatalkan setelah migration mengubah data. Project lama tidak ditimpa, sehingga selalu ada jalan kembali.
+
+1. **Backup kondisi sekarang** (§9.1), walaupun datanya dianggap rusak, sebagai bahan analisis.
+2. **Restore ke project baru**, misalnya `<project>-restore-<tanggal>`, di port lain (§9.2), dari folder backup yang dipilih.
+3. **Verifikasi project baru:** status migration *up to date* (perintah §9.2), smoke test PASS di port tersebut, dan sampel data serta unduhan revisi sesuai.
+4. **Hentikan project lama:** `docker compose -p <project> stop`. Jangan `down`: container dan volumenya disimpan untuk kembali.
+5. **Jalankan project baru di port production:** `docker compose -p <project>-restore-<tanggal> down`, lalu `WEB_PORT=<port-production> CLIENT_ORIGIN=<origin-production> docker compose -p <project>-restore-<tanggal> up -d --wait`. Nginx host tetap mengarah ke port yang sama. Jalankan smoke test domain (§6).
+6. **Simpan project dan volume lama** sampai aplikasi berjalan normal beberapa hari. Setelah itu hapus volumenya secara eksplisit seperti di §9.2.
+7. **Bila gagal**, hentikan project baru, lalu `docker compose -p <project> start` untuk kembali ke project lama.
+
+Setelah pemulihan, nama project production berubah. Catat nama project baru di catatan operasional server dan pakai di perintah berikutnya.

@@ -25,7 +25,10 @@ COPY server/package.json ./server/package.json
 
 # `--ignore-scripts`: CLI `prisma` adalah devDependency sehingga `postinstall` tidak bisa jalan di sini.
 # Prisma Client hasil generate sudah ikut terkompilasi ke `server/dist` pada tahap builder.
-RUN npm ci --omit=dev --ignore-scripts --workspace=server --include-workspace-root && \
+# `--omit=optional`: `prisma` juga peer opsional `@prisma/client`, sehingga lockfile menandainya
+# `devOptional` dan `--omit=dev` saja tetap memasangnya (beserta Prisma Studio dan dependensinya).
+# Paket produksi opsional yang ikut terbuang hanya `pg-cloudflare` (khusus Cloudflare Workers).
+RUN npm ci --omit=dev --omit=optional --ignore-scripts --workspace=server --include-workspace-root && \
     mkdir -p /app/server/node_modules
 
 FROM node:22-slim AS runner

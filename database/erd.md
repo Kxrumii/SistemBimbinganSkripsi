@@ -1,6 +1,6 @@
-# ERD dan Kamus Data — Versi v1.0
+# ERD dan Kamus Data — Versi v1.1
 
-Dokumen ini adalah kamus data resmi untuk ERD baseline v1.0 ([`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png), sumber [`erd.drawio`](../docs/design/baseline-v1.0/erd.drawio)). Tabel, kolom, tipe, dan relasi di bawah **sama persis** dengan baseline. Aturan yang dirinci tanpa mengubah struktur ditandai dengan rujukan CLR dari [`../docs/design/change-register.md`](../docs/design/change-register.md).
+Dokumen ini adalah kamus data resmi untuk ERD baseline v1.0 ([`../docs/design/baseline-v1.0/erd.png`](../docs/design/baseline-v1.0/erd.png), sumber [`erd.drawio`](../docs/design/baseline-v1.0/erd.drawio)). Tabel, kolom, tipe, dan relasi di bawah **sama persis** dengan baseline. Versi v1.1 hanya menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu partial unique index (`DCR-001`), yang tidak tergambar di diagram, sehingga gambar ERD tetap. Aturan yang dirinci tanpa mengubah struktur ditandai dengan rujukan CLR dari [`../docs/design/change-register.md`](../docs/design/change-register.md).
 
 Target implementasi: PostgreSQL 16 dan Prisma ORM `7.10.1` (`SBS-19`).
 
@@ -47,7 +47,7 @@ erDiagram
 | `TitleSubmissionStatus` | `DRAFT`, `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `WITHDRAWN` | `TitleSubmission.status` |
 | `SubmissionDecisionType` | `APPROVED`, `REJECTED`, `WITHDRAWN` | `SubmissionDecision.decision` |
 | `ThesisStage` | `TITLE_APPROVED`, `SUPERVISOR_ASSIGNED`, `GUIDANCE_IN_PROGRESS`, `REVISION_IN_PROGRESS`, `COMPLETED` | `Thesis.currentStage`, `ThesisStageHistory.stage` (CLR-006) |
-| `ThesisStatus` | `ACTIVE`, `COMPLETED` | `Thesis.status` |
+| `ThesisStatus` | `ACTIVE`, `COMPLETED`, `CANCELLED` (`DCR-001`) | `Thesis.status` |
 | `GuidanceScheduleStatus` | `PENDING`, `RESCHEDULE_PROPOSED`, `CONFIRMED`, `REJECTED`, `CANCELLED`, `COMPLETED` | `GuidanceSchedule.status` |
 
 ## Kamus data
@@ -114,7 +114,7 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 | `studentId` | uuid | FK → `User.id` | | Pemilik skripsi |
 | `title` | varchar | | | Salinan judul yang disetujui |
 | `currentStage` | `ThesisStage` | | | Mulai dari `TITLE_APPROVED` |
-| `status` | `ThesisStatus` | | | `COMPLETED` = baca-saja (CLR-001) |
+| `status` | `ThesisStatus` | | | `COMPLETED` = baca-saja (CLR-001); `CANCELLED` = dihentikan prodi, baca-saja (`DCR-001`) |
 | `createdAt` | timestamp | | | |
 | `updatedAt` | timestamp | | | |
 
@@ -204,7 +204,7 @@ Sesi valid jika `revokedAt IS NULL` dan `expiresAt > now()`. Token CSRF tidak di
 
 ### Unique dan partial unique index
 
-Prisma tidak dapat menyatakan partial unique index secara langsung, sehingga index berikut ditulis sebagai SQL di migration `SBS-19`:
+Index berikut ditulis sebagai SQL di migration. Dua yang pertama berasal dari `SBS-19`, yang ketiga dari migration `DCR-001`:
 
 ```sql
 -- Satu pengajuan aktif per mahasiswa (ADR-006)
@@ -216,6 +216,11 @@ CREATE UNIQUE INDEX "TitleSubmission_one_active_per_student"
 CREATE UNIQUE INDEX "SupervisorAssignment_one_active_per_thesis"
   ON "SupervisorAssignment" ("thesisId")
   WHERE "endedAt" IS NULL;
+
+-- Satu skripsi ACTIVE/COMPLETED per mahasiswa (ADR-019, DCR-001)
+CREATE UNIQUE INDEX "Thesis_one_open_per_student"
+  ON "Thesis" ("studentId")
+  WHERE "status" IN ('ACTIVE', 'COMPLETED');
 ```
 
 Unique biasa (dapat dinyatakan di schema Prisma):
@@ -252,7 +257,7 @@ ALTER TABLE "GuidanceScheduleEvent"
 
 ALTER TABLE "ThesisStageHistory"
   ADD CONSTRAINT "ThesisStageHistory_sourceEvent_allowed"
-  CHECK ("sourceEvent" IN ('TITLE_APPROVED', 'SUPERVISOR_ASSIGNED', 'FIRST_GUIDANCE_COMPLETED', 'FIRST_REVISION_UPLOADED', 'THESIS_COMPLETED'));
+  CHECK ("sourceEvent" IN ('TITLE_APPROVED', 'SUPERVISOR_ASSIGNED', 'FIRST_GUIDANCE_COMPLETED', 'FIRST_REVISION_UPLOADED', 'THESIS_COMPLETED', 'THESIS_CANCELLED'));
 ```
 
 Ada 6 CHECK constraint. Tiga terakhir menegakkan allowlist CLR-006 di level database, jadi nilai di luar daftar ditolak walaupun backend lupa memvalidasi. Tipe kolom tetap `varchar` sesuai ERD.
@@ -283,15 +288,13 @@ Ada 6 CHECK constraint. Tiga terakhir menegakkan allowlist CLR-006 di level data
 
 ### `TitleSubmission`
 
-Lihat tabel transisi lengkap di CLR-005. Ringkasnya:
+Lihat tabel transisi lengkap di CLR-005 dan CLR-012. Ringkasnya:
 
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
     DRAFT --> SUBMITTED : mahasiswa submit
     SUBMITTED --> UNDER_REVIEW : admin mulai tinjau
-    SUBMITTED --> APPROVED : admin setujui
-    SUBMITTED --> REJECTED : admin tolak
     UNDER_REVIEW --> APPROVED : admin setujui
     UNDER_REVIEW --> REJECTED : admin tolak
     DRAFT --> WITHDRAWN : mahasiswa tarik
@@ -316,11 +319,11 @@ stateDiagram-v2
 | `CONFIRMED` | Batalkan (alasan wajib) | Mahasiswa pemilik atau dosen pembimbing aktif | `CANCELLED` | `CANCELLED` |
 | `CONFIRMED` | Tandai selesai | Dosen pembimbing aktif | `COMPLETED` | `COMPLETED` |
 
-`REJECTED`, `CANCELLED`, dan `COMPLETED` adalah status terminal. Cek bentrok slot 60 menit dijalankan sesuai CLR-004.
+`REJECTED`, `CANCELLED`, dan `COMPLETED` adalah status terminal. Cek bentrok slot 60 menit dijalankan sesuai CLR-004; jadwal `CONFIRMED` yang sedang menunggu jawaban usulan jadwal ulang tetap memesan slot lamanya (CLR-014).
 
 ### Tahap `Thesis` (ADR-009)
 
-Urutan dan pemicu tahap mengikuti CLR-002. Penanda `COMPLETED` mengikuti CLR-001.
+Urutan dan pemicu tahap mengikuti CLR-002. Penanda `COMPLETED` mengikuti CLR-001. Penghentian (`status = CANCELLED`) mengikuti `DCR-001`: tahap tidak berubah, dan satu baris histori `THESIS_CANCELLED` dicatat beserta alasannya.
 
 ## Data sintetis
 

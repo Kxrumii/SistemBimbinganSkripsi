@@ -7,14 +7,50 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 | Versi | Tanggal | Perubahan struktur | Keterangan |
 |---|---|---|---|
 | v1.0 | 2026-11-26 | — | Baseline dari proposal (Use Case 15 UC, ERD 11 tabel) |
+| v1.1 | 2026-12-06 | `DCR-001` | Status skripsi `CANCELLED` dan satu skripsi `ACTIVE`/`COMPLETED` per mahasiswa. Gambar ERD dan Use Case tidak berubah |
 
-**Status saat ini: belum ada perubahan struktur (DCR) terhadap baseline v1.0.** Seluruh entri di bawah adalah klarifikasi (CLR): aturan yang dirinci tanpa menambah, menghapus, atau mengganti tabel, kolom, enum, relasi, aktor, maupun use case.
+**Status saat ini: v1.1.** Satu perubahan struktur (`DCR-001`) menambah satu nilai enum, satu nilai `CHECK` constraint, dan satu index. Tidak ada tabel, kolom, relasi, aktor, maupun use case yang ditambah, dihapus, atau diganti. Entri lainnya adalah klarifikasi (CLR).
+
+Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Proposal Jurusan Teknik Informatika FST UIN Sunan Gunung Djati Bandung (2024), dokumen publik jurusan.
 
 ## Perubahan struktur (DCR)
 
 | ID | Tanggal | Perubahan | Alasan | Dampak | ADR | Disetujui |
 |---|---|---|---|---|---|---|
-| — | — | Belum ada | — | — | — | — |
+| DCR-001 | 2026-12-06 | `ThesisStatus.CANCELLED`, `sourceEvent` `THESIS_CANCELLED`, partial unique index `Thesis_one_open_per_student` | Skripsi yang dihentikan (ganti judul, undur diri) belum bisa ditutup, dan mahasiswa bisa memiliki dua skripsi aktif | `SBS-22`, `SBS-07`–`SBS-11`; migration baru | ADR-019 | Project Owner |
+
+### DCR-001 — Penghentian skripsi dan satu skripsi aktif per mahasiswa
+
+- **Celah baseline:**
+  - `Thesis.status` hanya `ACTIVE | COMPLETED`, jadi skripsi yang tidak dilanjutkan tidak bisa ditutup.
+  - ADR-006 membatasi satu *pengajuan* aktif, tetapi tidak membatasi jumlah *skripsi*. Mahasiswa yang judulnya sudah disetujui masih bisa mengajukan judul lagi dan memperoleh skripsi aktif kedua.
+- **Dasar domain** (juknis C.6.g): dosen pembimbing dapat mengajukan penghentian bimbingan ke Program Studi bila mahasiswa tidak menyelesaikan Tugas Akhir dalam dua semester berturut-turut. Keputusannya ada di Program Studi (`ADMIN`).
+- **Perubahan struktur:**
+  - Nilai enum baru `ThesisStatus.CANCELLED`.
+  - Nilai baru `THESIS_CANCELLED` pada `CHECK` constraint `ThesisStageHistory_sourceEvent_allowed`.
+  - Partial unique index `Thesis_one_open_per_student` pada `Thesis(studentId)` `WHERE status IN ('ACTIVE','COMPLETED')`.
+  - Diterapkan lewat migration baru; migration lama tidak diubah.
+- **Penghentian** (`POST /api/v1/theses/:id/cancel`):
+  - **Aktor:** hanya `ADMIN`, dengan alasan wajib 10–500 karakter. Syaratnya `Thesis.status = ACTIVE`, pada tahap mana pun.
+  - **Efek, dalam satu transaksi:**
+    - `status = CANCELLED`, `currentStage` tetap.
+    - Satu baris `ThesisStageHistory` (`stage` = tahap saat itu, `sourceEvent = THESIS_CANCELLED`, `note` = alasan, `actorId` = admin).
+    - Jadwal `PENDING`/`RESCHEDULE_PROPOSED`/`CONFIRMED` menjadi `CANCELLED`, masing-masing dengan event `CANCELLED` beralasan dan `proposedAt` dikosongkan.
+  - **Setelah dihentikan:**
+    - Skripsi bersifat baca-saja. Jadwal baru, upload revisi, catatan baru, dan `/complete` ditolak dengan `409 THESIS_CANCELLED`.
+    - Penetapan pembimbing tidak diakhiri, sehingga riwayat tetap terbaca sesuai scope.
+- **Satu skripsi per mahasiswa:**
+  - Mahasiswa yang memiliki skripsi `ACTIVE`/`COMPLETED` tidak dapat membuat, mengirim, atau disetujui pengajuan judul baru → `409 THESIS_ALREADY_EXISTS`.
+  - Index menjadi pengaman terakhir untuk request bersamaan.
+  - **Ganti judul** = prodi menghentikan skripsi lama, lalu mahasiswa mengajukan judul baru. Kedua riwayat tetap tersimpan.
+- **Diagram:**
+  - Gambar ERD dan Use Case **tidak berubah**: ERD baseline tidak menggambarkan nilai enum maupun index.
+  - Penghentian dimasukkan ke **UC-05**, mengikuti preseden CLR-001 yang memasukkan `/complete` ke UC-10.
+  - Karena itu tidak ada folder diagram versi baru.
+- **Implementasi:**
+  - `SBS-22`: struktur, endpoint, dan UI.
+  - `SBS-07`: penolakan pengajuan.
+  - `SBS-08`–`SBS-10`: helper `assertThesisWritable` sebelum penulisan.
 
 ## Klarifikasi (CLR)
 
@@ -26,6 +62,14 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 | CLR-004 | 2026-11-29 | Slot reservasi jadwal 60 menit untuk cek bentrok | SBS-08 | ADR-008, ADR-017 | Project Owner |
 | CLR-005 | 2026-11-29 | State machine `TitleSubmission` dan pencatatan keputusan | SBS-07, SBS-19 | ADR-006 | Project Owner |
 | CLR-006 | 2026-11-29 | Nilai yang diizinkan untuk kolom `varchar`/`enum` yang belum dirinci | SBS-08, SBS-11, SBS-19 | ADR-008, ADR-009 | Project Owner |
+| CLR-007 | 2026-12-06 | Perubahan role akun yang sudah memiliki data | SBS-06 | — | Project Owner |
+| CLR-008 | 2026-12-06 | Jadwal bimbingan yang terlewat | SBS-08 | ADR-008, ADR-017 | Project Owner |
+| CLR-009 | 2026-12-06 | Indikator tanpa aktivitas dan penghitung minimal 8 sesi | SBS-22 | ADR-009, juknis C.6.b, D.4 | Project Owner |
+| CLR-010 | 2026-12-06 | Kartu bimbingan yang dapat dicetak | SBS-22 | ADR-009, juknis C.6.a | Project Owner |
+| CLR-011 | 2026-12-06 | Asumsi domain dan batasan sistem | SBS-16, SBS-22 | juknis D, E, F | Project Owner |
+| CLR-012 | 2026-12-06 | Keputusan judul wajib melalui peninjauan (`UNDER_REVIEW`) | SBS-07 | ADR-006, CLR-005, UC-03 | Project Owner |
+| CLR-013 | 2026-12-06 | Penonaktifan akun yang masih terikat bimbingan aktif | SBS-06 | ADR-007, DCR-001, UC-02, UC-04 | Project Owner |
+| CLR-014 | 2026-12-07 | Slot jadwal terkonfirmasi selama usulan jadwal ulang | SBS-08 | ADR-008, ADR-017, CLR-004, CLR-006 | Project Owner |
 
 ### CLR-001 — Penanda skripsi selesai
 
@@ -49,7 +93,7 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 | `REVISION_IN_PROGRESS` | Berkas revisi pertama diunggah | `FIRST_REVISION_UPLOADED` |
 | `COMPLETED` | Dosen pembimbing aktif menandai selesai (CLR-001) | `THESIS_COMPLETED` |
 
-- Peristiwa hanya memajukan tahap jika tahap tujuan lebih tinggi dari tahap saat ini. Contoh: jika revisi diunggah sebelum ada jadwal selesai, tahap langsung ke `REVISION_IN_PROGRESS`. Peristiwa yang tidak memajukan tahap tidak menambah baris histori.
+- Peristiwa hanya memajukan tahap jika tahap tujuan lebih tinggi dari tahap saat ini. Contoh: jika revisi diunggah sebelum ada jadwal selesai, tahap langsung ke `REVISION_IN_PROGRESS`. Peristiwa yang tidak memajukan tahap tidak menambah baris histori, kecuali penghentian skripsi (`THESIS_CANCELLED`, `DCR-001`) yang dicatat dengan tahap saat itu.
 - Pergantian pembimbing tidak mengubah tahap. Riwayatnya cukup tercatat di `SupervisorAssignment`.
 - Jadwal bimbingan dan upload revisi baru dapat dibuat setelah Thesis memiliki pembimbing aktif (tahap ≥ `SUPERVISOR_ASSIGNED`).
 - `TITLE_SUBMITTED` pada timeline monitoring diambil dari `TitleSubmission.submittedAt`, bukan dari `ThesisStageHistory` (sesuai ADR-009).
@@ -64,7 +108,7 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 - **Celah baseline:** Proposal menjanjikan "mencegah jadwal dosen bentrok", tetapi `GuidanceSchedule` hanya memiliki `scheduledAt` tanpa waktu selesai.
 - **Opsi yang dipertimbangkan:** (a) menambah kolom durasi/waktu selesai, (b) bentrok hanya jika waktu sama persis, (c) slot reservasi tetap. Opsi (a) **ditolak** karena mengubah ERD, dan dalam praktik bimbingan lama sesi memang tidak diketahui di awal. Opsi (b) ditolak karena sesi masih bisa tumpang tindih.
 - **Klarifikasi:** Setiap jadwal dianggap memesan slot **60 menit** sejak `scheduledAt`. Nilai ini adalah konstanta backend (`GUIDANCE_SLOT_MINUTES = 60`), bukan kolom database. Slot hanya berfungsi sebagai pengaman, bukan durasi resmi. Sesi nyata boleh lebih lama.
-- **Definisi bentrok:** ada jadwal lain berstatus `CONFIRMED` milik dosen pembimbing aktif yang sama dengan selisih `scheduledAt` kurang dari 60 menit (sesuai ADR-008).
+- **Definisi bentrok:** ada jadwal lain berstatus `CONFIRMED` milik dosen pembimbing aktif yang sama dengan selisih `scheduledAt` kurang dari 60 menit (sesuai ADR-008). Diperluas oleh CLR-014: jadwal terkonfirmasi yang sedang menunggu jawaban usulan jadwal ulang tetap memesan slotnya.
 - **Titik pemeriksaan:** saat mahasiswa membuat permintaan, saat dosen mengonfirmasi, saat usulan reschedule diajukan, dan saat usulan reschedule diterima. Pemeriksaan dan penulisan dilakukan dalam satu transaksi dengan penguncian per dosen agar dua konfirmasi bersamaan tidak lolos.
 - **Waktu selesai aktual:** tercatat oleh `GuidanceScheduleEvent.createdAt` pada event `COMPLETED`.
 - **Privasi:** jika bentrok, mahasiswa hanya menerima `409 SCHEDULE_CONFLICT` ("slot tidak tersedia") tanpa identitas atau data mahasiswa lain.
@@ -78,8 +122,8 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 | `DRAFT` | `DRAFT` (ubah isi) | Mahasiswa pemilik | `PATCH /title-submissions/:id` | — |
 | `DRAFT` | `SUBMITTED` | Mahasiswa pemilik | `POST /title-submissions/:id/submit` | — (mengisi `submittedAt`) |
 | `SUBMITTED` | `UNDER_REVIEW` | Admin | `POST /title-submissions/:id/start-review` | — |
-| `SUBMITTED`/`UNDER_REVIEW` | `APPROVED` | Admin | `PATCH /title-submissions/:id/review` | `APPROVED` + Thesis dibuat atomik |
-| `SUBMITTED`/`UNDER_REVIEW` | `REJECTED` | Admin | `PATCH /title-submissions/:id/review` | `REJECTED` (catatan wajib) |
+| `UNDER_REVIEW` *(diperketat CLR-012, semula juga `SUBMITTED`)* | `APPROVED` | Admin | `PATCH /title-submissions/:id/review` | `APPROVED` + Thesis dibuat atomik |
+| `UNDER_REVIEW` *(diperketat CLR-012, semula juga `SUBMITTED`)* | `REJECTED` | Admin | `PATCH /title-submissions/:id/review` | `REJECTED` (catatan wajib) |
 | `DRAFT`/`SUBMITTED`/`UNDER_REVIEW` | `WITHDRAWN` | Mahasiswa pemilik | `POST /title-submissions/:id/withdraw` | `WITHDRAWN` (`actorId` = mahasiswa) |
 
 - `APPROVED`, `REJECTED`, dan `WITHDRAWN` bersifat terminal. Isi pengajuan tidak dapat diubah setelah `DRAFT`.
@@ -88,8 +132,120 @@ Register ini mencatat setiap perbedaan antara rancangan yang diimplementasikan d
 ### CLR-006 — Nilai yang diizinkan untuk kolom yang belum dirinci
 
 - `ThesisStageHistory.stage` memakai enum yang sama dengan `Thesis.currentStage`: `TITLE_APPROVED | SUPERVISOR_ASSIGNED | GUIDANCE_IN_PROGRESS | REVISION_IN_PROGRESS | COMPLETED`.
-- `ThesisStageHistory.sourceEvent` (`varchar`): `TITLE_APPROVED`, `SUPERVISOR_ASSIGNED`, `FIRST_GUIDANCE_COMPLETED`, `FIRST_REVISION_UPLOADED`, `THESIS_COMPLETED`.
+- `ThesisStageHistory.sourceEvent` (`varchar`): `TITLE_APPROVED`, `SUPERVISOR_ASSIGNED`, `FIRST_GUIDANCE_COMPLETED`, `FIRST_REVISION_UPLOADED`, `THESIS_COMPLETED`, dan sejak `DCR-001` juga `THESIS_CANCELLED`.
 - `GuidanceScheduleEvent.eventType` (`varchar`): `CREATED`, `CONFIRMED`, `REJECTED`, `RESCHEDULE_PROPOSED`, `RESCHEDULE_ACCEPTED`, `RESCHEDULE_DECLINED`, `CANCELLED`, `COMPLETED`.
 - `GuidanceScheduleEvent.previousStatus` dan `newStatus` (`varchar`) berisi nilai enum status `GuidanceSchedule`.
 - `GuidanceSchedule.proposedAt` menyimpan waktu yang **sedang diusulkan** selama status `RESCHEDULE_PROPOSED`. `scheduledAt` tetap berisi waktu yang berlaku. Jika usulan diterima, `scheduledAt ← proposedAt`. Jika ditolak, `scheduledAt` tidak berubah. Dalam kedua kasus `proposedAt` dikosongkan kembali. Pengusul dan status asal dibaca dari event `RESCHEDULE_PROPOSED` terakhir (`actorId`, `previousStatus`).
 - Nilai `varchar` di atas divalidasi oleh backend (allowlist) dan juga ditegakkan dengan `CHECK` constraint di migration: `GuidanceScheduleEvent_eventType_allowed`, `GuidanceScheduleEvent_status_values_allowed`, dan `ThesisStageHistory_sourceEvent_allowed` (lihat `database/erd.md`). Tipe kolom tetap `varchar` sesuai ERD.
+
+### CLR-007 — Perubahan role akun yang sudah memiliki data
+
+- **Aturan:** `PATCH /users/:id` dengan `role` baru hanya diterima bila akun **belum** memiliki data relasi apa pun selain sesi login, yaitu:
+  - pengajuan judul atau keputusan pengajuan;
+  - skripsi;
+  - penetapan pembimbing (sebagai pembimbing maupun penetap);
+  - jadwal atau event jadwal;
+  - revisi;
+  - catatan dosen;
+  - histori tahap.
+- **Alasan:** mengubah mahasiswa yang sudah punya skripsi menjadi dosen (atau sebaliknya) membuat data tidak konsisten dan merusak scope akses.
+- **Admin dan akunnya sendiri:** admin tidak dapat mengubah role akunnya sendiri, sejalan dengan larangan menonaktifkan akun sendiri.
+- **Penolakan:** `409 INVALID_STATE_TRANSITION`, dengan pesan yang menjelaskan alasannya.
+
+### CLR-008 — Jadwal bimbingan yang terlewat
+
+- **Status tidak berubah otomatis.** "Terlewat" adalah kondisi turunan, bukan status baru: waktu berlaku (`scheduledAt`, atau `proposedAt` selama `RESCHEDULE_PROPOSED`) sudah lewat dari waktu server.
+- **`PENDING` yang terlewat:**
+  - tidak dapat dikonfirmasi → `409 INVALID_STATE_TRANSITION`;
+  - tetap dapat ditolak atau dibatalkan.
+- **`RESCHEDULE_PROPOSED` yang usulan waktunya terlewat:** usulan tidak dapat diterima → `409 INVALID_STATE_TRANSITION`, tetapi tetap dapat ditolak.
+- **`CONFIRMED` yang lewat:** tetap dapat ditandai `COMPLETED`, karena sesi mungkin sudah berlangsung dan belum dicatat, atau dibatalkan dengan alasan.
+- **Cek bentrok:** jadwal terlewat diabaikan oleh cek bentrok slot 60 menit (CLR-004).
+- **Respons dan UI:** respons jadwal membawa `isOverdue: boolean`. UI menampilkan label "Terlewat" untuk `PENDING`/`RESCHEDULE_PROPOSED` dan "Menunggu ditandai selesai" untuk `CONFIRMED`.
+- **Monitoring:** jadwal terlewat tidak muncul di "jadwal mendatang", karena monitoring hanya mengambil `scheduledAt` ≥ waktu server.
+
+### CLR-009 — Indikator tanpa aktivitas dan penghitung minimal 8 sesi
+
+- **Dasar domain:**
+  - Juknis C.6.b: pembimbing menginformasikan Program Studi bila mahasiswa tidak melaporkan perkembangan selama satu bulan.
+  - Juknis D.4: bimbingan Tugas Akhir minimal 8 kali.
+- **Aktivitas mahasiswa** = waktu terbaru dari:
+  - pembuatan skripsi;
+  - `ThesisStageHistory.changedAt`;
+  - `GuidanceScheduleEvent.createdAt` (permintaan, konfirmasi, reschedule, penyelesaian, dan seterusnya);
+  - `Revision.uploadedAt`.
+  - Catatan dosen tidak dihitung, karena bukan laporan perkembangan dari mahasiswa.
+- **Tanpa aktivitas:** skripsi `ACTIVE` tanpa aktivitas selama **30 hari** (konstanta backend `INACTIVITY_DAYS = 30`, bukan kolom database).
+  - `GET /theses?inactive=true` hanya mengembalikan skripsi tersebut, setelah scope role diterapkan.
+  - Setiap item daftar (dan detail) membawa `lastActivityAt` serta `isInactive`, sehingga ambang 30 hari hanya dihitung di backend.
+  - Dashboard menampilkan `inactiveTheses` (ADMIN) dan `inactiveStudents` (DOSEN, dalam scope).
+- **Penghitung sesi:** item daftar membawa `completedGuidanceSchedules`, yaitu jumlah jadwal `COMPLETED`. UI menampilkannya terhadap konstanta `MIN_GUIDANCE_SESSIONS = 8`.
+- **Sifat:** keduanya indikator, bukan aturan pemblokiran. Sistem tidak menegur atau melarang apa pun secara otomatis.
+
+### CLR-010 — Kartu bimbingan yang dapat dicetak
+
+- **Dasar domain:** juknis C.6.a mewajibkan pembimbing menandatangani Kartu Konsultasi Bimbingan pada setiap pembimbingan, dan juknis D.4 mensyaratkan minimal 8 kali bimbingan.
+- **Endpoint:** `GET /api/v1/theses/:id/guidance-card`, dengan scope sama seperti `GET /theses/:id` (di luar scope → `404`). Bagian dari UC-05, UC-10, dan UC-15; diagram Use Case tidak berubah.
+- **Isi kartu:**
+  - identitas skripsi, mahasiswa (nama, NIM), dan pembimbing aktif atau terakhir;
+  - daftar jadwal `COMPLETED` urut waktu: tanggal, topik, lokasi/tautan, waktu dan dosen yang menandai selesai, serta catatan dosen yang tertaut ke jadwal tersebut;
+  - koreksi atas catatan sesi ikut tampil di sesi yang sama walaupun koreksinya tidak menautkan jadwal (termasuk koreksi berantai). Setiap catatan membawa `correctsNoteId`, sehingga kartu menandai koreksi dan mencoret catatan yang sudah diralat. Ditambahkan di `SBS-23` (10 Desember 2026) karena kartu cetak sebelumnya hanya memuat catatan lama yang sudah diralat;
+  - ringkasan `{ completed, minimum: 8, fulfilled }`.
+- **Batas:** maksimal 100 sesi per kartu.
+- **Halaman cetak:** memakai print bawaan browser, dengan kolom "Paraf" kosong untuk tanda tangan manual.
+- **Status dokumen:** kartu ini rekap dari sistem, **bukan** dokumen resmi pengganti kartu konsultasi jurusan.
+
+### CLR-011 — Asumsi domain dan batasan sistem
+
+Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Teknik Informatika UIN SGD (juknis D, E, F). Tidak ada struktur yang berubah.
+
+- **Peran:**
+  - `ADMIN` mewakili Program Studi (Kaprodi/operator prodi), yang menyetujui proposal dan menetapkan pembimbing (juknis E.5, F.11.b).
+  - `DOSEN` pembimbing dalam sistem adalah **Pembimbing I (utama)**.
+- **Tahapan:**
+  - "Judul disetujui" setara dengan proposal yang disahkan prodi setelah lulus Seminar Proposal (juknis A.4). Pengajuan yang ditolak setara dengan tidak lulus dan mengajukan ulang (juknis F.9).
+  - `COMPLETED` berarti bimbingan selesai dan mahasiswa layak maju ke Seminar Kolokium/Sidang Munaqosah. Kedua tahap itu dikelola di luar sistem.
+- **Autentikasi:** menyimulasikan akun portal akademik kampus (SALAM). Akun demo dibuat admin dengan data sintetis. Pemulihan password ditangani portal akademik dan berada di luar sistem.
+- **Di luar cakupan** (batasan sistem dan saran pengembangan):
+  - Pembimbing II;
+  - pendaftaran dan penilaian Seminar Proposal, Kolokium, dan Munaqosah;
+  - periode akademik dan angkatan;
+  - impor akun massal atau SSO;
+  - notifikasi email/WA.
+
+### CLR-012 — Keputusan judul wajib melalui peninjauan
+
+- **Celah:** tabel CLR-005 mengizinkan admin memutus pengajuan langsung dari `SUBMITTED`, sedangkan alur utama UC-03 selalu melewati `UNDER_REVIEW` (buka pengajuan, tandai sedang ditinjau, lalu putus). Kedua aturan berasal dari SBS-03 dan belum pernah diselaraskan.
+- **Aturan:** `PATCH /title-submissions/:id/review` hanya menerima pengajuan berstatus `UNDER_REVIEW`. Pengajuan `SUBMITTED` harus lebih dulu melewati `POST /title-submissions/:id/start-review`. Keputusan dari status lain ditolak `409 INVALID_STATE_TRANSITION`.
+- **Alasan:** status `UNDER_REVIEW` memberi tahu mahasiswa bahwa pengajuannya sedang diperiksa prodi, dan alur sistem sama dengan alur UC-03 yang tertulis.
+- **Dampak:** tidak ada struktur yang berubah. Enum `TitleSubmissionStatus`, tabel, dan diagram Use Case tetap. Diagram state di `database/erd.md` dan kontrak `/review` di `api-contract.md` disesuaikan. Penarikan oleh mahasiswa tetap boleh dari `DRAFT`, `SUBMITTED`, maupun `UNDER_REVIEW`.
+- **Implementasi:** `SBS-07`.
+
+### CLR-013 — Penonaktifan akun yang masih terikat bimbingan aktif
+
+- **Celah:** UC-02 dan `DELETE /users/:id` mengatur bahwa akun dinonaktifkan tanpa menghapus baris dan semua sesinya dicabut, tetapi belum mengatur akun yang masih terikat bimbingan berjalan. Dosen yang masih menjadi pembimbing aktif bisa dinonaktifkan sehingga skripsi bimbingannya kehilangan pembimbing tanpa jejak keputusan. Mahasiswa yang skripsinya masih `ACTIVE` juga bisa dinonaktifkan sehingga skripsinya terbuka tanpa pemilik yang dapat masuk.
+- **Aturan:** `DELETE /users/:id` ditolak `409 INVALID_STATE_TRANSITION` bila target:
+  - ber-role `DOSEN` dan masih memiliki `SupervisorAssignment` aktif (`endedAt` kosong) pada Thesis berstatus `ACTIVE`;
+  - ber-role `MAHASISWA` dan masih memiliki Thesis berstatus `ACTIVE`.
+- **Jalan keluar:** admin lebih dulu mengganti pembimbing (UC-04, assignment lama ditutup dengan `endReason`) atau menghentikan skripsi (`DCR-001`), lalu menonaktifkan akun. Pesan penolakan menyebutkan alasannya.
+- **Yang tetap boleh:** dosen yang seluruh assignment-nya sudah ditutup atau hanya membimbing skripsi `COMPLETED`/`CANCELLED`, mahasiswa yang skripsinya `COMPLETED` atau `CANCELLED`, dan akun tanpa data akademik. Larangan admin menonaktifkan akunnya sendiri tetap berlaku.
+- **Diperjelas 2026-12-09 (`SBS-06`):** menyelesaikan skripsi (CLR-001) dan menghentikannya (`DCR-001`) tidak menutup assignment, agar riwayat pembimbing tetap terbaca. Karena itu assignment yang `endedAt`-nya kosong pada skripsi `COMPLETED`/`CANCELLED` tidak memblokir penonaktifan; bila memblokir, jalan keluar "menghentikan skripsi" di atas tidak akan pernah berlaku. Struktur, kode error, dan kontrak tidak berubah.
+- **Konsistensi:** pemeriksaan dan penonaktifan berjalan dalam satu transaksi, sehingga penetapan pembimbing atau persetujuan judul yang berlangsung bersamaan tidak lolos di antara keduanya. Sesi baru dicabut setelah penonaktifan berhasil.
+- **Ditegakkan 2026-12-09 (`SBS-06`):** mahasiswa tanpa skripsi tetap boleh dinonaktifkan walau pengajuannya masih menunggu keputusan. Agar akun `INACTIVE` tidak memperoleh skripsi `ACTIVE`, `PATCH /title-submissions/:id/review` dengan `APPROVED` untuk mahasiswa nonaktif ditolak `409 INVALID_STATE_TRANSITION`, diperiksa setelah baris mahasiswa dikunci. Keputusan `REJECTED` tetap boleh agar pengajuan tidak menggantung. Kode error dan struktur tidak berubah.
+- **Dampak:** tidak ada struktur yang berubah. Enum, tabel, dan diagram Use Case tetap. Kontrak `DELETE /users/:id` dan UC-02 disesuaikan.
+- **Implementasi:** `SBS-06`.
+
+### CLR-014 — Slot jadwal terkonfirmasi selama usulan jadwal ulang
+
+- **Celah:** definisi bentrok CLR-004 hanya menghitung jadwal berstatus `CONFIRMED`, sedangkan ADR-008 mengembalikan jadwal ke `CONFIRMED` pada waktu lama bila usulan jadwal ulang ditolak. Akibatnya slot dapat terpakai dua kali:
+  1. jadwal A `CONFIRMED` pukul 10.00, lalu salah satu pihak mengusulkan waktu lain sehingga A menjadi `RESCHEDULE_PROPOSED`;
+  2. mahasiswa B mengajukan jadwal pukul 10.00 pada dosen yang sama dan dosen mengonfirmasinya, karena A tidak lagi `CONFIRMED`;
+  3. usulan A ditolak sehingga A kembali `CONFIRMED` pukul 10.00, dan dua jadwal `CONFIRMED` menempati slot yang sama.
+- **Klarifikasi:** jadwal `RESCHEDULE_PROPOSED` yang berasal dari `CONFIRMED` tetap memesan slot pada `scheduledAt` lamanya selama usulan belum dijawab. Asal status dibaca dari event `RESCHEDULE_PROPOSED` dengan `previousStatus = CONFIRMED` (CLR-006).
+- **Pelepasan slot:** slot lama dilepas saat usulan diterima (jadwal pindah ke waktu usulan dan cek bentrok berlaku untuk waktu baru) atau saat jadwal dibatalkan. Usulan yang berasal dari `PENDING` tidak memesan slot, karena jadwalnya belum pernah dikonfirmasi.
+- **Jadwal terlewat:** slot lama yang waktunya sudah lewat tetap diabaikan oleh cek bentrok (CLR-008).
+- **Dampak:**
+  - permintaan, konfirmasi, atau usulan jadwal lain pada slot tersebut ditolak `409 SCHEDULE_CONFLICT`, tetap tanpa identitas mahasiswa lain;
+  - menolak usulan selalu dapat mengembalikan jadwal ke slot lamanya tanpa bentrok;
+  - tidak ada struktur yang berubah: enum, tabel, dan kontrak API tetap.
+- **Implementasi:** `SBS-08`.

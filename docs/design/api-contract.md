@@ -2,7 +2,7 @@
 
 Kontrak ini menjadi acuan modul backend (`SBS-05` sampai `SBS-11`) dan frontend. Setiap endpoint diberi tag use case (lihat [`use-case.md`](use-case.md)). Hak akses rinci ada di [`rbac-matrix.md`](rbac-matrix.md).
 
-Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah kode dan pengujiannya di-merge ke `main`.
+Status: **rancangan final SBS-03**, diperbarui v1.1 (`DCR-001`, CLR-007–CLR-013). Endpoint dianggap terimplementasi setelah kode dan pengujiannya di-merge ke `main`.
 
 ## 1. Konvensi umum
 
@@ -62,6 +62,8 @@ Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah ko
 | 409 | `SCHEDULE_CONFLICT` | Slot 60 menit dosen bentrok (CLR-004) |
 | 409 | `SUPERVISOR_REQUIRED` | Thesis belum memiliki pembimbing aktif |
 | 409 | `THESIS_COMPLETED` | Thesis sudah selesai dan baca-saja |
+| 409 | `THESIS_CANCELLED` | Thesis sudah dihentikan prodi dan baca-saja (`DCR-001`) |
+| 409 | `THESIS_ALREADY_EXISTS` | Mahasiswa sudah memiliki skripsi `ACTIVE`/`COMPLETED` (`DCR-001`) |
 | 409 | `EMAIL_ALREADY_USED` | Email sudah terdaftar |
 | 413 | `FILE_TOO_LARGE` | File > 10.485.760 byte |
 | 415 | `UNSUPPORTED_FILE_TYPE` | Bukan PDF/DOCX valid |
@@ -89,36 +91,40 @@ Status: **rancangan final SBS-03**. Endpoint dianggap terimplementasi setelah ko
 | `PATCH` | `/users/:id` | ADMIN | UC-02 | Field diizinkan: `name`, `email`, `identityNumber`, `role`, `password` |
 | `DELETE` | `/users/:id` | ADMIN | UC-02 | Menonaktifkan (`status = INACTIVE`) dan mencabut sesi, tanpa menghapus baris |
 
-Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Admin tidak dapat menonaktifkan akunnya sendiri.
+Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Admin tidak dapat menonaktifkan akunnya sendiri. Perubahan `role` ditolak `409 INVALID_STATE_TRANSITION` bila akun sudah memiliki data akademik atau bila admin mengubah role akunnya sendiri (CLR-007). Penonaktifan ditolak `409 INVALID_STATE_TRANSITION` bila target masih menjadi pembimbing aktif pada skripsi `ACTIVE` atau masih memiliki skripsi `ACTIVE` (CLR-013).
 
 ## 3. Pengajuan judul
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/title-submissions` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Filter: `q` (judul/nama mahasiswa), `status`, `from`, `to` |
+| `GET` | `/title-submissions` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Filter: `q` (judul/nama mahasiswa), `status`, `from`, `to`. `from`/`to` menyaring `createdAt`; tanggal saja (`YYYY-MM-DD`) dihitung inklusif satu hari penuh (UTC) |
 | `POST` | `/title-submissions` | MAHASISWA | UC-11 | Body `{ title, abstract? }` → `DRAFT`. `409 ACTIVE_SUBMISSION_EXISTS` jika sudah ada yang aktif |
 | `GET` | `/title-submissions/:id` | ADMIN, MAHASISWA (S) | UC-03, UC-12 | Termasuk riwayat `decisions` |
 | `PATCH` | `/title-submissions/:id` | MAHASISWA (S) | UC-11 | Ubah `title`/`abstract`, hanya pada status `DRAFT` |
 | `POST` | `/title-submissions/:id/submit` | MAHASISWA (S) | UC-11 | `DRAFT → SUBMITTED`, isi `submittedAt` |
 | `POST` | `/title-submissions/:id/withdraw` | MAHASISWA (S) | UC-11 | Status aktif → `WITHDRAWN`, body `{ note? }` |
 | `POST` | `/title-submissions/:id/start-review` | ADMIN | UC-03 | `SUBMITTED → UNDER_REVIEW` |
-| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Body `{ decision: "APPROVED" \| "REJECTED", note }`. `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId` |
+| `PATCH` | `/title-submissions/:id/review` | ADMIN | UC-03 | Hanya dari `UNDER_REVIEW` (CLR-012). Body `{ decision: "APPROVED" \| "REJECTED", note }`. `note` wajib untuk `REJECTED`. `APPROVED` membuat Thesis secara atomik dan mengembalikan `thesisId`. `APPROVED` untuk mahasiswa `INACTIVE` → `409 INVALID_STATE_TRANSITION` (CLR-013) |
 
-Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter. State machine: CLR-005.
+Validasi: `title` 10–255 karakter, `abstract` maks 5.000 karakter, `note` (withdraw dan review) maks 500 karakter. State machine: CLR-005 dan CLR-012. `POST /title-submissions`, `/submit`, dan `review` dengan `APPROVED` ditolak `409 THESIS_ALREADY_EXISTS` bila mahasiswa sudah memiliki skripsi `ACTIVE`/`COMPLETED` (`DCR-001`).
 
 ## 4. Thesis, pembimbing, dan progres
 
 | Method | Endpoint | Akses | UC | Keterangan |
 |---|---|---|---|---|
-| `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja) |
-| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif |
+| `GET` | `/theses` | Semua (S) | UC-05, UC-06, UC-12 | Filter: `q` (judul/nama mahasiswa), `stage`, `status`, `supervisorId` (ADMIN saja), `inactive` (hanya nilai `true`: skripsi `ACTIVE` tanpa aktivitas 30 hari, CLR-009). Item memuat `lastActivityAt`, `isInactive`, dan `completedGuidanceSchedules` |
+| `GET` | `/theses/:id` | Semua (S) | UC-05, UC-06, UC-12 | Termasuk pembimbing aktif dan field indikator yang sama dengan item daftar. `sourceSubmission.decisions` hanya untuk ADMIN & mahasiswa pemilik (UC-12); DOSEN menerima objek tanpa `decisions`. `revisions`, `guidanceSchedules`, dan `lecturerNotes` berisi maks. 20 item terbaru, jumlah lengkapnya di `counts`; daftar lengkap lewat endpoint SBS-08–SBS-10 |
 | `PATCH` | `/theses/:id/supervisor-assignment` | ADMIN | UC-04 | Body `{ supervisorId, endReason? }`. `endReason` wajib saat mengganti pembimbing |
 | `GET` | `/theses/:id/supervisor-assignments` | Semua (S) | UC-04, UC-12 | ADMIN melihat seluruh riwayat, DOSEN/MAHASISWA hanya assignment aktif |
 | `GET` | `/theses/:id/stage-history` | Semua (S) | UC-05, UC-10, UC-15 | Timeline tahap + `TITLE_SUBMITTED` dari `submittedAt` pengajuan asal |
 | `POST` | `/theses/:id/complete` | DOSEN (S) | UC-10 | CLR-001. Hanya dari `REVISION_IN_PROGRESS`, body `{ note? }` |
-| `GET` | `/dashboard/summary` | Semua (S) | UC-05, UC-10, UC-15 | Ringkasan sesuai role (jumlah per status/tahap, jadwal mendatang) |
+| `POST` | `/theses/:id/cancel` | ADMIN | UC-05 | `DCR-001`. Body `{ reason }` (wajib, 10–500 karakter). Hanya dari `status = ACTIVE`; jadwal terbuka ikut dibatalkan |
+| `GET` | `/theses/:id/guidance-card` | Semua (S) | UC-05, UC-10, UC-15 | CLR-010. Tanpa query parameter. Isi: `thesis`, `student` (nama, NIM), `supervisor` (aktif, atau terakhir dengan `isActive: false`), `sessions` (sesi `COMPLETED` urut waktu, maks. 100, masing-masing dengan `completedAt`, `completedBy`, dan `notes` tertaut beserta koreksinya; setiap catatan membawa `correctsNoteId`), `summary { completed, minimum: 8, fulfilled }`, `truncated`, dan `generatedAt` |
+| `GET` | `/dashboard/summary` | Semua (S) | UC-05, UC-10, UC-15 | Ringkasan sesuai role (jumlah per status/tahap, jadwal mendatang). ADMIN: `inactiveTheses`; DOSEN: `inactiveStudents` (CLR-009) |
 
 Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).
+
+Penulisan pada Thesis yang tidak `ACTIVE` (jadwal baru dan aksi jadwal, upload revisi, catatan baru, `/complete`) ditolak `409 THESIS_COMPLETED` atau `409 THESIS_CANCELLED` sesuai statusnya (CLR-001, `DCR-001`).
 
 ## 5. Jadwal bimbingan
 
@@ -134,7 +140,7 @@ Tidak ada endpoint untuk menulis tahap atau persentase secara manual (ADR-009).
 | `POST` | `/schedules/:id/cancel` | DOSEN (S), MAHASISWA (S) | UC-07, UC-13 | Body `{ reason }` (wajib) |
 | `POST` | `/schedules/:id/complete` | DOSEN (S) | UC-07 | `CONFIRMED → COMPLETED` |
 
-Validasi: `scheduledAt`/`proposedTime` harus di masa depan, `topic` 3–200 karakter, `reason` 3–500 karakter. Cek bentrok slot 60 menit: CLR-004. State machine: [`../../database/erd.md`](../../database/erd.md#guidanceschedule-adr-008).
+Validasi: `scheduledAt`/`proposedTime` harus di masa depan, `topic` 3–200 karakter, `reason` 3–500 karakter. Cek bentrok slot 60 menit: CLR-004 dan CLR-014. Jadwal terlewat (CLR-008): respons membawa `isOverdue`; `CONFIRM` dan `ACCEPT` atas waktu yang sudah lewat ditolak `409 INVALID_STATE_TRANSITION`. State machine: [`../../database/erd.md`](../../database/erd.md#guidanceschedule-adr-008).
 
 ## 6. Revisi
 

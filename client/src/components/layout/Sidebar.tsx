@@ -1,130 +1,231 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type MotionValue,
+} from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
+import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../../contexts/useAuth';
-import { LogOut } from 'lucide-react';
+import { useActionCounts } from '../../hooks/useActionCounts';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { cn } from '../../lib/utils';
 import { getNavItems } from '../../config/navigation';
 import { ROLE_LABEL } from '../../lib/labels';
+import { EASE_EMPHASIZED, EASE_STANDARD } from '../../lib/motion';
+import { Avatar } from '../ui/Avatar';
+import { BrandMark } from './BrandMark';
+
+/**
+ * Sidebar desktop (≥1024 px): pill hijau melayang yang melebar saat hover atau
+ * fokus keyboard.
+ *
+ * Supaya animasinya halus:
+ * - Geometri setiap baris tetap. Kolom ikon 40 px selalu di posisi x yang sama
+ *   dan tidak ada kelas tata letak yang berganti saat melebar, jadi ikon tidak
+ *   pernah melompat.
+ * - Hanya lebar pill yang dianimasikan (satu tween, tanpa overshoot).
+ * - Opacity dan geser label diturunkan langsung dari lebar pill. Label baru
+ *   terlihat setelah pill cukup lebar dan sudah hilang sebelum pill menyempit
+ *   memotongnya, sehingga teks tidak pernah terpotong di tengah kata.
+ */
+const COLLAPSED = 72;
+const EXPANDED = 280;
+/** Rentang lebar tempat label memudar masuk/keluar (lihat `labelStyle`). */
+const LABEL_FADE: [number, number] = [226, 272];
+const OPEN_DELAY = 120;
+const CLOSE_DELAY = 150;
+
+function useLabelStyle(width: MotionValue<number>) {
+  const opacity = useTransform(width, LABEL_FADE, [0, 1], { clamp: true });
+  const x = useTransform(width, LABEL_FADE, [-6, 0], { clamp: true });
+  return { opacity, x };
+}
+
+function Label({ width, children, className }: { width: MotionValue<number>; children: ReactNode; className?: string }) {
+  const style = useLabelStyle(width);
+  return (
+    <motion.span style={style} className={cn('min-w-0 whitespace-nowrap', className)}>
+      {children}
+    </motion.span>
+  );
+}
+
+function CountBadge({ count, width }: { count: number; width: MotionValue<number> }) {
+  // Saat tertutup: titik angka kecil di pojok ikon. Saat terbuka: pill di ujung baris.
+  const collapsedOpacity = useTransform(width, [COLLAPSED, COLLAPSED + 40], [1, 0], { clamp: true });
+  const expanded = useLabelStyle(width);
+  const text = count > 99 ? '99+' : String(count);
+  return (
+    <>
+      <motion.span
+        aria-hidden="true"
+        style={{ opacity: collapsedOpacity }}
+        className="pointer-events-none absolute left-[25px] top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 text-xs font-bold leading-none text-tertiary ring-2 ring-[#144536]"
+      >
+        {text}
+      </motion.span>
+      <motion.span
+        style={expanded}
+        className="ml-auto mr-3 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-tertiary"
+      >
+        {text}
+        <span className="sr-only"> perlu tindakan</span>
+      </motion.span>
+    </>
+  );
+}
 
 export function Sidebar() {
   const { user, logout } = useAuth();
+  const { counts } = useActionCounts();
   const location = useLocation();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const noHover = useMediaQuery('(hover: none)');
+  const [expanded, setExpanded] = useState(false);
+  const width = useMotionValue(COLLAPSED);
+  const timer = useRef<number | undefined>(undefined);
+  const asideRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const controls = animate(width, expanded ? EXPANDED : COLLAPSED, reduceMotion
+      ? { duration: 0 }
+      : expanded
+        ? { type: 'tween', duration: 0.28, ease: EASE_EMPHASIZED }
+        : { type: 'tween', duration: 0.24, ease: EASE_STANDARD });
+    return () => controls.stop();
+  }, [expanded, reduceMotion, width]);
+
+  // Pindah halaman menutup sidebar yang dibuka lewat sentuhan/klik tombol kunci.
+  useEffect(() => {
+    if (noHover) setExpanded(false);
+  }, [location.pathname, noHover]);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   if (!user) return null;
 
-  // Mengambil menu sesuai role user yang sedang login
+  const schedule = (next: boolean, delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setExpanded(next), delay);
+  };
+
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    // Hanya fokus keyboard yang melebarkan; klik mouse sudah ditangani hover.
+    if (event.target.matches(':focus-visible')) schedule(true, 0);
+  };
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
+    if (!asideRef.current?.contains(event.relatedTarget as Node | null)) schedule(false, 0);
+  };
+
   const menuItems = getNavItems(user.role);
+  const rowClass =
+    'relative flex h-10 w-full items-center rounded-2xl outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-emerald-300/70';
 
   return (
-    <motion.aside 
+    <motion.aside
+      ref={asideRef}
       layoutId="green-sidebar"
-      initial={false}
-      animate={{ width: isExpanded ? 260 : 72 }}
-      transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      onMouseEnter={() => setIsExpanded(true)}
-      onMouseLeave={() => setIsExpanded(false)}
-      className="fixed top-3 left-3 sm:top-4 sm:left-4 h-[calc(100vh-24px)] sm:h-[calc(100vh-32px)] flex flex-col justify-between py-6 bg-gradient-to-b from-[#113d2f] via-[#144536] to-[#1b5e48] text-white z-50 shadow-2xl rounded-[2.5rem] overflow-hidden"
+      transition={{ layout: { type: 'tween', duration: 0.5, ease: EASE_EMPHASIZED } }}
+      aria-label="Navigasi utama"
+      style={{ width }}
+      onMouseEnter={noHover ? undefined : () => schedule(true, OPEN_DELAY)}
+      onMouseLeave={noHover ? undefined : () => schedule(false, CLOSE_DELAY)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      className="fixed bottom-4 left-4 top-4 z-50 hidden flex-col justify-between overflow-hidden rounded-[2.5rem] bg-brand-gradient py-6 text-white shadow-2xl shadow-black/20 lg:flex print:hidden"
     >
-      <div className="flex flex-col gap-6 w-full">
-        {/* Brand Header */}
-        <div className={cn(
-          "flex items-center h-10 shrink-0 transition-all duration-300",
-          isExpanded ? "px-6" : "justify-center w-full"
-        )}>
-          <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/20 shrink-0">
-            <svg className="w-6 h-6 text-emerald-300" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
-          </div>
-          
-          <motion.div 
-            animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0, marginLeft: isExpanded ? 16 : 0 }}
-            transition={{ duration: 0.3 }}
-            className="overflow-hidden whitespace-nowrap"
-          >
-            <h1 className="font-bold text-lg leading-tight tracking-tight text-white">SBS A4</h1>
-            <p className="text-[11px] font-medium text-emerald-200/70 tracking-wide">Sistem Bimbingan</p>
-          </motion.div>
+      <div className="flex w-full flex-col gap-7">
+        {/* Merek */}
+        <div className="flex h-10 items-center px-4">
+          <BrandMark />
+          <Label width={width} className="ml-3 leading-tight">
+            <span className="block font-heading text-lg font-bold tracking-tight text-white">SBS A4</span>
+            <span className="block text-xs font-medium tracking-wide text-emerald-200/80">Sistem Bimbingan</span>
+          </Label>
         </div>
 
-        {/* Navigation Menu (Dinamis berdasarkan role) */}
-        <nav className="flex flex-col gap-2 w-full px-4">
+        {/* Menu sesuai role */}
+        <nav className="flex w-full flex-col gap-1.5 px-4">
           {menuItems.map((item) => {
             const Icon = item.icon;
-            // Cek apakah path saat ini cocok dengan menu
-            const isActive = location.pathname.startsWith(item.path);
+            const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+            const count = counts[item.id as keyof typeof counts] ?? 0;
 
             return (
               <Link
                 key={item.id}
                 to={item.path}
-                className={cn(
-                  "relative flex items-center rounded-2xl transition-all duration-300 group",
-                  isExpanded ? "px-4 py-3 gap-4 w-full" : "w-10 h-10 justify-center mx-auto p-0",
-                  isActive ? "text-white" : "text-emerald-100/70 hover:bg-white/10 hover:text-white"
-                )}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={count > 0 ? `${item.label}, ${count} perlu tindakan` : undefined}
+                title={expanded ? undefined : item.label}
+                className={cn(rowClass, isActive ? 'text-white' : 'text-emerald-100/75 hover:bg-white/10 hover:text-white')}
               >
-                {/* Active Pill */}
                 {isActive && (
-                  <motion.div
+                  <motion.span
                     layoutId="active-pill"
-                    className="absolute inset-0 bg-emerald-500/20 border border-emerald-400/30 rounded-2xl -z-10"
-                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                    layoutDependency={location.pathname}
+                    transition={reduceMotion ? { duration: 0 } : { type: 'tween', duration: 0.3, ease: EASE_EMPHASIZED }}
+                    className="absolute inset-0 rounded-2xl border border-emerald-400/30 bg-emerald-500/20"
                   />
                 )}
-
-                <Icon 
-                  size={20} 
-                  className={cn(
-                    "shrink-0 transition-colors z-10", 
-                    isActive ? "text-emerald-300" : "text-emerald-200"
-                  )} 
-                />
-
-                <motion.div 
-                  animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="overflow-hidden whitespace-nowrap z-10"
-                >
-                  <span className={cn("text-sm tracking-wide", isActive ? "font-bold" : "font-medium")}>
-                    {item.label}
-                  </span>
-                </motion.div>
+                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+                  <Icon size={20} className={isActive ? 'text-emerald-300' : 'text-emerald-200'} aria-hidden="true" />
+                </span>
+                <Label width={width} className={cn('relative ml-1 text-sm tracking-wide', isActive ? 'font-bold' : 'font-medium')}>
+                  {item.label}
+                </Label>
+                {count > 0 && <CountBadge count={count} width={width} />}
               </Link>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom Section: User Profile & Logout */}
-      <div className="flex flex-col gap-3 w-full px-4">
-        
-        {/* Tombol Logout */}
-        <button onClick={logout} className={cn(
-          "flex items-center text-xs text-rose-300 hover:text-rose-200 transition rounded-xl hover:bg-white/5",
-          isExpanded ? "px-4 py-3 gap-4 w-full" : "w-10 h-10 justify-center mx-auto p-0"
-        )}>
-          <LogOut size={20} className="shrink-0" />
-          <motion.div animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }} className="overflow-hidden whitespace-nowrap">
-            <span>Keluar</span>
-          </motion.div>
+      {/* Bawah: kunci sidebar (perangkat sentuh), keluar, profil */}
+      <div className="flex w-full flex-col gap-1.5 px-4">
+        {noHover && (
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+            className={cn(rowClass, 'text-emerald-100/75 hover:bg-white/10 hover:text-white')}
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+              {expanded ? <PanelLeftClose size={20} aria-hidden="true" /> : <PanelLeftOpen size={20} aria-hidden="true" />}
+            </span>
+            <Label width={width} className="ml-1 text-sm font-medium">
+              {expanded ? 'Ciutkan menu' : 'Perlebar menu'}
+            </Label>
+            {!expanded && <span className="sr-only">Perlebar menu</span>}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void logout()}
+          title={expanded ? undefined : 'Keluar'}
+          className={cn(rowClass, 'text-rose-200 hover:bg-white/10 hover:text-rose-100')}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+            <LogOut size={20} aria-hidden="true" />
+          </span>
+          <Label width={width} className="ml-1 text-sm font-medium">
+            Keluar
+          </Label>
         </button>
 
-        {/* Profil User */}
-        <div className={cn(
-          "flex items-center rounded-2xl bg-white/5 border border-white/10 transition-all duration-300 mt-2",
-          isExpanded ? "p-3 gap-3 w-full" : "w-10 h-10 justify-center p-0 mx-auto"
-        )}>
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-200 to-emerald-200 text-forest-950 font-bold text-xs flex items-center justify-center shrink-0">
-            {user.name.substring(0, 2).toUpperCase()}
-          </div>
-          <motion.div 
-            animate={{ width: isExpanded ? 'auto' : 0, opacity: isExpanded ? 1 : 0 }}
-            className="overflow-hidden leading-tight whitespace-nowrap flex-1"
-          >
-            <p className="text-xs font-semibold text-white truncate">{user.name}</p>
-            <p className="text-[10px] text-emerald-200/70 truncate">{ROLE_LABEL[user.role]}</p>
-          </motion.div>
+        <div className="mt-2 flex h-12 items-center rounded-2xl">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+            <Avatar name={user.name} size="sm" variant="light" />
+          </span>
+          <Label width={width} className="ml-2 leading-tight">
+            <span className="block max-w-[170px] truncate text-xs font-semibold text-white">{user.name}</span>
+            <span className="block text-xs text-emerald-200/80">{ROLE_LABEL[user.role]}</span>
+          </Label>
         </div>
       </div>
     </motion.aside>

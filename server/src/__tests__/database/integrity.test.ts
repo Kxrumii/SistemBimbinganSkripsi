@@ -96,8 +96,8 @@ describe('Seed data sintetis', () => {
     await seedDatabase(prisma);
     const afterSecondRun = await countSeedRecords();
     assert.deepEqual(afterSecondRun, before);
-    assert.equal(before.users, 9);
-    assert.equal(before.theses, 3);
+    assert.equal(before.users, 10);
+    assert.equal(before.theses, 4);
   });
 
   it('memenuhi aturan bisnis: satu pengajuan aktif dan satu pembimbing aktif', async () => {
@@ -117,12 +117,25 @@ describe('Seed data sintetis', () => {
 
   it('hanya memakai data sintetis dengan password ter-hash bcrypt', async () => {
     const users = await prisma.user.findMany({ where: { id: { in: Object.values(SEED_IDS.users) } } });
-    assert.equal(users.length, 9);
+    assert.equal(users.length, 10);
     for (const user of users) {
       assert.ok(user.email.endsWith(`@${SEED_EMAIL_DOMAIN}`));
       assert.match(user.passwordHash, /^\$2[aby]\$\d{2}\$/);
       assert.ok(!user.email.endsWith(`@${TEST_EMAIL_DOMAIN}`));
     }
+  });
+
+  it('memuat skenario juknis: 8 sesi selesai, skripsi dihentikan, dan judul pengganti (CLR-009, DCR-001)', async () => {
+    const completed = await prisma.guidanceSchedule.count({ where: { thesisId: SEED_IDS.theses.mhs1, status: 'COMPLETED' } });
+    assert.equal(completed, 8);
+    const cancelled = await prisma.thesis.findUniqueOrThrow({ where: { id: SEED_IDS.theses.mhs6 } });
+    assert.equal(cancelled.status, 'CANCELLED');
+    const cancelEvents = await prisma.thesisStageHistory.count({
+      where: { thesisId: SEED_IDS.theses.mhs6, sourceEvent: 'THESIS_CANCELLED', note: { not: null } },
+    });
+    assert.equal(cancelEvents, 1);
+    const draft = await prisma.titleSubmission.findUniqueOrThrow({ where: { id: SEED_IDS.submissions.mhs6Draft } });
+    assert.equal(draft.status, 'DRAFT');
   });
 
   it('mewajibkan SEED_DEMO_PASSWORD di production', () => {

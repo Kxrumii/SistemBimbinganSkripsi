@@ -1,133 +1,204 @@
-import { CheckCircle2, Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarClock, CheckCircle2, FolderOpen, MessageSquare, Users } from 'lucide-react';
+import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { GuidanceCardLink } from '../../components/ui/GuidanceCardLink';
+import { InactivityNotice } from '../../components/ui/InactivityNotice';
+import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { StatusBadge } from '../../components/ui/StatusBadge';
+import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StageTimeline } from '../../components/ui/StageTimeline';
-import { useAuth } from '../../contexts/useAuth';
-import { formatDate } from '../../lib/format';
-import { PROGRESS_STEPS } from '../../lib/labels';
-import { DEMO_STAGE_HISTORY, DEMO_THESES, type DemoThesis } from '../../mocks/demoData';
-
-function stageLabel(key: string): string {
-  return PROGRESS_STEPS.find((step) => step.key === key)?.label ?? key;
-}
-
-/**
- * Riwayat tahapan untuk sebuah skripsi. Data seed hanya mencatat riwayat
- * lengkap milik Andi Pratama; tahapan lain diturunkan dari riwayat tersebut
- * dengan membatasi sampai tahap saat ini.
- */
-function stageHistoryFor(thesis: DemoThesis) {
-  const currentIndex = PROGRESS_STEPS.findIndex((step) => step.key === thesis.currentStage);
-  return DEMO_STAGE_HISTORY.filter((entry) => {
-    const entryIndex = PROGRESS_STEPS.findIndex((step) => step.key === entry.step);
-    return currentIndex < 0 || entryIndex <= currentIndex;
-  });
-}
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { ThesisCancelledNotice } from '../../components/ui/ThesisCancelledNotice';
+import { useApiData } from '../../hooks/useApiData';
+import { useToast } from '../../hooks/useToast';
+import { buttonClassName } from '../../lib/buttonStyles';
+import { formatDate, formatDateTime } from '../../lib/format';
+import { guidanceSessionLabel, MIN_GUIDANCE_SESSIONS, sourceEventLabel } from '../../lib/labels';
+import { completeThesis, fetchStageHistory, findCancellation, toTimelineEntries } from '../../lib/monitoringApi';
+import { ThesisPicker } from '../bimbingan/ThesisPicker';
+import { useSupervisedThesis } from '../bimbingan/useSupervisedThesis';
 
 export function DosenProgresView() {
-  const { user } = useAuth();
-  const myTheses = DEMO_THESES.filter((thesis) => thesis.supervisorId === user?.id);
-  const [selectedId, setSelectedId] = useState<string | null>(myTheses[0]?.id ?? null);
+  const toast = useToast();
+  const { list, theses, thesis, select, missingRequested } = useSupervisedThesis();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const historyHook = useApiData(() => (thesis ? fetchStageHistory(thesis.id) : Promise.resolve(null)), [thesis?.id]);
 
-  const thesis = myTheses.find((item) => item.id === selectedId) ?? myTheses[0] ?? null;
-  const history = thesis ? stageHistoryFor(thesis) : [];
-  const canComplete = thesis?.currentStage === 'REVISION_IN_PROGRESS';
+  const header = (
+    <PageHeader
+      eyebrow="Monitoring"
+      title="Monitoring Progres"
+      description="Pantau tahapan skripsi mahasiswa bimbingan dan tandai selesai setelah seluruh revisi rampung."
+    />
+  );
 
+  if (list.error) {
+    return (
+      <PageContainer>
+        {header}
+        <ErrorState message={list.error} onRetry={list.reload} />
+      </PageContainer>
+    );
+  }
+  if (list.loading) {
+    return (
+      <PageContainer>
+        {header}
+        <ListSkeleton rows={3} label="Memuat progres mahasiswa bimbingan..." />
+      </PageContainer>
+    );
+  }
   if (!thesis) {
     return (
-      <div className="flex flex-col gap-8 max-w-7xl mx-auto">
-        <PageHeader
-          eyebrow="Pemantauan Mahasiswa"
-          title="Monitoring Progres"
-          description="Pantau tahapan skripsi mahasiswa bimbingan dan tandai penyelesaian setelah seluruh revisi selesai."
-        />
+      <PageContainer>
+        {header}
         <EmptyState
+          icon={Users}
           title="Belum ada mahasiswa bimbingan"
-          description="Tahapan skripsi akan muncul di sini setelah Anda ditetapkan sebagai pembimbing."
+          description="Tahapan skripsi tampil setelah admin prodi menetapkan Anda sebagai pembimbing."
         />
-      </div>
+      </PageContainer>
     );
   }
 
+  const history = historyHook.data?.history ?? [];
+  const cancellation = thesis.status === 'CANCELLED' ? findCancellation(history) : null;
+  const canComplete = thesis.currentStage === 'REVISION_IN_PROGRESS' && thesis.status === 'ACTIVE';
+  const sessionsMet = thesis.completedGuidanceSchedules >= MIN_GUIDANCE_SESSIONS;
+  const context = `?thesis=${thesis.id}`;
+
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
-      <PageHeader
-        eyebrow="Pemantauan Mahasiswa"
-        title="Monitoring Progres"
-        description="Pantau tahapan skripsi mahasiswa bimbingan dan tandai penyelesaian setelah seluruh revisi selesai."
-        actions={
-          myTheses.length > 1 ? (
-            <select
-              value={thesis.id}
-              onChange={(event) => setSelectedId(event.target.value)}
-              className="appearance-none bg-white text-slate-700 text-sm px-4 py-2 pr-10 rounded-full border border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium"
-            >
-              {myTheses.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.studentName}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <StatusBadge label={thesis.studentName} tone="info" />
-          )
-        }
-      />
+    <PageContainer>
+      {header}
+      <ThesisPicker theses={theses} value={thesis} onChange={select} missingRequested={missingRequested} />
 
-      <Card
-        title="Lini Masa Tahapan Skripsi"
-        description={`Tahapan skripsi ${thesis.studentName}. Timeline berasal dari riwayat tahapan skripsi.`}
-        actions={<StatusBadge label={`Tahap saat ini: ${stageLabel(thesis.currentStage)}`} tone="info" />}
-      >
-        <StageTimeline currentStage={thesis.currentStage} history={history} />
-      </Card>
+      {thesis.isInactive && thesis.status === 'ACTIVE' && (
+        <InactivityNotice
+          lastActivityAt={thesis.lastActivityAt}
+          hint={`Ingatkan ${thesis.studentName} untuk melaporkan perkembangan, dan informasikan ke program studi bila perlu.`}
+        />
+      )}
+      {thesis.status === 'CANCELLED' && (
+        <ThesisCancelledNotice
+          reason={cancellation?.note ?? null}
+          changedAt={cancellation?.changedAt}
+          actorName={cancellation?.actor?.name}
+        />
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card title="Riwayat Tahapan" className="lg:col-span-2">
-          {history.length > 0 ? (
-            <ul className="divide-y divide-slate-100">
-              {history.map((entry) => (
-                <li key={entry.step} className="py-3 flex items-center justify-between gap-4">
-                  <span className="text-sm font-semibold text-slate-800">{stageLabel(entry.step)}</span>
-                  <span className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <Clock size={12} /> {formatDate(entry.at)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              title="Belum ada riwayat tahapan"
-              description="Riwayat tahapan akan tercatat otomatis mengikuti aktivitas mahasiswa."
-            />
-          )}
-        </Card>
-
-        <Card title="Aksi Dosen">
-          <div className="flex flex-col gap-4 h-full">
-            <div className="flex items-start gap-3 text-sm text-slate-600">
-              <FileText size={18} className="text-primary shrink-0 mt-0.5" />
-              <p>
-                Skripsi {thesis.studentName} berada pada tahap{' '}
-                <strong className="text-slate-800">{stageLabel(thesis.currentStage)}</strong>. Tombol selesai hanya
-                tersedia pada tahap <strong className="text-slate-800">Revisi Berjalan</strong>.
-              </p>
-            </div>
-
-            {canComplete ? (
-              <Button className="mt-auto w-full">
-                <CheckCircle2 size={16} /> Tandai Skripsi Selesai
-              </Button>
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-2">
+          <Card title="Tahapan Skripsi">
+            {historyHook.error ? (
+              <ErrorState message={historyHook.error} onRetry={historyHook.reload} />
+            ) : historyHook.loading && !historyHook.data ? (
+              <ListSkeleton rows={2} />
             ) : (
-              <p className="mt-auto text-xs text-slate-400">Tombol penyelesaian belum tersedia pada tahap ini.</p>
+              <StageTimeline
+                currentStage={thesis.currentStage}
+                history={toTimelineEntries(history)}
+                stopped={thesis.status === 'CANCELLED'}
+              />
             )}
-          </div>
-        </Card>
+          </Card>
+
+          <Card title="Riwayat Tahapan" description="Tercatat otomatis dari aktivitas bimbingan.">
+            {history.length > 0 ? (
+              <ol className="divide-y divide-slate-100">
+                {history.map((entry) => (
+                  <li
+                    key={`${entry.sourceEvent}-${entry.changedAt}`}
+                    className="flex flex-col gap-0.5 py-3 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">{sourceEventLabel(entry.sourceEvent)}</p>
+                      <p className="text-xs text-slate-500">{entry.actor?.name ?? 'Sistem'}</p>
+                    </div>
+                    <time dateTime={entry.changedAt} className="shrink-0 text-xs text-slate-500">
+                      {formatDateTime(entry.changedAt)} WIB
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-slate-500">Belum ada riwayat tahapan.</p>
+            )}
+          </Card>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
+          <Card title="Penyelesaian">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
+              <div>
+                <p className="text-xs text-slate-500">Sesi bimbingan selesai</p>
+                <p className="text-lg font-bold text-slate-900">{guidanceSessionLabel(thesis.completedGuidanceSchedules)}</p>
+              </div>
+              <StatusBadge label={sessionsMet ? 'Terpenuhi' : 'Belum terpenuhi'} tone={sessionsMet ? 'success' : 'warning'} />
+            </div>
+            <p className="mt-3 text-xs text-slate-500">Aktivitas terakhir {formatDate(thesis.lastActivityAt)}</p>
+
+            <div className="mt-4 flex flex-col gap-2">
+              {canComplete ? (
+                <Button onClick={() => setConfirmOpen(true)}>
+                  <CheckCircle2 size={16} aria-hidden="true" /> Tandai Skripsi Selesai
+                </Button>
+              ) : (
+                <Alert tone="info">
+                  {thesis.status === 'ACTIVE'
+                    ? 'Skripsi dapat ditandai selesai saat sudah di tahap Revisi Berjalan.'
+                    : `Skripsi ${thesis.status === 'COMPLETED' ? 'sudah selesai' : 'dihentikan'} dan bersifat baca-saja.`}
+                </Alert>
+              )}
+              <GuidanceCardLink thesisId={thesis.id} size="md" label="Kartu Bimbingan" />
+            </div>
+          </Card>
+
+          <Card title="Buka Data Bimbingan">
+            <div className="grid grid-cols-1 gap-2">
+              <Link to={`/app/jadwal`} className={buttonClassName('outline', 'md', 'justify-start')}>
+                <CalendarClock size={16} aria-hidden="true" /> Jadwal Bimbingan
+              </Link>
+              <Link to={`/app/revisi${context}`} className={buttonClassName('outline', 'md', 'justify-start')}>
+                <FolderOpen size={16} aria-hidden="true" /> Berkas Revisi
+              </Link>
+              <Link to={`/app/catatan${context}`} className={buttonClassName('outline', 'md', 'justify-start')}>
+                <MessageSquare size={16} aria-hidden="true" /> Catatan Dosen
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Tandai skripsi selesai?"
+        tone="primary"
+        confirmLabel="Tandai Selesai"
+        message={
+          <>
+            Skripsi <strong>{thesis.studentName}</strong> menjadi baca-saja. Pastikan seluruh revisi sudah rampung.
+            {!sessionsMet && (
+              <span className="mt-2 block font-medium text-amber-800">
+                Sesi bimbingan baru {guidanceSessionLabel(thesis.completedGuidanceSchedules)}.
+              </span>
+            )}
+          </>
+        }
+        reason={{ label: 'Catatan penyelesaian', hint: 'Opsional', maxLength: 500 }}
+        onConfirm={async (note) => {
+          await completeThesis(thesis.id, note || undefined);
+          toast.show({ title: 'Skripsi ditandai selesai', description: `Kartu bimbingan ${thesis.studentName} siap dicetak.` });
+          list.reload();
+          historyHook.reload();
+        }}
+        onClose={() => setConfirmOpen(false)}
+      />
+    </PageContainer>
   );
 }

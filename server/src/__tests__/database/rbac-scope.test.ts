@@ -28,7 +28,7 @@ app.get('/probe/theses/:id', authenticate, asyncHandler(async (req, res) => {
   const t = await prisma.thesis.findFirst({
     where: { id: req.params.id, ...thesisScope(req.auth!.user) },
   });
-  if (!t) throw new AppError(404, 'THESIS_NOT_FOUND', 'Skripsi tidak ditemukan');
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'Skripsi tidak ditemukan');
   sendOk(res, { id: t.id });
 }));
 app.use(createErrorHandler(config.nodeEnv));

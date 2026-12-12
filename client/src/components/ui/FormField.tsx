@@ -14,16 +14,25 @@ interface FieldShellProps {
 function FieldShell({ id, label, error, hint, required, children, className }: FieldShellProps) {
   return (
     <div className={cn('space-y-1.5', className)}>
-      <label htmlFor={id} className="flex justify-between gap-2 text-sm font-semibold text-slate-700">
-        <span>
+      <div className="flex justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-semibold text-slate-700">
           {label}
-          {required && <span className="text-rose-500"> *</span>}
-        </span>
-        {hint && <span className="text-xs font-normal text-slate-400">{hint}</span>}
-      </label>
+          {required && (
+            <span className="text-rose-500" aria-hidden="true">
+              {' '}
+              *
+            </span>
+          )}
+        </label>
+        {hint && (
+          <span id={`${id}-hint`} className="text-right text-xs font-normal text-slate-500">
+            {hint}
+          </span>
+        )}
+      </div>
       {children}
       {error && (
-        <p role="alert" className="text-xs font-medium text-rose-600">
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-rose-600">
           {error}
         </p>
       )}
@@ -31,15 +40,21 @@ function FieldShell({ id, label, error, hint, required, children, className }: F
   );
 }
 
+/** Menghubungkan hint dan pesan error ke kontrol (`aria-describedby`). */
+function describedBy(id: string, hint?: string, error?: string): string | undefined {
+  const ids = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean);
+  return ids.length > 0 ? ids.join(' ') : undefined;
+}
+
 const BASE_CONTROL_CLASS =
-  'w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition-all focus:ring-2';
+  'w-full min-h-11 rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none placeholder:text-slate-400 transition-[border-color,box-shadow] duration-150 focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
 
 function controlClass(hasError: boolean, className?: string) {
   return cn(
     BASE_CONTROL_CLASS,
     hasError
-      ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-200'
-      : 'border-slate-200 focus:border-primary focus:ring-primary/20',
+      ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
+      : 'border-slate-200 hover:border-slate-300 focus:border-primary focus:ring-primary/15',
     className,
   );
 }
@@ -60,6 +75,7 @@ export function Input({ id, label, error, hint, required, className, ...props }:
         id={inputId}
         required={required}
         aria-invalid={Boolean(error)}
+        aria-describedby={describedBy(inputId, hint, error)}
         className={controlClass(Boolean(error), className)}
         {...props}
       />
@@ -84,6 +100,7 @@ export function Textarea({ id, label, error, hint, required, className, rows = 4
         rows={rows}
         required={required}
         aria-invalid={Boolean(error)}
+        aria-describedby={describedBy(textareaId, hint, error)}
         className={controlClass(Boolean(error), cn('resize-none', className))}
         {...props}
       />
@@ -107,6 +124,7 @@ export function Select({ id, label, error, hint, required, className, children, 
         id={selectId}
         required={required}
         aria-invalid={Boolean(error)}
+        aria-describedby={describedBy(selectId, hint, error)}
         className={controlClass(Boolean(error), cn('cursor-pointer', className))}
         {...props}
       >

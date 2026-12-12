@@ -3,9 +3,9 @@
 Aplikasi web pengajuan judul dan pemantauan proses bimbingan skripsi untuk Tugas Besar Pengembangan Aplikasi Web (PAW) Kelompok A4.
 
 - **Repository:** https://github.com/Kxrumii/SistemBimbinganSkripsi
-- **Domain target:** `https://sbs.kxrumii.my.id` *(deployment produksi dijadwalkan pada `SBS-14`)*
+- **Domain:** `https://sbs.kxrumii.my.id` *(staging, masih dikunci Basic Auth. Rilis manual dan smoke test domain tercatat di [`docs/testing.md`](docs/testing.md), finalisasi pada `SBS-14`)*
 
-> **Status Repository:** Fondasi aplikasi (`client/`, `server/`), orkestrasi container Docker Compose (`compose.yaml`, `compose.dev.yaml`), pipeline GitHub Actions CI (`.github/workflows/ci.yml`), rancangan sistem (`docs/design/`, `SBS-03`), serta schema Prisma, migration, dan seed database (`SBS-19`) sudah tersedia di repository. Autentikasi/RBAC (`SBS-05`–`SBS-06`), fitur bisnis akademik (`SBS-07`–`SBS-11`), shared frontend UI (`SBS-12`), dan deployment server (`SBS-14`) dikerjakan pada Issue masing-masing.
+> **Status Repository:** Sudah tersedia di `main`: fondasi aplikasi dan Docker Compose (`SBS-04`), CI (`SBS-20`, `SBS-13`), rancangan sistem v1.1 (`docs/design/`, `SBS-03`, `DCR-001`), schema Prisma, migration, dan seed (`SBS-19`), autentikasi dan RBAC (`SBS-05`), shared frontend UI (`SBS-12`), pengajuan dan persetujuan judul (`SBS-07`), monitoring progres, penghentian skripsi, dan kartu bimbingan (`SBS-11`, `SBS-22`), jadwal bimbingan (`SBS-08`), upload dan riwayat berkas revisi (`SBS-09`), catatan dosen (`SBS-10`), kelola pengguna dan penetapan pembimbing (`SBS-06`), serta perbaikan UI/UX menyeluruh untuk desktop dan mobile (`SBS-23`). Aplikasi berjalan di domain sebagai staging (`SBS-14`), dengan skrip backup dan restore database serta berkas upload (`SBS-15`, `deployment.md` §9) dan service `migrate` untuk migration dan seed production (`SBS-21`, `deployment.md` §7).
 
 ---
 
@@ -18,12 +18,12 @@ Aplikasi ini dirancang untuk mengelola alur bimbingan skripsi secara terstruktur
 ## Fitur Target (Kelompok A4)
 
 1. **Pengajuan judul skripsi** (`SBS-07`) — satu pengajuan aktif per mahasiswa; pengajuan ulang membuat record baru tanpa menghapus histori.
-2. **Persetujuan judul** (`SBS-07`) — administrator meninjau dan memutus pengajuan; persetujuan membentuk entitas skripsi secara atomik.
+2. **Persetujuan judul** (`SBS-07`) — administrator menandai pengajuan sedang ditinjau lalu memutusnya (CLR-012). Persetujuan membentuk entitas skripsi secara atomik.
 3. **Penetapan dosen pembimbing** (`SBS-06`) — satu pembimbing utama aktif per skripsi dengan histori assignment terjaga.
 4. **Jadwal bimbingan** (`SBS-08`) — pengajuan, konfirmasi, penolakan, usulan waktu baru, pembatalan beralasan, dan pencegahan benturan jadwal dosen.
 5. **Upload berkas revisi** (`SBS-09`) — berkas PDF/DOCX maksimal 10 MiB (`10.485.760` byte) ke penyimpanan privat berversi (*append-only*) dengan unduhan terotorisasi.
 6. **Catatan dosen** (`SBS-10`) — umpan balik bersifat *append-only*; koreksi dibuat sebagai catatan baru yang merujuk catatan sebelumnya.
-7. **Monitoring progres** (`SBS-11`) — pelacakan tahapan proses dan lini masa milestone berbasis peristiwa database, dilengkapi pencarian, filter, dan dashboard per peran.
+7. **Monitoring progres** (`SBS-11`, `SBS-22`) — pelacakan tahapan proses dan lini masa milestone berbasis peristiwa database, dilengkapi pencarian, filter, dan dashboard per peran. Ditambah penanda skripsi tanpa aktivitas 30 hari, penghitung minimal 8 sesi bimbingan, kartu bimbingan yang dapat dicetak, dan penghentian skripsi oleh prodi (`DCR-001`).
 
 ---
 
@@ -50,11 +50,13 @@ SistemBimbinganSkripsi/
 │   ├── scripts/
 │   │   ├── validate_db_contract.py    # Validator kontrak SBS-19 & output TAP
 │   │   ├── verify_prisma_root_env.py  # Uji runtime root .env pada fixture sementara
-│   │   └── test_validate_db_contract.py
+│   │   ├── scan_repository_hygiene.py # Pemindaian kebersihan repository (SBS-13)
+│   │   └── test_*.py                  # Self-test kedua validator
 │   └── workflows/
-│       └── ci.yml                     # GitHub Actions CI (3 job checks)
+│       └── ci.yml                     # GitHub Actions CI (4 job checks)
 ├── .gitattributes                 # Normalisasi line ending dan aturan file biner
 ├── .gitignore                     # Pengecualian node_modules, dist, .env, dan storage
+├── .gitleaks.toml                 # Aturan pemindaian secret (job Security Scan)
 ├── .dockerignore                  # Pengecualian artefak lokal pada build context Docker
 ├── .env.example                   # Template placeholder environment variables
 ├── compose.yaml                   # Orkestrasi utama full stack (db, api, web)
@@ -74,11 +76,15 @@ SistemBimbinganSkripsi/
 │   ├── tsconfig.node.json
 │   ├── vite.config.ts             # Konfigurasi Vite + Tailwind CSS + dev proxy /api
 │   └── src/
-│       ├── App.tsx                # Starter UI + pengecekan GET /api/v1/health
-│       ├── index.css
+│       ├── App.tsx                # Routing aplikasi dan guard per role
 │       ├── main.tsx
-│       ├── vite-env.d.ts
-│       └── lib/apiClient.ts       # HTTP client terpusat dengan prefix /api/v1
+│       ├── components/            # Layout, routing guard, dan komponen UI bersama (SBS-12, SBS-23)
+│       ├── config/navigation.ts   # Menu sidebar per role
+│       ├── contexts/              # AuthContext (sesi, CSRF, pemulihan lewat /auth/me)
+│       ├── hooks/                 # Hook bersama, mis. useApiData
+│       ├── pages/                 # Halaman fitur per menu (judul, progres, jadwal, dll.)
+│       ├── types/                 # Tipe data bersama
+│       └── lib/                   # apiClient (prefix /api/v1), API monitoring, label, format
 ├── server/
 │   ├── Dockerfile                 # Multi-stage build backend Node.js 22 non-root
 │   ├── eslint.config.js
@@ -87,7 +93,7 @@ SistemBimbinganSkripsi/
 │   ├── tsconfig.build.json
 │   ├── prisma7.config.ts          # Konfigurasi Prisma 7.10.1 (memuat .env di root repository)
 │   ├── prisma/
-│   │   ├── schema.prisma          # Schema database sesuai ERD v1.0 (11 tabel)
+│   │   ├── schema.prisma          # Schema database sesuai ERD v1.1 (11 tabel, DCR-001)
 │   │   ├── migrations/            # Migration PostgreSQL (yang sudah di main tidak boleh diubah)
 │   │   └── seed.ts                # Entry point seed data sintetis
 │   └── src/
@@ -96,20 +102,24 @@ SistemBimbinganSkripsi/
 │       ├── config/env.ts          # Pemuatan & validasi environment variables saat startup
 │       ├── database/              # Helper Prisma Client (driver adapter pg) dan logika seed
 │       ├── generated/prisma/      # Prisma Client hasil generate (tidak masuk Git)
-│       ├── middlewares/           # notFoundHandler dan createErrorHandler (redaksi log)
-│       ├── modules/               # Direktori modul fitur (SBS-05 s.d. SBS-11)
-│       ├── routes/                # Router dasar & GET /api/v1/health
-│       ├── utils/appError.ts
+│       ├── middlewares/           # authenticate, CSRF, requireRole, notFound, dan errorHandler
+│       ├── modules/               # Modul fitur: auth, monitoring, submission (judul)
+│       ├── routes/                # Router fitur & GET /api/v1/health
+│       ├── utils/                 # AppError, validasi, query daftar, response, scope, thesisGuard
 │       └── __tests__/
-│           ├── health.test.ts     # Unit test API (npm test)
-│           └── database/          # Test integritas database terhadap PostgreSQL (npm run test:db)
+│           ├── *.test.ts          # Unit test tanpa database (npm test)
+│           └── database/          # Test integrasi API dan database terhadap PostgreSQL (npm run test:db)
 ├── database/
 │   ├── README.md                  # Kontrak service PostgreSQL 16 untuk SBS-03 & SBS-19
-│   └── erd.md                     # Kamus data ERD v1.0 (11 tabel), constraint, state machine
+│   └── erd.md                     # Kamus data ERD v1.1 (11 tabel), constraint, state machine
 ├── infra/
-│   └── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
+│   ├── README.md                  # Catatan batas jaringan kontainer untuk SBS-14 & SBS-15
+│   ├── backup_restore.py          # Backup dan restore database + volume upload (SBS-15)
+│   ├── smoke_test.py              # Smoke test domain setelah deploy (SBS-14)
+│   ├── test_backup_restore.py     # Unit test backup/restore dengan docker palsu
+│   └── test_smoke_test.py         # Self-test smoke test dengan server HTTP palsu
 └── docs/
-    ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0 dari proposal)
+    ├── design/                    # Rancangan resmi SBS-03 (baseline v1.0, versi kerja v1.1)
     │   ├── README.md              # Baseline, checksum, dan prosedur kontrol perubahan
     │   ├── baseline-v1.0/         # Use Case Diagram & ERD asli dari proposal (drawio + png)
     │   ├── use-case.md            # Spesifikasi UC-01 s.d. UC-15
@@ -118,8 +128,11 @@ SistemBimbinganSkripsi/
     │   ├── traceability.md        # Fitur → UC → tabel → endpoint → Issue → uji
     │   └── change-register.md     # Register perubahan (DCR) & klarifikasi (CLR)
     ├── ci.md                      # Panduan GitHub Actions CI dan troubleshooting
-    ├── deployment.md              # Panduan Mode A (Dev Lokal) & Mode B (Full Compose)
-    └── testing.md                 # Panduan verifikasi aplikasi, Compose, dan smoke test
+    ├── demo-e2e.md                # Naskah demo end-to-end tiga role (SBS-23)
+    ├── deployment.md              # Panduan Mode A (Dev Lokal), Mode B (Full Compose), dan rilis dengan service migrate
+    ├── frontend-components.md     # Katalog komponen UI bersama dan pola halaman (SBS-12, SBS-23)
+    ├── test-matrix.md             # Matrix skenario uji integrasi dan keamanan (SBS-13)
+    └── testing.md                 # Panduan verifikasi dan log hasil pengujian
 ```
 
 ---
@@ -190,7 +203,13 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    ```bash
    npm run dev:db:up
    ```
-2. Jalankan frontend Vite dan backend Express secara bersamaan:
+2. Buat tabel dan isi akun demo. **Wajib pada pertama kali**, dan diulang setiap kali `main` membawa migration baru. Tanpa langkah ini, login gagal dengan `500` karena tabel belum ada.
+   ```bash
+   npm run db:migrate:deploy --workspace=server
+   npm run db:seed --workspace=server
+   ```
+   Seed aman dijalankan berulang. Password semua akun demo diambil dari `SEED_DEMO_PASSWORD`; bila kosong, password-nya `DemoSBS2026!`. Akun utama: `admin@seed.example.test`, `dosen1@seed.example.test`, dan `mhs1@seed.example.test` (daftar lengkap di [`database/README.md`](database/README.md#akun-demo-data-sintetis)). Jika `SEED_DEMO_PASSWORD` diubah, jalankan ulang `db:seed` agar password akun demo ikut berubah.
+3. Jalankan frontend Vite dan backend Express secara bersamaan:
    ```bash
    npm run dev
    ```
@@ -201,10 +220,31 @@ Gunakan workflow **Mode A (Development Lokal)** agar database PostgreSQL berjala
    ```
    - Backend API mendengarkan pada `127.0.0.1:3000` (`API_HOST=127.0.0.1` secara default di `.env`).
    - Frontend dev berjalan di `http://127.0.0.1:5173` dan meneruskan request `/api/*` ke backend melalui Vite proxy.
-3. Setelah selesai bekerja, hentikan database development **tanpa menghapus volume data**:
+4. Setelah selesai bekerja, hentikan database development **tanpa menghapus volume data**:
    ```bash
    npm run dev:db:down
    ```
+
+### Login gagal saat development
+
+Saat terjadi error `500`, terminal backend mencetak `[sbs-api] Unhandled server error`. Baris terakhir pesannya menunjukkan penyebab:
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `500`, log: ``The table `public.User` does not exist`` | Migration belum dijalankan | Jalankan langkah 2 |
+| `500`, log: `Authentication failed against the database server` | Password di `DATABASE_URL` tidak sama dengan password database | Lihat catatan di bawah tabel |
+| `500`, log: `Can't reach database server` | Database development belum menyala | `npm run dev:db:up` |
+| `401 INVALID_CREDENTIALS` dengan akun demo | Seed belum dijalankan, atau `SEED_DEMO_PASSWORD` diubah setelah seed | Jalankan ulang `npm run db:seed --workspace=server` |
+| `403 CSRF_INVALID` | `CLIENT_ORIGIN` tidak sama persis dengan alamat di browser (`localhost` ≠ `127.0.0.1`) | Samakan `CLIENT_ORIGIN`, lalu restart backend |
+| Backend tidak mau start: `JWT_SECRET must be at least 32 characters` | `JWT_SECRET` kosong | Isi sesuai langkah 4 bagian `.env` |
+
+**Catatan password database:** password PostgreSQL ditetapkan saat volume development **pertama kali** dibuat. Mengubah `POSTGRES_PASSWORD` di `.env` setelahnya tidak mengubah password di database. Pilih salah satu:
+
+- Kembalikan `POSTGRES_PASSWORD` dan password di `DATABASE_URL` ke nilai lama.
+- Atau buat ulang database development. Perintah ini **menghapus seluruh data development lokal** (bukan database server), lalu ulangi langkah 1 dan 2:
+  ```bash
+  docker compose -p sbs-dev -f compose.yaml -f compose.dev.yaml down -v
+  ```
 
 ---
 
@@ -219,11 +259,16 @@ Untuk menguji seluruh stack container (`web`, `api`, dan `db`) sesuai kondisi pr
    docker compose up -d --build
    docker compose ps
    ```
-3. Verifikasi endpoint melalui satu listener loopback (`127.0.0.1:${WEB_PORT:-8080}`):
+3. Buat tabel dan isi akun demo lewat service sekali-jalan `migrate` (profile `tools`, `SBS-21`). Wajib pada pertama kali dan setiap ada migration baru; seed menolak berjalan bila `SEED_DEMO_PASSWORD` kosong:
+   ```bash
+   docker compose --profile tools run --rm migrate
+   docker compose --profile tools run --rm migrate npm run db:seed --workspace=server
+   ```
+4. Verifikasi endpoint melalui satu listener loopback (`127.0.0.1:${WEB_PORT:-8080}`):
    - Frontend: `http://127.0.0.1:8080/`
    - Nginx health: `http://127.0.0.1:8080/healthz`
    - API health melalui proxy: `http://127.0.0.1:8080/api/v1/health`
-4. Lihat log atau hentikan container tanpa menghapus volume:
+5. Lihat log atau hentikan container tanpa menghapus volume:
    ```bash
    docker compose logs -f
    docker compose down
@@ -251,7 +296,7 @@ Perintah per workspace:
 
 ## 7. Continuous Integration (GitHub Actions)
 
-Repository dilengkapi automated CI pada [`.github/workflows/ci.yml`](.github/workflows/ci.yml) untuk setiap Pull Request menuju `main`, push ke `main`, dan trigger manual (`workflow_dispatch`). Pipeline menjalankan tiga job: **`Quality Gate`** (self-test validator, uji runtime fixture sementara Prisma `7.10.1` untuk pemuatan root `.env`, typecheck, lint, build, dan unit tests Node.js `22.x`), kemudian **`Database Integration`** (PostgreSQL Mode A `127.0.0.1:5432`, proteksi anti-hapus schema, penguncian versi Prisma `7.10.1` & canonical `server/prisma7.config.ts`, serta gate kondisional `db:validate`, `db:migrate:deploy`, `db:seed`, dan `test:db` mulai `SBS-19`) bersama **`Docker Compose Integration`** (validasi konfigurasi, build, healthcheck, smoke test, serta verifikasi isolasi port, jaringan, dan volume) secara paralel.
+Repository dilengkapi automated CI pada [`.github/workflows/ci.yml`](.github/workflows/ci.yml) untuk setiap Pull Request menuju `main`, push ke `main`, dan trigger manual (`workflow_dispatch`). Pipeline menjalankan empat job: **`Security Scan`** (pemindaian secret gitleaks dan kebersihan repository), **`Quality Gate`** (self-test validator, uji runtime fixture sementara Prisma `7.10.1` untuk pemuatan root `.env`, typecheck, lint, build, dan unit tests Node.js `22.x`), kemudian **`Database Integration`** (PostgreSQL Mode A `127.0.0.1:5432`, proteksi anti-hapus schema, penguncian versi Prisma `7.10.1` & canonical `server/prisma7.config.ts`, serta gate kondisional `db:validate`, `db:migrate:deploy`, `db:seed`, dan `test:db` mulai `SBS-19`) bersama **`Docker Compose Integration`** (validasi konfigurasi, build, healthcheck, smoke test, serta verifikasi isolasi port, jaringan, dan volume) secara paralel.
 
 Workflow ini tidak melakukan deployment ke server atau publish image ke container registry. Penjelasan detail kontrak database, batas baseline sebelum `SBS-19`, dan panduan troubleshooting tersedia pada [Dokumentasi CI](docs/ci.md) serta [Panduan Pengujian](docs/testing.md).
 
@@ -265,6 +310,7 @@ Workflow ini tidak melakukan deployment ke server atau publish image ke containe
 - [Panduan Deployment & Mode Operasional](docs/deployment.md)
 - [Panduan & Log Pengujian](docs/testing.md)
 - [Komponen UI Bersama](docs/frontend-components.md)
+- [Naskah Demo End-to-End](docs/demo-e2e.md)
 - [Kontrak Database (`database/README.md`)](database/README.md)
 - [Kontrak Infrastruktur (`infra/README.md`)](infra/README.md)
 - [Template Pull Request](.github/pull_request_template.md)

@@ -1,205 +1,354 @@
-import { Calendar, Plus, Search, Send, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Calendar, FilePlus2, Pencil, Send, Undo2 } from 'lucide-react';
+import { ActiveSupervisor } from '../../components/ui/ActiveSupervisor';
+import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { Input, Textarea } from '../../components/ui/FormField';
-import { StatusBadge, type StatusTone } from '../../components/ui/StatusBadge';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { DataTable, type DataTableColumn } from '../../components/ui/DataTable';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { PageContainer } from '../../components/ui/PageContainer';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Pagination } from '../../components/ui/Pagination';
+import { SearchInput } from '../../components/ui/SearchInput';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { useApiData } from '../../hooks/useApiData';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useToast } from '../../hooks/useToast';
+import { buttonClassName } from '../../lib/buttonStyles';
 import { formatDate } from '../../lib/format';
 import { SUBMISSION_STATUS_LABEL } from '../../lib/labels';
 import {
-  DEMO_THESIS,
-  DEMO_TITLE_SUBMISSIONS,
-  DEMO_USERS,
-  DEMO_IDS,
-} from '../../mocks/demoData';
-import type { TitleSubmissionStatus } from '../../types';
+  fetchActiveSubmission,
+  fetchSubmissions,
+  latestReviewNote,
+  submitSubmission,
+  withdrawSubmission,
+  type Submission,
+} from '../../lib/submissionApi';
+import { ClampedNote } from './ClampedNote';
+import { SubmissionFormSheet } from './SubmissionFormSheet';
+import { SUBMISSION_PAGE_SIZE, SUBMISSION_STATUS_TONE } from './submissionShared';
 
-const MY_SUBMISSIONS = DEMO_TITLE_SUBMISSIONS.filter(
-  (submission) => submission.studentId === DEMO_IDS.users.mhs1,
-).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-const ACTIVE_SUBMISSION = MY_SUBMISSIONS.find((submission) => submission.status === 'APPROVED');
-const SUPERVISOR = DEMO_THESIS.supervisorId
-  ? DEMO_USERS.find((item) => item.id === DEMO_THESIS.supervisorId)
-  : undefined;
-
-const STATUS_TONE: Record<TitleSubmissionStatus, StatusTone> = {
-  DRAFT: 'neutral',
-  SUBMITTED: 'info',
-  UNDER_REVIEW: 'warning',
-  APPROVED: 'success',
-  REJECTED: 'danger',
-  WITHDRAWN: 'neutral',
-};
+type Confirm = 'submit' | 'withdraw' | null;
 
 export function MahasiswaJudulView() {
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const query = useDebouncedValue(search.trim());
+  const [page, setPage] = useState(1);
+  const [formOpen, setFormOpen] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+
+  const active = useApiData(() => fetchActiveSubmission(), []);
+  const history = useApiData(
+    () => fetchSubmissions({ q: query || undefined, page, pageSize: SUBMISSION_PAGE_SIZE }),
+    [query, page],
+  );
+
+  const current = active.data ?? null;
+  const canCreate = !active.loading && !active.error && (current === null || current.status === 'DRAFT');
+  const latest = history.data?.items[0];
+  const lastRejected = current === null && !query && page === 1 && latest?.status === 'REJECTED' ? latest : null;
+
+  // Deep link `?open=new` dari dashboard membuka form langsung.
+  useEffect(() => {
+    if (searchParams.get('open') === 'new' && canCreate) {
+      setFormOpen(true);
+      setSearchParams((params) => {
+        params.delete('open');
+        return params;
+      }, { replace: true });
+    }
+  }, [searchParams, setSearchParams, canCreate]);
+
+  const reload = () => {
+    active.reload();
+    history.reload();
+  };
+
+  // Tanggal digabung ke kolom status agar tabel muat di kolom kiri tanpa geser horizontal.
+  const columns: DataTableColumn<Submission>[] = [
+    {
+      key: 'title',
+      header: 'Judul',
+      mobile: 'title',
+      className: 'min-w-[14rem]',
+      render: (row) => <p className="font-semibold leading-relaxed text-slate-900 wrap-break-word">{row.title}</p>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      className: 'whitespace-nowrap',
+      render: (row) => (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-col md:items-start">
+          <StatusBadge label={SUBMISSION_STATUS_LABEL[row.status]} tone={SUBMISSION_STATUS_TONE[row.status]} />
+          <span className="text-xs text-slate-500">{formatDate(row.submittedAt ?? row.createdAt)}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'note',
+      header: 'Catatan admin',
+      className: 'min-w-[12rem]',
+      render: (row) => <ClampedNote note={latestReviewNote(row)?.note} lines={2} />,
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-8 max-w-7xl mx-auto">
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2 h-2 rounded-full bg-primary"></span>
-            <span className="text-xs font-bold tracking-wider uppercase text-primary">Manajemen Judul</span>
-          </div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Pengajuan Judul Skripsi</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Kelola usulan judul Anda. Seluruh riwayat tersimpan permanen (Append-Only).
-          </p>
-        </div>
+    <PageContainer>
+      <PageHeader
+        eyebrow="Manajemen Judul"
+        title="Pengajuan Judul"
+        description="Ajukan judul skripsi dan pantau keputusan program studi."
+        actions={
+          canCreate && (
+            <Button onClick={() => setFormOpen(true)}>
+              {current?.status === 'DRAFT' ? <Pencil size={16} aria-hidden="true" /> : <FilePlus2 size={16} aria-hidden="true" />}
+              {current?.status === 'DRAFT' ? 'Lanjutkan Draf' : 'Ajukan Judul'}
+            </Button>
+          )
+        }
+      />
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="relative w-full md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input
-              type="text"
-              placeholder="Cari riwayat..."
-              className="w-full pl-9 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
+        <div className="flex flex-col gap-5 lg:col-span-8 lg:gap-6">
+          {/* Pengajuan yang sedang berjalan */}
+          {active.loading ? (
+            <Card>
+              <Skeleton className="h-6 w-28 rounded-full" />
+              <Skeleton className="mt-5 h-6 w-3/4" />
+              <Skeleton className="mt-3 h-4 w-full" />
+              <Skeleton className="mt-2 h-4 w-5/6" />
+            </Card>
+          ) : active.error ? (
+            <ErrorState message={active.error} onRetry={active.reload} />
+          ) : current ? (
+            <ActiveSubmissionCard
+              submission={current}
+              onEdit={() => setFormOpen(true)}
+              onSubmit={() => setConfirm('submit')}
+              onWithdraw={() => setConfirm('withdraw')}
             />
-          </div>
-          <Button className="rounded-full whitespace-nowrap">
-            <Plus size={16} /> Ajukan Baru
-          </Button>
-        </div>
-      </header>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-8 flex flex-col gap-8">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <StatusBadge
-                  label={ACTIVE_SUBMISSION ? SUBMISSION_STATUS_LABEL[ACTIVE_SUBMISSION.status] : 'Belum ada'}
-                  tone={ACTIVE_SUBMISSION ? STATUS_TONE[ACTIVE_SUBMISSION.status] : 'neutral'}
-                />
-                <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                  {DEMO_THESIS.id.slice(-4)}
-                </span>
-              </div>
-              {ACTIVE_SUBMISSION?.updatedAt && (
-                <span className="text-xs text-slate-500 flex items-center gap-1.5">
-                  <Calendar size={14} className="text-primary" />
-                  Diputuskan {formatDate(ACTIVE_SUBMISSION.updatedAt)}
-                </span>
+          ) : (
+            <Card>
+              {lastRejected && (
+                <Alert tone="danger" title="Pengajuan terakhir ditolak" className="mb-5">
+                  <ClampedNote note={latestReviewNote(lastRejected)?.note} lines={3} empty="Tanpa catatan." />
+                  <p className="mt-2">Perbaiki usulan Anda, lalu ajukan judul baru.</p>
+                </Alert>
               )}
-            </div>
-
-            <div className="mt-6">
-              <h2 className="text-2xl font-bold text-slate-900 leading-snug">{DEMO_THESIS.title}</h2>
-              <p className="text-sm text-slate-600 mt-4 leading-relaxed">
-                {ACTIVE_SUBMISSION?.abstract ?? 'Abstrak belum diisi.'}
-              </p>
-            </div>
-
-            <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-              <div className="flex items-center gap-2">
-                <Calendar size={16} className="text-primary" />
-                <span>
-                  Diajukan{' '}
-                  <strong className="text-slate-800">
-                    {ACTIVE_SUBMISSION?.submittedAt ? formatDate(ACTIVE_SUBMISSION.submittedAt) : '—'}
-                  </strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-primary font-semibold">
-                <ShieldCheck size={16} /> Terverifikasi Prodi
-              </div>
-            </div>
-          </Card>
-
-          <Card title="Riwayat Pengajuan" description="Semua usulan tersimpan permanen dalam rantai riwayat.">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
-                    <th className="py-4 px-6 font-semibold">Tanggal</th>
-                    <th className="py-4 px-6 font-semibold w-1/2">Judul</th>
-                    <th className="py-4 px-6 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                  {MY_SUBMISSIONS.map((submission) => (
-                    <tr key={submission.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-5 px-6 align-top whitespace-nowrap text-slate-600">
-                        {formatDate(submission.submittedAt ?? submission.createdAt)}
-                      </td>
-                      <td className="py-5 px-6 align-top">
-                        <div className="font-semibold text-slate-800 leading-relaxed">{submission.title}</div>
-                      </td>
-                      <td className="py-5 px-6 align-top whitespace-nowrap">
-                        <StatusBadge
-                          label={SUBMISSION_STATUS_LABEL[submission.status]}
-                          tone={STATUS_TONE[submission.status]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  {MY_SUBMISSIONS.length === 0 && (
-                    <tr>
-                      <td colSpan={3} className="py-8 px-6 text-center text-sm text-slate-500">
-                        Belum ada pengajuan judul.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </div>
-
-        <div className="lg:col-span-4 flex flex-col gap-8">
-          <Card title="Dosen Pembimbing">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-primary text-white text-lg flex items-center justify-center font-bold shadow-sm">
-                {SUPERVISOR?.name
-                  .split(' ')
-                  .filter((part) => /^[A-Z]/.test(part))
-                  .slice(0, 2)
-                  .map((part) => part[0])
-                  .join('') ?? '—'}
-              </div>
-              <div>
-                <h4 className="text-base font-bold text-slate-900">
-                  {DEMO_THESIS.supervisorName ?? 'Belum ditetapkan'}
-                </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {SUPERVISOR?.identityNumber ?? 'Pembimbing belum tersedia'}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-600">
-              Pembimbing aktif ditetapkan oleh admin program studi berdasarkan pengajuan yang disetujui.
-            </div>
-          </Card>
-
-          <Card title="Ajukan Judul Baru">
-            <p className="text-xs text-slate-500 mb-5 leading-relaxed">
-              Ajukan usulan baru setelah judul sebelumnya ditolak atau ditarik. Pengajuan yang sedang aktif tidak
-              dapat digandakan.
-            </p>
-
-            <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
-              <Input label="Judul Usulan" required placeholder="Masukkan judul baru..." />
-              <Textarea
-                label="Abstrak"
-                hint="Opsional"
-                rows={4}
-                placeholder="Tuliskan ringkasan atau abstrak singkat..."
+              <EmptyState
+                icon={FilePlus2}
+                title="Belum ada pengajuan yang berjalan"
+                description="Ajukan judul skripsi Anda. Setelah disetujui admin prodi, pembimbing akan ditetapkan dan Anda dapat mulai mengajukan jadwal bimbingan."
+                action={
+                  <Button onClick={() => setFormOpen(true)}>
+                    <FilePlus2 size={16} aria-hidden="true" /> Ajukan Judul
+                  </Button>
+                }
               />
+            </Card>
+          )}
 
-              <div className="p-3 bg-blue-50 text-blue-800 rounded-xl text-xs flex items-start gap-2">
-                <ShieldCheck size={16} className="shrink-0 mt-0.5" />
-                <p>
-                  <strong>Audit Immutable:</strong> Usulan tercatat sebagai draft tanpa menghapus versi sebelumnya.
-                </p>
-              </div>
-
-              <Button type="submit" className="w-full">
-                <Send size={16} /> Kirim Usulan
-              </Button>
-            </form>
+          {/* Riwayat (SBS-07: judul terbaca utuh di layar kecil) */}
+          <Card
+            title="Riwayat Pengajuan"
+            description="Semua pengajuan beserta keputusan admin prodi tersimpan di sini."
+          >
+            <SearchInput
+              label="Cari riwayat pengajuan"
+              placeholder="Cari judul..."
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(1);
+              }}
+              className="mb-4"
+            />
+            {history.error ? (
+              <ErrorState message={history.error} onRetry={history.reload} />
+            ) : (
+              <>
+                <DataTable
+                  caption="Riwayat pengajuan judul"
+                  columns={columns}
+                  rows={history.data?.items ?? []}
+                  loading={history.loading}
+                  getRowKey={(row) => row.id}
+                  emptyMessage={query ? 'Tidak ada pengajuan yang cocok.' : 'Belum ada riwayat pengajuan.'}
+                  emptyDescription={query ? 'Coba kata kunci lain.' : 'Pengajuan yang Anda kirim akan tercatat di sini.'}
+                />
+                {history.data && (
+                  <Pagination
+                    page={history.data.meta.page}
+                    totalPages={history.data.meta.totalPages}
+                    totalItems={history.data.meta.totalItems}
+                    onChange={setPage}
+                  />
+                )}
+              </>
+            )}
           </Card>
         </div>
+
+        <aside className="flex flex-col gap-5 lg:col-span-4 lg:gap-6">
+          <Card title="Dosen Pembimbing">
+            <ActiveSupervisor thesisId={current?.status === 'APPROVED' ? current.thesis?.id : null} />
+            <p className="mt-4 text-sm text-slate-500">
+              Pembimbing ditetapkan admin prodi setelah judul disetujui.
+            </p>
+          </Card>
+          <Card title="Alur Pengajuan">
+            <ol className="space-y-3 text-sm text-slate-600">
+              {[
+                'Ajukan judul dan abstrak (bisa disimpan sebagai draf).',
+                'Admin prodi meninjau lalu menyetujui atau menolak dengan catatan.',
+                'Judul disetujui: pembimbing ditetapkan dan bimbingan dimulai.',
+              ].map((step, index) => (
+                <li key={step} className="flex gap-3">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                    {index + 1}
+                  </span>
+                  <span className="pt-0.5">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </aside>
       </div>
-    </div>
+
+      <SubmissionFormSheet
+        open={formOpen}
+        draft={current?.status === 'DRAFT' ? current : null}
+        onClose={() => setFormOpen(false)}
+        onPersisted={reload}
+        onSaved={(_, submitted) => {
+          setFormOpen(false);
+          reload();
+          toast.show(
+            submitted
+              ? { title: 'Judul terkirim', description: 'Admin prodi akan meninjau pengajuan Anda. Statusnya tampil di halaman ini.' }
+              : { title: 'Draf tersimpan', description: 'Lanjutkan kapan saja, lalu kirim untuk ditinjau.' },
+          );
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirm === 'submit'}
+        tone="primary"
+        title="Kirim judul untuk ditinjau?"
+        message="Setelah dikirim, judul dan abstrak tidak dapat diubah sampai admin prodi memberi keputusan."
+        confirmLabel="Kirim"
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => {
+          if (!current) return;
+          await submitSubmission(current.id);
+          reload();
+          toast.show({ title: 'Judul terkirim', description: 'Admin prodi akan meninjau pengajuan Anda.' });
+        }}
+      />
+      <ConfirmDialog
+        open={confirm === 'withdraw'}
+        title="Tarik pengajuan ini?"
+        message="Pengajuan yang ditarik tidak dapat diproses lagi. Anda dapat mengajukan judul baru setelahnya."
+        confirmLabel="Tarik Pengajuan"
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => {
+          if (!current) return;
+          await withdrawSubmission(current.id);
+          reload();
+          toast.show({ title: 'Pengajuan ditarik', tone: 'info' });
+        }}
+      />
+    </PageContainer>
+  );
+}
+
+function ActiveSubmissionCard({
+  submission,
+  onEdit,
+  onSubmit,
+  onWithdraw,
+}: {
+  submission: Submission;
+  onEdit: () => void;
+  onSubmit: () => void;
+  onWithdraw: () => void;
+}) {
+  const review = latestReviewNote(submission);
+  const isDraft = submission.status === 'DRAFT';
+  const waiting = submission.status === 'SUBMITTED' || submission.status === 'UNDER_REVIEW';
+  const approved = submission.status === 'APPROVED';
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <StatusBadge label={SUBMISSION_STATUS_LABEL[submission.status]} tone={SUBMISSION_STATUS_TONE[submission.status]} />
+        <span className="flex items-center gap-1.5 text-xs text-slate-500">
+          <Calendar size={14} className="text-primary" aria-hidden="true" />
+          {submission.submittedAt ? `Diajukan ${formatDate(submission.submittedAt)}` : `Dibuat ${formatDate(submission.createdAt)}`}
+        </span>
+      </div>
+
+      <h2 className="mt-4 text-xl font-bold leading-snug text-slate-900 wrap-break-word sm:text-2xl">{submission.title}</h2>
+      <ClampedNote
+        note={submission.abstract}
+        lines={4}
+        empty="Abstrak belum diisi."
+        className="mt-3 text-sm leading-relaxed text-slate-600"
+      />
+
+      {review && (
+        <Alert tone={review.decision === 'REJECTED' ? 'danger' : 'success'} title={`Catatan admin · ${formatDate(review.createdAt)}`} className="mt-5">
+          <ClampedNote note={review.note} lines={4} />
+        </Alert>
+      )}
+
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        {isDraft && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <p className="flex-1 text-sm text-slate-500">Draf belum dikirim. Kirim agar ditinjau admin prodi.</p>
+            <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+              <Button variant="ghost" onClick={onWithdraw}>
+                <Undo2 size={16} aria-hidden="true" /> Tarik
+              </Button>
+              <Button variant="outline" onClick={onEdit}>
+                <Pencil size={16} aria-hidden="true" /> Ubah
+              </Button>
+              <Button onClick={onSubmit}>
+                <Send size={16} aria-hidden="true" /> Kirim
+              </Button>
+            </div>
+          </div>
+        )}
+        {waiting && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <p className="flex-1 text-sm text-slate-500">
+              {submission.status === 'SUBMITTED'
+                ? 'Menunggu admin prodi mulai meninjau.'
+                : 'Admin prodi sedang meninjau pengajuan Anda.'}
+            </p>
+            <Button variant="outline" onClick={onWithdraw}>
+              <Undo2 size={16} aria-hidden="true" /> Tarik Pengajuan
+            </Button>
+          </div>
+        )}
+        {approved && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <p className="flex-1 text-sm text-slate-600">
+              Judul disetujui. Langkah berikutnya: ajukan jadwal bimbingan setelah pembimbing ditetapkan.
+            </p>
+            <Link to="/app/jadwal" className={buttonClassName('primary')}>
+              Ke Jadwal Bimbingan <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }

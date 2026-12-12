@@ -22,12 +22,12 @@ const TEST_CONFIG: AppEnv = {
 describe('loadEnv validation', () => {
   it('parses valid environment configuration with default API_HOST 127.0.0.1', () => {
     const config = loadEnv({
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
       NODE_ENV: 'production',
       API_PORT: '4000',
       CLIENT_ORIGIN: 'https://sbs.example.test',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
-      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
 
     assert.equal(config.nodeEnv, 'production');
@@ -39,10 +39,10 @@ describe('loadEnv validation', () => {
 
   it('accepts explicit API_HOST for container binding and rejects invalid API_HOST', () => {
     const containerConfig = loadEnv({
+      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
       API_HOST: '0.0.0.0',
       DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
       UPLOAD_DIR: '/app/storage/revisions',
-      JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
     });
     assert.equal(containerConfig.apiHost, '0.0.0.0');
     // Default harus sama dengan alamat Vite (bind 127.0.0.1) agar Origin check lolos
@@ -51,10 +51,10 @@ describe('loadEnv validation', () => {
     assert.throws(
       () =>
         loadEnv({
+          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
           API_HOST: 'http://127.0.0.1',
           DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
           UPLOAD_DIR: '/app/storage/revisions',
-          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
         }),
       /API_HOST must be a valid bind IP or hostname/,
     );
@@ -64,6 +64,7 @@ describe('loadEnv validation', () => {
     assert.throws(
       () =>
         loadEnv({
+          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
           NODE_ENV: 'development',
           API_PORT: '3000',
           CLIENT_ORIGIN: 'http://localhost:5173',
@@ -77,6 +78,7 @@ describe('loadEnv validation', () => {
     assert.throws(
       () =>
         loadEnv({
+          JWT_SECRET: 'test-only-secret-minimal-32-characters-long',
           API_PORT: '99999',
           CLIENT_ORIGIN: '*',
           DATABASE_URL: 'postgresql://u:p@db:5432/sbs',
@@ -235,16 +237,37 @@ describe('Express API foundation', () => {
     assert.equal(body.error.code, 'NOT_FOUND');
   });
 
-  it('returns 400 JSON on malformed JSON request body', async () => {
-    const res = await fetch(`${baseUrl}/api/v1/health`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"broken": ',
-    });
-    assert.equal(res.status, 400);
-    const body = (await res.json()) as { success: boolean; error: { code: string } };
-    assert.equal(body.success, false);
-    assert.equal(body.error.code, 'INVALID_JSON');
+  it('maps client body errors to 400 VALIDATION_ERROR without logging them as server errors', async () => {
+    const cases: Array<[string, Record<string, string>, string, string]> = [
+      ['malformed JSON', {}, '{"broken": ', 'Format JSON pada body request tidak valid'],
+      ['body over 1 MB', {}, JSON.stringify({ a: 'x'.repeat(1_100_000) }), 'Ukuran body request melebihi batas'],
+      ['unsupported Content-Encoding', { 'Content-Encoding': 'x-unknown' }, '{}', 'Content-Encoding body request tidak didukung'],
+    ];
+    const logs: unknown[][] = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      logs.push(args);
+    };
+    try {
+      for (const [label, headers, payload, message] of cases) {
+        const res = await fetch(`${baseUrl}/api/v1/health`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: payload,
+        });
+        assert.equal(res.status, 400, label);
+        const body = (await res.json()) as {
+          success: boolean;
+          error: { code: string; message: string; details?: Array<{ field: string; message: string }> };
+        };
+        assert.equal(body.success, false, label);
+        assert.equal(body.error.code, 'VALIDATION_ERROR', label);
+        assert.deepEqual(body.error.details, [{ field: 'body', message }], label);
+      }
+    } finally {
+      console.error = origError;
+    }
+    assert.equal(logs.length, 0, 'kesalahan klien tidak dicatat sebagai error server');
   });
 });
 
@@ -291,7 +314,7 @@ describe('Error logging safeguards', () => {
       assert.deepEqual(capturedBody, {
         success: false,
         error: {
-          code: 'INTERNAL_SERVER_ERROR',
+          code: 'INTERNAL_ERROR',
           message: 'Terjadi kesalahan internal pada server',
         },
       });

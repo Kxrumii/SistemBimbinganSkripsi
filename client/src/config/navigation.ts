@@ -18,7 +18,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'bimbingan', label: 'Mahasiswa Bimbingan', path: '/app/bimbingan', icon: GraduationCap, roles: ['DOSEN'] },
   { id: 'jadwal', label: 'Jadwal Bimbingan', path: '/app/jadwal', icon: Calendar, roles: ['DOSEN', 'MAHASISWA'] },
   { id: 'revisi', label: 'Berkas Revisi', path: '/app/revisi', icon: CheckSquare, roles: ['DOSEN', 'MAHASISWA'] },
-  { id: 'catatan', label: 'Catatan Dosen', path: '/app/catatan', icon: MessageSquare, roles: ['DOSEN', 'MAHASISWA'] },
+  { id: 'catatan', label: 'Catatan Dosen', path: '/app/catatan', icon: MessageSquare, roles: ['ADMIN', 'DOSEN', 'MAHASISWA'] },
   { id: 'progres-mhs', label: 'Progres Skripsi', path: '/app/progres', icon: BarChart3, roles: ['MAHASISWA'] },
   { id: 'progres', label: 'Monitoring Progres', path: '/app/progres', icon: BarChart3, roles: ['DOSEN', 'ADMIN'] },
   { id: 'pengguna', label: 'Kelola Pengguna', path: '/app/pengguna', icon: Users, roles: ['ADMIN'] },
@@ -27,6 +27,13 @@ export const NAV_ITEMS: NavItem[] = [
 
 export function getNavItems(role: UserRole): NavItem[] {
   return NAV_ITEMS.filter((item) => item.roles.includes(role));
+}
+
+/** Judul halaman untuk bar atas mobile dan `document.title`. */
+export function getPageTitle(pathname: string, role: UserRole): string {
+  if (/^\/app\/progres\/[^/]+\/kartu/.test(pathname)) return 'Kartu Bimbingan';
+  const item = getNavItems(role).find((nav) => pathname === nav.path || pathname.startsWith(`${nav.path}/`));
+  return item?.label ?? 'Sistem Bimbingan Skripsi';
 }
 
 /** Role yang boleh membuka path tertentu. Dipakai RequireRole di App.tsx. */
