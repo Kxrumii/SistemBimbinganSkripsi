@@ -72,6 +72,7 @@ Rujukan domain: entri bertanda *juknis* merujuk ke Petunjuk Teknis Seminar Propo
 | CLR-014 | 2026-12-07 | Slot jadwal terkonfirmasi selama usulan jadwal ulang | SBS-08 | ADR-008, ADR-017, CLR-004, CLR-006 | Project Owner |
 | CLR-015 | 2026-12-12 | Format dan kewajiban nomor identitas akun (NIM/NIP) | SBS-13 | ADR-020, UC-02, CLR-011, Pedoman Akademik bag. D, juknis B.1 | Project Owner |
 | CLR-016 | 2026-12-12 | Persona demo memakai nama anggota kelompok | SBS-13, SBS-17 | ADR-021, proposal §7.2, NFR *Privacy* | Project Owner |
+| CLR-017 | 2026-12-12 | Siklus hidup akun dan akun admin | SBS-13 | ADR-022, UC-02, CLR-007, CLR-013, UU 27/2022 Pasal 43 | Project Owner |
 
 ### CLR-001 — Penanda skripsi selesai
 
@@ -274,11 +275,31 @@ Asumsi berikut menjelaskan pemetaan sistem ke proses Tugas Akhir di Jurusan Tekn
 - **Celah:** proposal §7.2 dan kebutuhan nonfungsional *Privacy* menetapkan seluruh data uji dan demonstrasi bersifat sintetis. Untuk demo pengumpulan akhir, setiap anggota kelompok memperagakan satu peran dengan akun atas namanya sendiri.
 - **Penyimpangan yang disetujui:** enam akun seed memakai nama anggota kelompok sebagai persona:
   - mahasiswa: Azkiya Fauzan Sri Hidayat, Azmi Putri Kuswandi, Aulia Safarina Dwi Rahayu;
-  - dosen: Fahri Khairun Ariansyah, Alden Shalih Falah, Aldi Pramana.
+  - dosen: Fahri Khairun Ariansyah dan Alden Shalih Falah;
+  - Aldi Pramana sebagai mahasiswa bimbingan Fahri. Aldi memperagakan akun Admin Prodi saat demo, jadi akun mahasiswanya hanya menjadi data latar untuk pencarian dan filter di sisi dosen.
 - **Batasan:**
   - nama dipakai dengan persetujuan tertulis setiap anggota (dicatat di ADR-021);
   - NIM, NIP, gelar dosen, email (`@seed.example.test`), dan password tetap fiktif; NIM asli anggota tidak dipakai;
   - tidak ada data pribadi lain (tanggal lahir asli, nomor telepon, alamat, foto);
   - seluruh data lain di seed, termasuk akun pengaya, judul, sesi, catatan, dan berkas revisi, tetap sintetis.
-- **Dampak:** tidak ada struktur maupun aturan bisnis yang berubah. Isi seed, daftar akun demo di halaman login, `docs/demo-e2e.md`, dan baris *Privacy* di `traceability.md` disesuaikan. Penyimpangan ini dicantumkan di laporan (BAB III) melalui tabel register perubahan.
+- **Dampak:** tidak ada struktur maupun aturan bisnis yang berubah. Isi seed, `docs/demo-e2e.md`, dan baris *Privacy* di `traceability.md` disesuaikan. Penyimpangan ini dicantumkan di laporan (BAB III) melalui tabel register perubahan.
+- **Implementasi:** `SBS-13`.
+
+### CLR-017 — Siklus hidup akun dan akun admin
+
+- **Celah:** UC-02 hanya menyebut "admin mengelola akun pengguna". Akibatnya admin bisa membuat akun Admin baru, menjadikan akun lain Admin, serta mengubah atau menonaktifkan admin lain lewat aplikasi. Akun yang sudah dinonaktifkan juga tidak bisa diaktifkan kembali, sehingga salah klik membuat akun tidak terpakai selamanya.
+- **Rujukan:**
+  - praktik umum sistem identitas: akun dinonaktifkan, tidak dihapus, agar relasi data dan jejak audit tetap utuh dan akun bisa dipulihkan;
+  - UU 27/2022 tentang Pelindungan Data Pribadi Pasal 43: data pribadi dihapus bila tidak lagi diperlukan atau masa retensinya berakhir;
+  - masa retensi arsip akademik ditetapkan Jadwal Retensi Arsip (JRA) perguruan tinggi (Perka ANRI 14/2015 dan 22/2015), bukan oleh aplikasi.
+- **Aturan:**
+  - **Membuat akun:** `POST /users` hanya menerima role `MAHASISWA` dan `DOSEN`. Role `ADMIN` ditolak `400 VALIDATION_ERROR` pada field `role`.
+  - **Mengubah role:** perubahan role menjadi atau dari `ADMIN` ditolak `409 INVALID_STATE_TRANSITION`.
+  - **Admin lain:** `PATCH /users/:id`, `DELETE /users/:id`, dan `POST /users/:id/activate` pada akun `ADMIN` lain ditolak `409 INVALID_STATE_TRANSITION`.
+  - **Akun sendiri:** admin tetap boleh mengubah nama, email, dan password akunnya sendiri. Larangan mengubah role sendiri (CLR-007) dan menonaktifkan diri sendiri tetap berlaku.
+  - **Aktifkan kembali:** `POST /users/:id/activate` (ADMIN, CSRF) mengubah `INACTIVE` menjadi `ACTIVE`. Akun yang sudah aktif dikembalikan tanpa perubahan. Sesi lama tetap tercabut sehingga pengguna login ulang. Nomor identitas tidak diperiksa ulang (sama dengan CLR-015 untuk perubahan selain role dan nomor).
+  - **Tanpa hapus permanen dan tanpa hapus otomatis:** penonaktifan tetap satu-satunya cara menghentikan akun. Kesalahan data diperbaiki lewat **Ubah**. Pemusnahan atau anonimisasi data setelah masa retensi JRA kampus berada di luar lingkup sistem ini.
+  - **Akun admin dikelola pengelola server:** dibuat, di-reset password, diaktifkan, atau dinonaktifkan lewat perintah `admin:upsert` di service `migrate` (`docs/deployment.md` §7.2). Password dibaca dari stdin dan tidak pernah dicetak. Reset password mencabut semua sesi akun itu. Email milik akun non-admin dan penonaktifan admin aktif terakhir ditolak.
+- **Tampilan:** form Kelola Pengguna hanya menawarkan role Mahasiswa dan Dosen. Baris admin lain menampilkan "Dikelola sistem" tanpa tombol aksi. Baris akun nonaktif mendapat tombol **Aktifkan** dengan dialog konfirmasi.
+- **Dampak:** tidak ada struktur yang berubah. Kontrak `/users` di `api-contract.md` (§2) dan UC-02 disesuaikan. Endpoint `POST /users/:id/activate` bersifat aditif.
 - **Implementasi:** `SBS-13`.

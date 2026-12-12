@@ -86,12 +86,15 @@ Status: **rancangan final SBS-03**, diperbarui v1.1 (`DCR-001`, CLR-007–CLR-01
 | `GET` | `/auth/me` | Login | UC-01 | Profil user aktif, termasuk `identityNumber` (CLR-015) |
 | `GET` | `/auth/csrf` | Login | UC-01 | Token CSRF untuk request tulis |
 | `GET` | `/users` | ADMIN | UC-02 | Filter: `q` (nama/email/nomor identitas), `role`, `status` |
-| `POST` | `/users` | ADMIN | UC-02 | Body `{ name, email, identityNumber, password, role }`. `identityNumber` wajib untuk `MAHASISWA`/`DOSEN` dan kosong untuk `ADMIN` (CLR-015) |
+| `POST` | `/users` | ADMIN | UC-02 | Body `{ name, email, identityNumber, password, role }`. `role` hanya `MAHASISWA` atau `DOSEN` (CLR-017). `identityNumber` wajib dan mengikuti CLR-015 |
 | `GET` | `/users/:id` | ADMIN | UC-02 | Tanpa `passwordHash` |
 | `PATCH` | `/users/:id` | ADMIN | UC-02 | Field diizinkan: `name`, `email`, `identityNumber`, `role`, `password` |
 | `DELETE` | `/users/:id` | ADMIN | UC-02 | Menonaktifkan (`status = INACTIVE`) dan mencabut sesi, tanpa menghapus baris |
+| `POST` | `/users/:id/activate` | ADMIN | UC-02 | Mengaktifkan kembali akun `INACTIVE` (CLR-017). Akun yang sudah aktif dikembalikan tanpa perubahan |
 
 Validasi: email format valid dan unik (huruf kecil), password minimal 8 karakter, `role` dalam enum. Nomor identitas mengikuti CLR-015: NIM 10 digit dengan digit pertama `0`–`3` untuk `MAHASISWA`, NIP 18 digit (tanggal lahir valid, bulan TMT `01`–`12`, digit jenis kelamin `1`/`2`) untuk `DOSEN`, dan kosong untuk `ADMIN`. Spasi dibuang sebelum disimpan. Aturan ini diperiksa saat akun dibuat dan saat `role` atau `identityNumber` diubah; pelanggaran ditolak `400 VALIDATION_ERROR` pada field `identityNumber`. Nomor yang sudah dipakai akun lain ditolak dengan field yang sama. Admin tidak dapat menonaktifkan akunnya sendiri. Perubahan `role` ditolak `409 INVALID_STATE_TRANSITION` bila akun sudah memiliki data akademik atau bila admin mengubah role akunnya sendiri (CLR-007). Penonaktifan ditolak `409 INVALID_STATE_TRANSITION` bila target masih menjadi pembimbing aktif pada skripsi `ACTIVE` atau masih memiliki skripsi `ACTIVE` (CLR-013).
+
+Akun admin (CLR-017): `POST /users` dengan `role: ADMIN` ditolak `400 VALIDATION_ERROR` pada field `role`. Perubahan role menjadi atau dari `ADMIN`, serta `PATCH`, `DELETE`, atau aktivasi pada akun `ADMIN` lain, ditolak `409 INVALID_STATE_TRANSITION`. Admin tetap boleh mengubah nama, email, dan password akunnya sendiri. Akun admin dibuat dan dikelola lewat perintah `admin:upsert` di server (`docs/deployment.md` §7.2), bukan lewat API.
 
 ## 3. Pengajuan judul
 

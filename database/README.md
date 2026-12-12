@@ -59,24 +59,24 @@ Nomor identitas mengikuti format CLR-015 tetapi fiktif: NIM `1yy7059xxx` (nomor 
 
 | Akun | Role | Skenario |
 |---|---|---|
-| `admin` | `ADMIN` | Admin Prodi; dipakai Aldi saat demo |
-| `fahri` | `DOSEN` | Persona anggota. Pembimbing Aulia; akan menjadi pembimbing Azkiya saat demo |
-| `alden` | `DOSEN` | Persona anggota. Pembimbing Azmi dan `mhs10`; ada dua permintaan jadwal `PENDING` |
-| `aldi` | `DOSEN` | Persona anggota. Pembimbing `mhs7` dan `mhs8` |
+| `admin` | `ADMIN` | Admin Prodi; diperagakan Aldi saat demo. Akun admin lain dibuat lewat `admin:upsert` (CLR-017, `docs/deployment.md` §7.2), bukan lewat aplikasi |
+| `fahri` | `DOSEN` | Persona anggota. Pembimbing Aulia, Aldi, dan `mhs8`; akan menjadi pembimbing Azkiya saat demo |
+| `alden` | `DOSEN` | Persona anggota. Pembimbing Azmi, `mhs7`, dan `mhs10`; ada dua permintaan jadwal `PENDING` dan satu usulan ganti waktu |
 | `dosen1` | `DOSEN` | Pembimbing `mhs1` |
 | `dosen2` | `DOSEN` | Pembimbing `mhs9` dan `mhs6` (dihentikan), mantan pembimbing `mhs5` |
 | `dosen3` | `DOSEN` | Pembimbing `mhs5` |
 | `azkiya` | `MAHASISWA` | Persona anggota. Draf judul belum dikirim (awal alur demo) |
 | `azmi` | `MAHASISWA` | Persona anggota. `GUIDANCE_IN_PROGRESS` bersama Alden: 4 sesi selesai dengan catatan, 1 dibatalkan, 1 `CONFIRMED` pagi hari seed dijalankan (siap ditandai selesai), 1 `PENDING` |
 | `aulia` | `MAHASISWA` | Persona anggota. `GUIDANCE_IN_PROGRESS` bersama Fahri: 6 sesi selesai, 1 ditolak, 1 `CONFIRMED` dua hari lagi. Menjadi `REVISION_IN_PROGRESS` setelah `infra/demo_data.py` |
+| `aldi` | `MAHASISWA` | Persona anggota, tetapi tidak dipakai login saat demo (Aldi memperagakan admin). `GUIDANCE_IN_PROGRESS` bersama Fahri: 4 sesi selesai dengan catatan, 1 `CONFIRMED` enam hari lagi, tanpa permintaan `PENDING` |
 | `mhs1` | `MAHASISWA` | `GUIDANCE_IN_PROGRESS`, 8 sesi selesai (minimal sesi terpenuhi, CLR-009), 1 `CONFIRMED`, catatan beserta koreksinya |
 | `mhs2` | `MAHASISWA` | Pengajuan judul `UNDER_REVIEW` |
 | `mhs3` | `MAHASISWA` | Pengajuan `REJECTED` dan pengajuan baru berstatus `DRAFT` |
 | `mhs4` | `MAHASISWA` | `TITLE_APPROVED`, belum ada pembimbing |
 | `mhs5` | `MAHASISWA` | `SUPERVISOR_ASSIGNED` dengan riwayat ganti pembimbing, tanpa aktivitas lebih dari 30 hari (CLR-009) |
 | `mhs6` | `MAHASISWA` | `CANCELLED` (dihentikan prodi, `DCR-001`) dan pengajuan pengganti `DRAFT` |
-| `mhs7` | `MAHASISWA` | `GUIDANCE_IN_PROGRESS` bersama Aldi, dengan usulan ganti waktu (`RESCHEDULE_PROPOSED`) |
-| `mhs8` | `MAHASISWA` | 8 sesi selesai bersama Aldi. Menjadi `COMPLETED` setelah `infra/demo_data.py` |
+| `mhs7` | `MAHASISWA` | `GUIDANCE_IN_PROGRESS` bersama Alden, dengan usulan ganti waktu (`RESCHEDULE_PROPOSED`) |
+| `mhs8` | `MAHASISWA` | 8 sesi selesai bersama Fahri. Menjadi `COMPLETED` setelah `infra/demo_data.py` |
 | `mhs9` | `MAHASISWA` | 6 sesi selesai bersama `dosen2`. Menjadi `REVISION_IN_PROGRESS` setelah `infra/demo_data.py` |
 | `mhs10` | `MAHASISWA` | `SUPERVISOR_ASSIGNED` (Alden), permintaan jadwal pertama `PENDING` |
 | `mhs11` | `MAHASISWA` | Pengajuan judul `SUBMITTED` |
@@ -91,7 +91,7 @@ Semua tanggal relatif terhadap waktu seed dijalankan (jam dinding WIB), sehingga
 python3 infra/demo_data.py --base-url http://127.0.0.1:8080   # Mode B lokal; Mode A: http://127.0.0.1:5173
 ```
 
-Skrip ini (stdlib saja) login lewat API, lalu Aulia, `mhs8`, dan `mhs9` mengunggah PDF sintetis, Fahri menulis catatan untuk revisi Aulia, dan Aldi menandai skripsi `mhs8` selesai. Langkah yang sudah ada dilewati, sehingga aman dijalankan ulang. Password dibaca dari `SMOKE_PASSWORD` atau ditanyakan dengan `--prompt-secrets`.
+Skrip ini (stdlib saja) login lewat API, lalu Aulia, `mhs8`, dan `mhs9` mengunggah PDF sintetis, Fahri menulis catatan untuk revisi Aulia dan menandai skripsi `mhs8` selesai. Langkah yang sudah ada dilewati, sehingga aman dijalankan ulang. Password dibaca dari `SMOKE_PASSWORD` atau ditanyakan dengan `--prompt-secrets`.
 
 Untuk memuat ulang dari kondisi bersih di database development: `npx prisma migrate reset` dari direktori `server/` (menghapus seluruh data), lalu `npm run db:seed --workspace=server` dan skrip di atas. Untuk staging, lihat [`docs/deployment.md`](../docs/deployment.md) §7.1.
 

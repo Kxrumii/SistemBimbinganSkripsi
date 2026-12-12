@@ -97,7 +97,7 @@ describe('Seed data sintetis', () => {
     const afterSecondRun = await countSeedRecords();
     assert.deepEqual(afterSecondRun, before);
     assert.equal(before.users, 21);
-    assert.equal(before.theses, 10);
+    assert.equal(before.theses, 11);
   });
 
   it('memenuhi aturan bisnis: satu pengajuan aktif dan satu pembimbing aktif', async () => {

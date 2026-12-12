@@ -6,7 +6,7 @@ Skrip ini membuat data yang membutuhkan berkas nyata, lewat endpoint yang sama d
   1. Aulia, Hana (mhs8), dan Irfan (mhs9) mengunggah PDF sintetis sebagai revisi pertama,
      sehingga tahap skripsi menjadi Revisi Berjalan.
   2. Fahri menulis catatan untuk revisi Aulia.
-  3. Aldi menandai skripsi Hana selesai (CLR-001).
+  3. Fahri, pembimbing Hana, menandai skripsinya selesai (CLR-001).
 
 Bisa dijalankan ulang: mahasiswa yang sudah punya revisi dilewati, catatan revisi dan
 penyelesaian hanya dibuat sekali. Setiap run memakai 5 percobaan login dari batas 20 per
@@ -87,7 +87,7 @@ REVISION_NOTE = (
     "Hasil pengujian sudah lengkap. Tambahkan pembahasan confusion matrix per kelas "
     "dan bandingkan dengan penelitian terdahulu sebelum bimbingan berikutnya.",
 )
-COMPLETION = ("aldi", "mhs8", "Naskah lengkap dan bimbingan minimal 8 sesi terpenuhi.")
+COMPLETION = ("fahri", "mhs8", "Naskah lengkap dan bimbingan minimal 8 sesi terpenuhi.")
 
 
 class DemoDataError(RuntimeError):

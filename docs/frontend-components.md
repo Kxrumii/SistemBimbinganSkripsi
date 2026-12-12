@@ -82,6 +82,7 @@ Halaman membaca parameter URL agar tautan dari dashboard, badge menu, dan toast 
 | `Button` | `variant`, `size`, `loading?` | Tombol aksi |
 | `IconButton` | `icon`, `aria-label` (wajib), `variant?` | Tombol ikon saja |
 | `StatusBadge` | `label`, `tone` | Badge status |
+| `ThesisStageBadges` | `stage`, `status`, `children?` | Badge tahap skripsi, ditambah badge status bila skripsi tidak `ACTIVE` dan labelnya berbeda dari tahap |
 | `Avatar` | `name`, `size?`, `variant?` | Inisial nama (gelar dibuang) |
 | `StatCard` / `StatGrid` | `label`, `value`, `hint?`, `icon?`, `tone?`, `to?` / `columns?` | Kartu angka ringkas, bisa berupa tautan |
 | `ActionPanel` | `title`, `items`, `loading?` | Panel "Perlu tindakan" / "Langkah berikutnya" di dashboard |
@@ -297,6 +298,8 @@ Mengikuti pola WAI-ARIA `tablist`: panah kiri/kanan, Home, dan End memindah tab.
 | Tahap skripsi | `COMPLETED` | `success` |
 | | `TITLE_APPROVED` | `warning` |
 | | tahap berjalan lainnya | `info` |
+
+Tahap dan status skripsi ditampilkan lewat `ThesisStageBadges`, bukan dua `StatusBadge` terpisah. Komponen ini tidak menampilkan badge status untuk skripsi `ACTIVE`, dan tidak mengulang label yang sama (skripsi `COMPLETED` cukup satu badge "Selesai"). Skripsi `CANCELLED` mendapat badge "Dihentikan" bertone `danger` di samping tahapnya.
 
 ## StageTimeline
 

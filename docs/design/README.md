@@ -9,7 +9,7 @@ Direktori ini memuat rancangan resmi Sistem Bimbingan Skripsi Kelompok A4: Use C
 | Versi baseline | **v1.0** |
 | Sumber | Proposal Proyek Kelompok A4, 26 November 2026 (Gambar 1 Use Case Diagram dan Gambar 2 ERD) |
 | Diagram baseline (tidak diubah) | [`baseline-v1.0/`](baseline-v1.0/) |
-| Versi kerja saat ini | **v1.1** (`DCR-001`, klarifikasi CLR-001 s.d. CLR-016; lihat [`change-register.md`](change-register.md)) |
+| Versi kerja saat ini | **v1.1** (`DCR-001`, klarifikasi CLR-001 s.d. CLR-017; lihat [`change-register.md`](change-register.md)) |
 
 Baseline v1.0 adalah rencana awal yang diserahkan kepada dosen. **Hasil akhir aplikasi harus sesuai dengan baseline ini.** File di `baseline-v1.0/` tidak boleh diedit, diganti, atau dihapus. Jika rancangan harus berubah, perubahan dicatat sebagai versi baru melalui prosedur di bawah, sehingga riwayat dan alasannya selalu dapat ditelusuri.
 

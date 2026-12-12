@@ -32,8 +32,16 @@ describe('Akun seed demo', () => {
     for (const key of ['admin', 'dosen1', 'mhs1', 'fahri', 'alden', 'aldi', 'azkiya', 'azmi', 'aulia']) {
       assert.ok(emails.includes(key), key);
     }
-    assert.equal(SEED_USERS.filter((user) => user.role === 'MAHASISWA').length, 14);
-    assert.equal(SEED_USERS.filter((user) => user.role === 'DOSEN').length, 6);
+    assert.equal(SEED_USERS.filter((user) => user.role === 'MAHASISWA').length, 15);
+    assert.equal(SEED_USERS.filter((user) => user.role === 'DOSEN').length, 5);
+  });
+
+  it('demo cukup dengan 6 akun: admin, dua dosen persona, dan tiga mahasiswa persona', () => {
+    const role = (key: string) => SEED_USERS.find((user) => user.email === `${key}@${SEED_EMAIL_DOMAIN}`)?.role;
+    assert.equal(role('admin'), 'ADMIN');
+    for (const key of ['fahri', 'alden']) assert.equal(role(key), 'DOSEN', key);
+    // Aldi memperagakan akun admin; akun mahasiswa Aldi hanya data latar.
+    for (const key of ['azkiya', 'azmi', 'aulia', 'aldi']) assert.equal(role(key), 'MAHASISWA', key);
   });
 });
 

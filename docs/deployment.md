@@ -69,20 +69,9 @@ Service `migrate` tidak ikut `docker compose up -d` biasa. Service ini hanya ber
 5. Repository menggunakan satu file `.env` di root saja (**jangan** membuat `server/.env`); `server/prisma7.config.ts` memuat root `.env` secara eksplisit dengan `override: false`, sehingga variabel environment proses/CI tetap diprioritaskan di atas `.env` lokal.
 6. `client/vite.config.ts` membaca root `.env` hanya saat `vite serve` (untuk `API_PORT` pada proxy dev server). Saat build, file itu sengaja tidak dibaca, karena `NODE_ENV=development` di dalamnya akan membuat bundle memakai React development.
 
-### Daftar akun demo di halaman login (`SBS-23`)
+### Akun demo (`SBS-13`)
 
-Halaman login menampilkan daftar akun demo (Admin Prodi dan persona anggota kelompok, CLR-016) untuk keperluan demo. Daftar ini dikendalikan saat **build** frontend lewat `VITE_SHOW_DEMO_ACCOUNTS`:
-
-- Default (tanpa nilai, atau nilai selain `false`): daftar tampil. Cocok untuk development lokal dan staging demo.
-- `false`: daftar disembunyikan. Pakai ini bila aplikasi dipakai dengan akun nyata.
-
-Karena `.env` tidak ikut masuk image (`.dockerignore`), nilainya diberikan sebagai build argument:
-
-```bash
-docker compose -p <project> build --build-arg VITE_SHOW_DEMO_ACCOUNTS=false web
-```
-
-Flag ini hanya mengatur tampilan. Akun seed tetap ada di database dan tetap bisa login; untuk menutupnya, nonaktifkan akun tersebut atau isi `SEED_DEMO_PASSWORD` dengan nilai privat sebelum seed.
+Halaman login tidak menampilkan daftar akun. Akun seed (Admin Prodi dan persona anggota kelompok, CLR-016) beserta password-nya tercantum di `database/README.md` dan `docs/demo-e2e.md`; anggota login dengan mengetik email. Untuk menutup akun seed bila aplikasi dipakai dengan akun nyata, nonaktifkan akun tersebut atau isi `SEED_DEMO_PASSWORD` dengan nilai privat sebelum seed.
 
 ---
 
@@ -275,6 +264,26 @@ Seed bersifat idempoten dan tidak menimpa baris yang sudah ada, sehingga data de
 6. **Verifikasi:** smoke test §6, login akun anggota (`docs/demo-e2e.md`), dan setiap tahap tampil di menu Progres admin. Hapus image `migrate` seperti §7 langkah 7.
 
 Bila gagal, pulihkan dari backup langkah 1 mengikuti §9.4. Job `Docker Compose Integration` di CI menjalankan seed dan `infra/demo_data.py` dua kali pada stack production untuk membuktikan langkah 4 dan 5 idempoten.
+
+
+### 7.2 Mengelola akun admin (`SBS-13`, CLR-017)
+
+Akun admin tidak bisa dibuat atau diubah lewat aplikasi. Pengelola server memakai perintah `admin:upsert` di service `migrate`, yang terhubung ke database project lewat jaringan `internal`. Password dibaca dari stdin dan tidak pernah dicetak.
+
+- **Buat akun admin baru, atau reset password admin yang ada.** Reset password mencabut semua sesi akun itu. `--name` wajib untuk akun baru dan opsional untuk akun yang ada.
+  ```bash
+  read -rs ADMIN_PW && printf '%s\n' "$ADMIN_PW" | docker compose -p <project> --profile tools run --rm -T migrate \
+    npm run admin:upsert --workspace=server -- --email <email> --name "<nama>"
+  unset ADMIN_PW
+  ```
+- **Nonaktifkan atau aktifkan kembali akun admin**, tanpa password:
+  ```bash
+  docker compose -p <project> --profile tools run --rm -T migrate \
+    npm run admin:upsert --workspace=server -- --email <email> --deactivate </dev/null
+  ```
+  Ganti `--deactivate` dengan `--activate` untuk mengaktifkan kembali.
+
+Perintah menolak email yang sudah dipakai akun mahasiswa atau dosen, password kurang dari 8 karakter, dan penonaktifan admin aktif terakhir. Hapus image `migrate` setelahnya seperti §7 langkah 7.
 
 ---
 

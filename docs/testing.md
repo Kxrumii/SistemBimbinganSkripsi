@@ -135,13 +135,13 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 - **Perubahan:**
   - **Nomor identitas (CLR-015):** NIM mahasiswa wajib 10 digit berjenjang `0–3` (Pedoman Akademik bagian D), NIP dosen wajib 18 digit dengan tanggal lahir, TMT, dan jenis kelamin yang sah (Perka BKN 22/2007), admin tanpa nomor. Diperiksa saat akun dibuat dan saat role atau nomor diubah; spasi dibuang. Login dan `/auth/me` memuat `identityNumber`.
-  - **Client:** form Tambah/Ubah Pengguna dengan label NIM/NIP per role dan validasi yang sama dengan server; panel **Profil Saya** *read-only* dari sidebar, topbar mobile, dan drawer; halaman "Halaman tidak ditemukan"; kartu bimbingan memuat "NIP." di bawah nama pembimbing; halaman login menampilkan akun persona per role dan petunjuk lupa password (CLR-011).
+  - **Client:** form Tambah/Ubah Pengguna dengan label NIM/NIP per role dan validasi yang sama dengan server; panel **Profil Saya** *read-only* dari sidebar, topbar mobile, dan drawer; halaman "Halaman tidak ditemukan"; kartu bimbingan memuat "NIP." di bawah nama pembimbing; halaman login menampilkan petunjuk lupa password (CLR-011) tanpa daftar akun demo.
   - **Data demo (CLR-016):** seed ditulis ulang dengan tanggal relatif terhadap waktu seed (WIB), 21 akun termasuk enam persona anggota kelompok, dan skenario di setiap tahap. `infra/demo_data.py` mengisi revisi, catatan revisi, dan satu skripsi selesai lewat API. CI menjalankannya dua kali pada stack production.
   - **Dokumen:** `change-register.md` (CLR-015, CLR-016), `api-contract.md`, `use-case.md` UC-02, `traceability.md`, naskah [`demo-e2e.md`](demo-e2e.md), `deployment.md` §7.1, `database/README.md`, `test-matrix.md` (AUTH-11, F11-08–F11-13, OPS-10, OPS-11).
 - **Temuan dan perbaikan selama uji:**
   - Setelah **Keluar**, login akun lain langsung dibuka di halaman terakhir akun sebelumnya (alamat asal tersimpan di state router). Kini alamat asal hanya dipakai bila sesi berakhir tanpa logout.
   - `infra/demo_data.py` gagal pada run kedua karena skripsi `mhs8` sudah `COMPLETED`. Kini skripsi aktif maupun selesai dikenali, dan langkah yang sudah ada dilewati.
-  - Daftar akun demo di halaman login sesak di 375 px; diganti menjadi tombol per role.
+  - Daftar akun demo di halaman login sesak di 375 px. Awalnya diganti tombol per role, lalu dihapus seluruhnya (lihat lanjutan di bawah).
 - **Lingkungan:** Linux. Database development dan server tidak disentuh untuk uji data demo: seed diuji di database PostgreSQL sementara (`sbs_seedcheck`, `sbs_demo_ui`) dan stack Compose production di project khusus uji (`sbs-democheck`, port `18090`). Semua dihapus setelah uji.
 
 | Pemeriksaan | Hasil |
@@ -157,6 +157,30 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 | Batas akses: Azmi membuka kartu dan revisi skripsi Aulia | `404` "Skripsi tidak ditemukan" / "Data skripsi tidak ditemukan" |
 
 Pemeriksaan browser mencakup: login lewat tombol akun persona; form Tambah Pengguna menolak NIM 8 digit dan NIP dengan bulan TMT `13` di bawah field sebelum request dikirim, lalu menerima nomor yang benar; field nomor tersembunyi untuk Admin; panel profil dari sidebar, topbar mobile, dan drawer, ditutup dengan Esc dan tombol, serta tombol Keluar; dashboard akun persona; sesi terkonfirmasi Azmi yang sudah lewat dapat ditandai selesai oleh Alden; riwayat revisi Aulia; kartu bimbingan memuat NIM dan NIP; URL tidak dikenal menampilkan halaman tidak ditemukan; dan setelah Keluar, akun berikutnya masuk ke dashboard sendiri.
+
+#### Lanjutan: siklus hidup akun, akun admin, dan gladi enam akun (12 Desember 2026, lokal)
+
+- **Perubahan:**
+  - **CLR-017:** `POST /users` hanya menerima role Mahasiswa dan Dosen. Perubahan role yang melibatkan Admin serta `PATCH`/`DELETE`/aktivasi admin lain ditolak `409`. Endpoint baru `POST /users/:id/activate` mengaktifkan kembali akun nonaktif. Akun admin dikelola lewat perintah `admin:upsert` di service `migrate` (`deployment.md` §7.2). Tidak ada hapus permanen maupun hapus otomatis; alasannya (praktik sistem identitas, UU 27/2022 Pasal 43, JRA kampus) tercatat di CLR-017 dan ADR-022.
+  - **Client:** form Kelola Pengguna hanya menawarkan Mahasiswa dan Dosen, baris admin lain menampilkan "Dikelola sistem", akun nonaktif mendapat tombol **Aktifkan** dengan konfirmasi. Daftar akun demo dan flag `VITE_SHOW_DEMO_ACCOUNTS` dihapus dari halaman login dan `client/Dockerfile`. Branding menjadi "SBS" / "Sistem Bimbingan Skripsi" tanpa kode kelas.
+  - **Seed:** persona Aldi menjadi mahasiswa bimbingan Fahri (Bimbingan Berjalan, tanpa permintaan jadwal `PENDING`); `mhs7` pindah ke Alden dan `mhs8` ke Fahri. Demo end-to-end cukup dengan enam akun tanpa berganti akun. Seed kini 21 akun dan 11 skripsi.
+  - **CI:** job `Docker Compose Integration` menjalankan `admin:upsert` di image `migrate` production (buat, nonaktifkan, tolak menonaktifkan admin terakhir) dan memastikan password tidak muncul di log.
+- **Temuan dan perbaikan dari audit tampilan:**
+  - Skripsi selesai menampilkan dua badge "Selesai" (tahap dan status). Kini `ThesisStageBadges` hanya menambah badge status bila berbeda dari tahap.
+  - Dashboard mahasiswa menyebut permintaan jadwal yang masih menunggu sebagai "Bimbingan berikutnya". Kini hanya jadwal terkonfirmasi yang disebut demikian; permintaan menunggu tampil sebagai "Menunggu konfirmasi pembimbing" dengan tautan ke Jadwal.
+- **Lingkungan:** Linux, database PostgreSQL sementara (`sbs_demo_preview` untuk pratinjau dan gladi, `sbs_testdb_13` untuk `test:db`), dihapus setelah uji. Database development dan server tidak disentuh.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Typecheck, lint, build (client dan server) | Lulus |
+| Unit test (`npm test`) | 242/242, termasuk parser argumen dan password `admin:upsert` serta komposisi seed enam akun demo |
+| `npm run test:db` di database kosong setelah seed | 309/309, termasuk CLR-017 di `users.api.test.ts` dan `admin-account.test.ts` (7 kasus) |
+| Unit test `infra` dan `.github/scripts` | Lulus |
+| `admin:upsert` di database pratinjau | Tanpa stdin ditolak; buat, reset password, nonaktifkan; menonaktifkan admin terakhir ditolak; email dosen/mahasiswa ditolak; password tidak tercetak |
+| Audit halaman Playwright: tujuh akun persona × 1280 px dan 375 px × semua menu | 0 scroll horizontal, 0 error console, 0 respons HTTP ≥ 400, 0 pelanggaran axe, 0 UUID atau enum mentah |
+| Gladi [`demo-e2e.md`](demo-e2e.md) dengan tepat enam konteks browser, tanpa berganti akun | 34/34 pemeriksaan lulus untuk 15 langkah, tanpa error halaman maupun respons 5xx |
+
+Gladi mencakup: keenam akun login dengan mengetik email; dashboard dan branding; baris admin lain "Dikelola sistem"; pilihan role Mahasiswa/Dosen; NIM 8 digit ditolak; akun dibuat lalu ditemukan lewat pencarian; nonaktifkan lalu aktifkan kembali; role admin sendiri terkunci; profil Azkiya menampilkan NIM; judul dikirim, ditinjau, disetujui, dan pembimbing ditetapkan; jadwal diajukan dan dikonfirmasi (panel Perlu tindakan Fahri hanya berisi permintaan Azkiya); Alden menandai sesi selesai dan menulis catatan; Azmi membaca catatan tanpa bisa menulis; batas akses kartu dan `/app/pengguna`; Aulia mengunggah versi 2 di 375 px; Fahri mencari Aulia lalu mengunduh versi 2; filter Revisi Berjalan dan kartu bimbingan dengan NIM dan NIP; keenam akun keluar.
 
 ### Verifikasi `SBS-21`: service `migrate` untuk migration dan seed production (10 Desember 2026, lokal)
 

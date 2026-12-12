@@ -11,6 +11,8 @@ import { identityNumberError } from './identityNumber.js';
 /**
  * Kelola pengguna (SBS-06, UC-02). Semua endpoint khusus ADMIN (dijaga di route).
  * DELETE = menonaktifkan, baris tidak pernah dihapus agar histori akademik utuh.
+ * CLR-017: akun admin dikelola di luar aplikasi. Admin hanya dapat mengubah akunnya sendiri,
+ * role admin tidak dapat diberikan atau dicabut, dan akun nonaktif dapat diaktifkan kembali.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -34,6 +36,11 @@ function notFound(): never {
 
 function invalidTransition(message: string): never {
   throw new AppError(409, 'INVALID_STATE_TRANSITION', message);
+}
+
+/** CLR-017: akun admin lain hanya dikelola lewat CLI pengelola sistem. */
+function rejectOtherAdmin(actor: Actor, id: string, role: UserRole): void {
+  if (role === 'ADMIN' && id !== actor.id) invalidTransition('Akun admin lain tidak dapat diubah lewat aplikasi');
 }
 
 /** Kunci baris User agar pembuatan data akademik dan perubahan akun berjalan bergantian. */
@@ -160,10 +167,15 @@ export async function updateUser(actor: Actor, id: string, body: UpdateUserBody)
     return await prisma.$transaction(async (tx) => {
       await lockUser(tx, id);
       const current = await tx.user.findUniqueOrThrow({ where: { id }, select: { role: true, identityNumber: true } });
+      rejectOtherAdmin(actor, id, current.role);
 
       // CLR-007: role hanya boleh berubah bila akun belum punya data akademik
       if (body.role !== undefined && body.role !== current.role) {
         if (id === actor.id) invalidTransition('Admin tidak dapat mengubah role akunnya sendiri');
+        // CLR-017: role admin tidak diberikan maupun dicabut lewat aplikasi
+        if (body.role === 'ADMIN' || current.role === 'ADMIN') {
+          invalidTransition('Role admin tidak dapat diberikan atau dicabut lewat aplikasi');
+        }
         if ((await countAcademicRecords(tx, id)) > 0) {
           invalidTransition('Role tidak dapat diubah karena akun sudah memiliki data akademik');
         }
@@ -204,6 +216,7 @@ export async function deactivateUser(actor: Actor, id: string) {
   return getPrismaClient().$transaction(async (tx) => {
     await lockUser(tx, id);
     const user = await tx.user.findUniqueOrThrow({ where: { id }, select: { role: true, status: true } });
+    rejectOtherAdmin(actor, id, user.role);
 
     if (user.status === 'ACTIVE') {
       if (user.role === 'DOSEN') {
@@ -224,5 +237,20 @@ export async function deactivateUser(actor: Actor, id: string) {
       data: { revokedAt: new Date() },
     });
     return updated;
+  });
+}
+
+/**
+ * POST /users/:id/activate: mengaktifkan kembali akun nonaktif (CLR-017).
+ * Idempoten: akun yang sudah aktif dikembalikan apa adanya. Sesi lama tetap dicabut,
+ * jadi pengguna login ulang. Nomor identitas tidak diperiksa ulang (CLR-015).
+ */
+export async function activateUser(actor: Actor, id: string) {
+  return getPrismaClient().$transaction(async (tx) => {
+    await lockUser(tx, id);
+    const user = await tx.user.findUniqueOrThrow({ where: { id }, select: { role: true, status: true } });
+    rejectOtherAdmin(actor, id, user.role);
+    if (user.status === 'ACTIVE') return tx.user.findUniqueOrThrow({ where: { id }, select: publicSelect });
+    return tx.user.update({ where: { id }, data: { status: 'ACTIVE' }, select: publicSelect });
   });
 }

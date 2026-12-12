@@ -35,6 +35,7 @@ const SCENARIO_BASE = {
   mhs9: 7000,
   mhs10: 8000,
   mhs11: 9000,
+  aldi: 10000,
 } as const;
 type ScenarioKey = keyof typeof SCENARIO_BASE;
 
@@ -219,7 +220,6 @@ export const SEED_USERS: SeedUser[] = [
   // CLR-016: persona dosen anggota kelompok, gelar fiktif.
   user('fahri', 'Fahri Khairun Ariansyah, S.Kom., M.Kom.', '198503122010011904', 'DOSEN'),
   user('alden', 'Alden Shalih Falah, S.T., M.T.', '198811232015031905', 'DOSEN'),
-  user('aldi', 'Aldi Pramana, S.Kom., M.Cs.', '199001052017101906', 'DOSEN'),
   user('mhs1', 'Andi Pratama', '1227059001', 'MAHASISWA'),
   user('mhs2', 'Bunga Citra', '1227059002', 'MAHASISWA'),
   user('mhs3', 'Cahyo Nugroho', '1227059003', 'MAHASISWA'),
@@ -230,6 +230,8 @@ export const SEED_USERS: SeedUser[] = [
   user('azkiya', 'Azkiya Fauzan Sri Hidayat', '1227059011', 'MAHASISWA'),
   user('azmi', 'Azmi Putri Kuswandi', '1227059012', 'MAHASISWA'),
   user('aulia', 'Aulia Safarina Dwi Rahayu', '1227059013', 'MAHASISWA'),
+  // Aldi memperagakan akun admin saat demo; akun mahasiswanya hanya data latar bimbingan Fahri.
+  user('aldi', 'Aldi Pramana', '1227059015', 'MAHASISWA'),
   user('mhs7', 'Gilang Permana', '1227059007', 'MAHASISWA'),
   user('mhs8', 'Hana Pertiwi', '1217059008', 'MAHASISWA'),
   user('mhs9', 'Irfan Hakim', '1227059009', 'MAHASISWA'),
@@ -657,10 +659,31 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    // Mahasiswa mengusulkan waktu lain untuk sesi yang sudah dikonfirmasi; menunggu keputusan Aldi.
+    // Data latar bimbingan Fahri (Aldi memakai akun admin saat demo). Tanpa permintaan jadwal menunggu,
+    // agar panel "Perlu tindakan" Fahri saat demo hanya berisi permintaan Azkiya.
+    key: 'aldi',
+    student: 'aldi',
+    supervisor: 'fahri',
+    title: 'Sistem Rekomendasi Mata Kuliah Pilihan Menggunakan Metode Collaborative Filtering',
+    abstract: 'Rekomendasi mata kuliah pilihan berdasarkan kemiripan riwayat nilai mahasiswa dengan data akademik sintetis.',
+    submission: 'APPROVED',
+    submittedDay: -42,
+    approvedDay: -39,
+    approvalNote: 'Disetujui. Jelaskan penanganan data nilai yang kosong.',
+    assignedDay: -37,
+    sessions: [
+      { at: { day: -32, hour: 13 }, topic: 'Pembahasan BAB I dan batasan masalah', location: ROOM('Gedung A'), status: 'COMPLETED', note: 'Batasi rekomendasi pada mata kuliah pilihan semester 5 dan 6.' },
+      { at: { day: -25, hour: 13 }, topic: 'Tinjauan pustaka collaborative filtering', location: ROOM('Gedung A'), status: 'COMPLETED' },
+      { at: { day: -18, hour: 14 }, topic: 'Rancangan perhitungan kemiripan antar-mahasiswa', location: 'https://meet.example.test/bimbingan-aldi', status: 'COMPLETED', note: 'Bandingkan cosine similarity dengan Pearson correlation.' },
+      { at: { day: -11, hour: 13 }, topic: 'Rancangan basis data dan antarmuka', location: ROOM('Gedung A'), status: 'COMPLETED', note: 'Lanjutkan implementasi modul rekomendasi.' },
+      { at: { day: 6, hour: 13 }, topic: 'Uji coba modul rekomendasi', location: ROOM('Gedung A'), status: 'CONFIRMED', requestedDay: -2 },
+    ],
+  },
+  {
+    // Mahasiswa mengusulkan waktu lain untuk sesi yang sudah dikonfirmasi; menunggu keputusan Alden.
     key: 'mhs7',
     student: 'mhs7',
-    supervisor: 'aldi',
+    supervisor: 'alden',
     title: 'Aplikasi Pemesanan Lapangan Futsal Berbasis Web dengan Kalender Ketersediaan',
     abstract: 'Pemesanan dan pembayaran lapangan futsal dengan kalender ketersediaan yang diperbarui otomatis.',
     submission: 'APPROVED',
@@ -669,13 +692,13 @@ const SCENARIOS: Scenario[] = [
     approvalNote: 'Disetujui.',
     assignedDay: -35,
     sessions: [
-      { at: { day: -28, hour: 14 }, topic: 'Pembahasan BAB I', location: ROOM('Gedung C'), status: 'COMPLETED', note: 'Batasi studi kasus pada satu pengelola lapangan.' },
-      { at: { day: -21, hour: 14 }, topic: 'Analisis kebutuhan sistem', location: ROOM('Gedung C'), status: 'COMPLETED' },
-      { at: { day: -14, hour: 14 }, topic: 'Rancangan use case dan basis data', location: ROOM('Gedung C'), status: 'COMPLETED', note: 'Tambahkan aturan pembatalan pemesanan di use case.' },
+      { at: { day: -28, hour: 14 }, topic: 'Pembahasan BAB I', location: ROOM('Gedung B'), status: 'COMPLETED', note: 'Batasi studi kasus pada satu pengelola lapangan.' },
+      { at: { day: -21, hour: 14 }, topic: 'Analisis kebutuhan sistem', location: ROOM('Gedung B'), status: 'COMPLETED' },
+      { at: { day: -14, hour: 14 }, topic: 'Rancangan use case dan basis data', location: ROOM('Gedung B'), status: 'COMPLETED', note: 'Tambahkan aturan pembatalan pemesanan di use case.' },
       {
         at: { day: 4, hour: 10 },
         topic: 'Pembahasan rancangan antarmuka',
-        location: ROOM('Gedung C'),
+        location: ROOM('Gedung B'),
         status: 'RESCHEDULE_PROPOSED',
         requestedDay: -4,
         reason: 'Bentrok dengan ujian praktikum. Mohon digeser dua hari.',
@@ -684,10 +707,10 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    // Delapan sesi selesai. infra/demo_data.py mengunggah revisi lalu Aldi menandai skripsi selesai.
+    // Delapan sesi selesai. infra/demo_data.py mengunggah revisi lalu Fahri menandai skripsi selesai.
     key: 'mhs8',
     student: 'mhs8',
-    supervisor: 'aldi',
+    supervisor: 'fahri',
     title: 'Sistem Monitoring Konsumsi Listrik Rumah Tangga Berbasis IoT dan Dashboard Web',
     abstract: 'Pemantauan pemakaian listrik per perangkat dengan sensor arus dan grafik konsumsi harian.',
     submission: 'APPROVED',
@@ -696,14 +719,14 @@ const SCENARIOS: Scenario[] = [
     approvalNote: 'Disetujui.',
     assignedDay: -105,
     sessions: [
-      { at: { day: -98, hour: 10 }, topic: 'Pembahasan BAB I', location: ROOM('Gedung C'), status: 'COMPLETED' },
-      { at: { day: -88, hour: 10 }, topic: 'Tinjauan pustaka sensor arus', location: ROOM('Gedung C'), status: 'COMPLETED', note: 'Cantumkan spesifikasi sensor yang dipakai.' },
-      { at: { day: -78, hour: 10 }, topic: 'Rancangan perangkat keras', location: ROOM('Gedung C'), status: 'COMPLETED' },
-      { at: { day: -68, hour: 10 }, topic: 'Rancangan dashboard web', location: ROOM('Gedung C'), status: 'COMPLETED' },
-      { at: { day: -58, hour: 10 }, topic: 'Implementasi pengiriman data sensor', location: ROOM('Gedung C'), status: 'COMPLETED', note: 'Tambahkan penanganan saat koneksi terputus.' },
-      { at: { day: -45, hour: 10 }, topic: 'Pengujian akurasi pembacaan', location: ROOM('Gedung C'), status: 'COMPLETED' },
-      { at: { day: -30, hour: 10 }, topic: 'Pembahasan BAB IV', location: ROOM('Gedung C'), status: 'COMPLETED', note: 'BAB IV lengkap. Lanjutkan ke kesimpulan.' },
-      { at: { day: -12, hour: 10 }, topic: 'Pembahasan BAB V dan kesiapan sidang', location: ROOM('Gedung C'), status: 'COMPLETED', note: 'Naskah siap diajukan ke sidang.' },
+      { at: { day: -98, hour: 10 }, topic: 'Pembahasan BAB I', location: ROOM('Gedung A'), status: 'COMPLETED' },
+      { at: { day: -88, hour: 10 }, topic: 'Tinjauan pustaka sensor arus', location: ROOM('Gedung A'), status: 'COMPLETED', note: 'Cantumkan spesifikasi sensor yang dipakai.' },
+      { at: { day: -78, hour: 10 }, topic: 'Rancangan perangkat keras', location: ROOM('Gedung A'), status: 'COMPLETED' },
+      { at: { day: -68, hour: 10 }, topic: 'Rancangan dashboard web', location: ROOM('Gedung A'), status: 'COMPLETED' },
+      { at: { day: -58, hour: 10 }, topic: 'Implementasi pengiriman data sensor', location: ROOM('Gedung A'), status: 'COMPLETED', note: 'Tambahkan penanganan saat koneksi terputus.' },
+      { at: { day: -45, hour: 10 }, topic: 'Pengujian akurasi pembacaan', location: ROOM('Gedung A'), status: 'COMPLETED' },
+      { at: { day: -30, hour: 10 }, topic: 'Pembahasan BAB IV', location: ROOM('Gedung A'), status: 'COMPLETED', note: 'BAB IV lengkap. Lanjutkan ke kesimpulan.' },
+      { at: { day: -12, hour: 10 }, topic: 'Pembahasan BAB V dan kesiapan sidang', location: ROOM('Gedung A'), status: 'COMPLETED', note: 'Naskah siap diajukan ke sidang.' },
     ],
   },
   {

@@ -145,7 +145,7 @@ export function Sidebar() {
         <div className="flex h-10 items-center px-4">
           <BrandMark />
           <Label width={width} className="ml-3 leading-tight">
-            <span className="block font-heading text-lg font-bold tracking-tight text-white">SBS A4</span>
+            <span className="block font-heading text-lg font-bold tracking-tight text-white">SBS</span>
             <span className="block text-xs font-medium tracking-wide text-emerald-200/80">Sistem Bimbingan</span>
           </Label>
         </div>

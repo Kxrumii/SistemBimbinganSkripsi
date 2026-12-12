@@ -125,7 +125,7 @@ function Drawer({ onClose, onOpenProfile }: { onClose: () => void; onOpenProfile
           <div className="flex items-center gap-3 px-5 pt-5">
             <BrandMark />
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="font-heading text-lg font-bold tracking-tight text-white">SBS A4</p>
+              <p className="font-heading text-lg font-bold tracking-tight text-white">SBS</p>
               <p className="text-xs font-medium tracking-wide text-emerald-200/80">Sistem Bimbingan</p>
             </div>
             <button

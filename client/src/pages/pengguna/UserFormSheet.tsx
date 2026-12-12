@@ -68,9 +68,7 @@ export function UserFormSheet({ editor, onClose, onSaved }: UserFormSheetProps) 
   const dirty = (Object.keys(form) as (keyof FormState)[]).some((key) => form[key] !== baseline[key]);
   const identityField = identityLabel(form.role);
 
-  const setRole = (role: UserRole) =>
-    // Admin tidak memakai nomor identitas (CLR-015); nomor lama dikosongkan agar tidak ikut terkirim.
-    setForm({ ...form, role, identityNumber: role === 'ADMIN' ? '' : form.identityNumber });
+  const setRole = (role: UserRole) => setForm({ ...form, role });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -171,7 +169,8 @@ export function UserFormSheet({ editor, onClose, onSaved }: UserFormSheetProps) 
           >
             <option value="MAHASISWA">Mahasiswa</option>
             <option value="DOSEN">Dosen</option>
-            <option value="ADMIN">Admin</option>
+            {/* CLR-017: akun admin tidak dibuat lewat aplikasi; opsi ini hanya muncul saat admin mengubah akunnya sendiri. */}
+            {form.role === 'ADMIN' && <option value="ADMIN">Admin</option>}
           </Select>
           {identityField && (
             <Input

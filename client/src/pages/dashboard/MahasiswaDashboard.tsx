@@ -122,7 +122,18 @@ function nextStep(
       action: { label: 'Ajukan Jadwal', to: '/app/jadwal?open=new' },
     };
   }
-  const next = summary.upcomingSchedules[0];
+  // Jadwal mendatang bisa berupa sesi terkonfirmasi atau permintaan yang belum ditanggapi pembimbing.
+  const next = summary.upcomingSchedules.find((schedule) => schedule.status === 'CONFIRMED');
+  if (!next) {
+    const waiting = summary.upcomingSchedules[0];
+    return {
+      icon: Hourglass,
+      tone: 'info',
+      title: 'Menunggu konfirmasi pembimbing',
+      description: `Permintaan bimbingan ${formatDateTime(waiting.scheduledAt)} WIB (${waiting.topic}) belum dikonfirmasi pembimbing.`,
+      action: { label: 'Lihat Jadwal', to: '/app/jadwal' },
+    };
+  }
   return {
     icon: Calendar,
     tone: 'info',

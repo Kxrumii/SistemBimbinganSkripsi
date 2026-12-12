@@ -178,9 +178,13 @@ describe('nomor identitas per role (CLR-015)', () => {
     assert.equal(ok.body.data.identityNumber, nip);
   });
 
-  it('admin: tanpa nomor identitas', async () => {
-    expectIdentityError(await create('ADMIN', nextNim()), /admin tidak memakai/);
-    assert.equal((await create('ADMIN')).status, 201);
+  it('admin: tidak dibuat lewat aplikasi (CLR-017), dengan atau tanpa nomor identitas', async () => {
+    for (const identityNumber of [undefined, nextNim()]) {
+      const res = await create('ADMIN', identityNumber);
+      expectError(res, 400, 'VALIDATION_ERROR');
+      assert.deepEqual(fields(res), ['role']);
+      assert.match(res.body.error.details[0].message, /dikelola pengelola sistem/);
+    }
   });
 
   it('PATCH: mengosongkan NIM mahasiswa atau ganti role tanpa nomor baru ditolak', async () => {
@@ -188,10 +192,9 @@ describe('nomor identitas per role (CLR-015)', () => {
     const id = created.body.data.id as string;
     expectIdentityError(await write(admin, 'patch', `/${id}`, { identityNumber: '' }), /NIM wajib/);
     expectIdentityError(await write(admin, 'patch', `/${id}`, { role: 'DOSEN' }), /18 digit/);
-    expectIdentityError(await write(admin, 'patch', `/${id}`, { role: 'ADMIN' }), /admin tidak memakai/);
-    const toAdmin = await write(admin, 'patch', `/${id}`, { role: 'ADMIN', identityNumber: null });
-    assert.equal(toAdmin.status, 200, JSON.stringify(toAdmin.body));
-    assert.equal(toAdmin.body.data.identityNumber, null);
+    // Menjadikan admin ditolak lebih dulu oleh CLR-017, apa pun nomornya
+    expectError(await write(admin, 'patch', `/${id}`, { role: 'ADMIN', identityNumber: null }), 409, 'INVALID_STATE_TRANSITION');
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id } })).role, 'MAHASISWA');
   });
 
   it('akun lama tanpa nomor yang sah tetap bisa diubah nama, email, dan password-nya', async () => {
@@ -362,6 +365,70 @@ describe('role dan penonaktifan (F11-03..F11-06)', () => {
   });
 });
 
+describe('akun admin dan aktifkan kembali (CLR-017)', () => {
+  it('role admin tidak dapat diberikan maupun dicabut lewat aplikasi', async () => {
+    const { user: student } = await login('MAHASISWA', 'adm-promote');
+    expectError(await write(admin, 'patch', `/${student.id}`, { role: 'ADMIN' }), 409, 'INVALID_STATE_TRANSITION');
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: student.id } })).role, 'MAHASISWA');
+  });
+
+  it('akun admin lain tidak dapat diubah, dinonaktifkan, atau diaktifkan lewat aplikasi', async () => {
+    const { user: other, session } = await login('ADMIN', 'adm-other');
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: other.id } });
+    for (const body of [{ name: 'Diambil Alih' }, { password: 'PasswordBaru9' }, { role: 'DOSEN', identityNumber: nextNip() }]) {
+      const res = await write(admin, 'patch', `/${other.id}`, body);
+      expectError(res, 409, 'INVALID_STATE_TRANSITION');
+      assert.match(res.body.error.message, /admin lain/);
+    }
+    expectError(await write(admin, 'delete', `/${other.id}`), 409, 'INVALID_STATE_TRANSITION');
+    expectError(await write(admin, 'post', `/${other.id}/activate`), 409, 'INVALID_STATE_TRANSITION');
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: other.id } });
+    assert.deepEqual(
+      [after.name, after.passwordHash, after.role, after.status],
+      [before.name, before.passwordHash, before.role, before.status],
+    );
+    assert.equal((await session.agent.get('/api/v1/auth/me')).status, 200, 'sesi admin lain tetap hidup');
+  });
+
+  it('admin tetap dapat mengubah nama, email, dan password akunnya sendiri', async () => {
+    const { user, session } = await login('ADMIN', 'adm-self');
+    const res = await write(session, 'patch', `/${user.id}`, {
+      name: 'Admin Diperbarui', email: `adm-self-baru${SUFFIX}`, password: 'PasswordBaru3',
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.name, 'Admin Diperbarui');
+    assert.equal((await session.agent.get('/api/v1/auth/me')).status, 200, 'sesi yang dipakai tetap hidup');
+  });
+
+  it('aktifkan kembali: INACTIVE -> ACTIVE, idempoten, bisa login ulang tanpa sesi lama', async () => {
+    const { user, session } = await login('MAHASISWA', 'adm-reactivate');
+    assert.equal((await write(admin, 'delete', `/${user.id}`)).status, 200);
+    const res = await write(admin, 'post', `/${user.id}/activate`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.status, 'ACTIVE');
+    assert.equal(res.body.data.passwordHash, undefined);
+    assert.equal((await session.agent.get('/api/v1/auth/me')).status, 401, 'sesi lama tetap dicabut');
+    assert.equal((await loginAs(app, ORIGIN, user.email)).res.status, 200);
+    // Akun yang sudah aktif: 200 tanpa perubahan
+    const again = await write(admin, 'post', `/${user.id}/activate`);
+    assert.equal(again.status, 200);
+    assert.equal(again.body.data.status, 'ACTIVE');
+    expectError(await write(admin, 'post', `/${randomUUID()}/activate`), 404, 'NOT_FOUND');
+    expectError(await write(admin, 'post', '/bukan-uuid/activate'), 400, 'VALIDATION_ERROR');
+  });
+
+  it('akun lama dengan nomor identitas tidak sah tetap bisa diaktifkan kembali (CLR-015)', async () => {
+    const { user } = await login('MAHASISWA', 'adm-legacy');
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { identityNumber: `NIM-LAMA-${randomUUID().slice(0, 6)}`, status: 'INACTIVE' },
+    });
+    const res = await write(admin, 'post', `/${user.id}/activate`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.status, 'ACTIVE');
+  });
+});
+
 describe('RBAC dan CSRF (F11-07)', () => {
   for (const [label, role] of [['DOSEN', () => dosen], ['MAHASISWA', () => mhs]] as const) {
     it(`${label} ditolak 403 pada semua endpoint /users`, async () => {
@@ -372,6 +439,7 @@ describe('RBAC dan CSRF (F11-07)', () => {
       expectError(await write(s, 'post', '', { name: 'X', email: `x${SUFFIX}`, password: 'PasswordBaru1', role: 'ADMIN' }), 403, 'FORBIDDEN');
       expectError(await write(s, 'patch', `/${id}`, { role: 'ADMIN' }), 403, 'FORBIDDEN');
       expectError(await write(s, 'delete', `/${id}`), 403, 'FORBIDDEN');
+      expectError(await write(s, 'post', `/${id}/activate`), 403, 'FORBIDDEN');
     });
   }
 
@@ -389,6 +457,10 @@ describe('RBAC dan CSRF (F11-07)', () => {
     const foreign = await admin.agent.post(BASE).set('Origin', 'http://evil.example').set('X-CSRF-Token', admin.csrf)
       .send({ name: 'X', email: `evil${SUFFIX}`, password: 'PasswordBaru1', role: 'DOSEN' });
     assert.equal(foreign.status, 403);
+    const { user: off } = await login('MAHASISWA', 'csrf-activate');
+    await prisma.user.update({ where: { id: off.id }, data: { status: 'INACTIVE' } });
+    expectError(await admin.agent.post(`${BASE}/${off.id}/activate`).set('Origin', ORIGIN), 403, 'CSRF_INVALID');
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: off.id } })).status, 'INACTIVE');
     assert.equal(await prisma.user.count({ where: { email: { in: [`csrf${SUFFIX}`, `evil${SUFFIX}`] } } }), 0);
   });
 });
