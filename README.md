@@ -487,5 +487,3 @@ CI tidak melakukan deployment ke server dan tidak menerbitkan image ke container
 - [Kontrak Database (`database/README.md`)](database/README.md)
 - [Kontrak Infrastruktur (`infra/README.md`)](infra/README.md)
 - [Matriks Skenario Uji](docs/test-matrix.md)
-
-<sub>Banner README memakai foto topi toga berstatus public domain (Waas and Son, koleksi Missouri Historical Society, via <a href="https://commons.wikimedia.org/wiki/File:Academic_Cap_Worn_by_Charles_Lindbergh_When_Receiving_Honorary_Degree_from_St._Joseph%27s_College_-_DPLA_-_29a14cce9563ff2c32cf921a2befc67e_(page_3).jpg">Wikimedia Commons</a>), screenshot aplikasi dengan data demo sintetis, dan font berlisensi SIL Open Font License (Plus Jakarta Sans, Instrument Serif, Caveat, JetBrains Mono).</sub>
