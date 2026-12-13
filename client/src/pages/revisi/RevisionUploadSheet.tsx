@@ -153,7 +153,6 @@ export function RevisionUploadSheet({ open, thesisId, nextVersion, onClose, onUp
               <UploadCloud size={22} aria-hidden="true" />
             </span>
             <span className="text-sm font-semibold text-slate-900">Pilih berkas atau seret ke sini</span>
-            <span className="text-xs text-slate-500">PDF atau DOCX, maksimal 10 MB</span>
             <input
               key={inputKey}
               type="file"

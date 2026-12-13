@@ -794,8 +794,8 @@ describe('CLR-009 tanpa aktivitas + penghitung sesi, CLR-010 kartu bimbingan', (
     // Koreksi tanpa tautan sesi (data lama) ikut sesi catatan aslinya, termasuk koreksi berantai;
     // koreksi yang menautkan sesi lain tetap di sesi yang ditautkannya; koreksi atas catatan tanpa sesi tidak masuk kartu.
     const kCorrection1 = await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kNote.id, content: 'Koreksi pertama', createdAt: new Date(noteBase + 1000) } });
-    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kCorrection1.id, content: 'Koreksi kedua', createdAt: new Date(noteBase + 2000) } });
-    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, scheduleId: kSessions[5]!.id, correctsNoteId: kNote.id, content: 'Koreksi di sesi lain', createdAt: new Date(noteBase + 3000) } });
+    const kCorrection2 = await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kCorrection1.id, content: 'Koreksi kedua', createdAt: new Date(noteBase + 2000) } });
+    await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, scheduleId: kSessions[5]!.id, correctsNoteId: kCorrection2.id, content: 'Koreksi di sesi lain', createdAt: new Date(noteBase + 3000) } });
     const kLoose = await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, content: 'Catatan umum', createdAt: new Date(noteBase + 4000) } });
     await prisma.lecturerNote.create({ data: { thesisId: thesisK.id, authorId: dosen1.id, correctsNoteId: kLoose.id, content: 'Koreksi catatan umum', createdAt: new Date(noteBase + 5000) } });
     await prisma.guidanceSchedule.create({
@@ -885,7 +885,7 @@ describe('CLR-009 tanpa aktivitas + penghitung sesi, CLR-010 kartu bimbingan', (
     assert.equal(first.correctsNoteId, original.id);
     assert.equal(second.correctsNoteId, first.id);
     assert.deepEqual(contents(card.sessions[5]), ['Koreksi di sesi lain']);
-    assert.equal(card.sessions[5].notes[0].correctsNoteId, original.id);
+    assert.equal(card.sessions[5].notes[0].correctsNoteId, second.id);
     assert.equal(card.sessions[0].notes.length, 0);
     const all = card.sessions.flatMap(contents);
     assert.ok(!all.includes('Catatan umum') && !all.includes('Koreksi catatan umum'));

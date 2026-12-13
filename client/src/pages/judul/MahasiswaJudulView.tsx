@@ -199,9 +199,13 @@ export function MahasiswaJudulView() {
         <aside className="flex flex-col gap-5 lg:col-span-4 lg:gap-6">
           <Card title="Dosen Pembimbing">
             <ActiveSupervisor thesisId={current?.status === 'APPROVED' ? current.thesis?.id : null} />
-            <p className="mt-4 text-sm text-slate-500">
-              Pembimbing ditetapkan admin prodi setelah judul disetujui.
-            </p>
+            {/* Keterangan alur hanya selama pembimbing belum ditetapkan. */}
+            {current?.status !== 'APPROVED' && (
+              <p className="mt-4 text-sm text-slate-500">Pembimbing ditetapkan admin prodi setelah judul disetujui.</p>
+            )}
+            {current?.status === 'APPROVED' && current.thesis?.currentStage === 'TITLE_APPROVED' && (
+              <p className="mt-4 text-sm text-slate-500">Admin prodi sedang menetapkan pembimbing untuk judul ini.</p>
+            )}
           </Card>
           <Card title="Alur Pengajuan">
             <ol className="space-y-3 text-sm text-slate-600">
@@ -284,6 +288,8 @@ function ActiveSubmissionCard({
   const isDraft = submission.status === 'DRAFT';
   const waiting = submission.status === 'SUBMITTED' || submission.status === 'UNDER_REVIEW';
   const approved = submission.status === 'APPROVED';
+  // Setelah judul disetujui tahap pertama TITLE_APPROVED; tahap berikutnya berarti pembimbing sudah ditetapkan (CLR-002).
+  const supervisorAssigned = approved && Boolean(submission.thesis) && submission.thesis?.currentStage !== 'TITLE_APPROVED';
 
   return (
     <Card>
@@ -341,7 +347,9 @@ function ActiveSubmissionCard({
         {approved && (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <p className="flex-1 text-sm text-slate-600">
-              Judul disetujui. Langkah berikutnya: ajukan jadwal bimbingan setelah pembimbing ditetapkan.
+              {supervisorAssigned
+                ? 'Judul disetujui dan pembimbing sudah ditetapkan. Langkah berikutnya: ajukan jadwal bimbingan.'
+                : 'Judul disetujui. Jadwal bimbingan dapat diajukan setelah admin prodi menetapkan pembimbing.'}
             </p>
             <Link to="/app/jadwal" className={buttonClassName('primary')}>
               Ke Jadwal Bimbingan <ArrowRight size={16} aria-hidden="true" />

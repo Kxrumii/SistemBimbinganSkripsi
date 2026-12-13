@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError, type AppErrorDetail } from '../../utils/appError.js';
+import { isUniqueViolationOn } from '../../utils/prismaErrors.js';
 import { listMeta } from '../../utils/query.js';
 import { thesisScope } from '../../utils/scope.js';
 import { assertThesisWritable } from '../../utils/thesisGuard.js';
@@ -38,6 +39,47 @@ const noteSelect = {
 /** Pesan sama untuk tautan yang tidak ada maupun milik skripsi lain (api-contract §7). */
 const FOREIGN_REFERENCE_MESSAGE = 'Tidak ditemukan pada skripsi ini';
 
+const ALREADY_CORRECTED_MESSAGE = 'Catatan ini sudah dikoreksi. Buat ralat atas koreksi terbarunya.';
+
+type NoteRow = Prisma.LecturerNoteGetPayload<{ select: typeof noteSelect }>;
+
+/** Ujung rantai koreksi (DCR-002): cukup untuk menampilkan penanda dan membuka form ralat. */
+type LatestCorrection = Pick<NoteRow, 'id' | 'content' | 'createdAt' | 'revisionId' | 'scheduleId'>;
+
+/**
+ * Tambahkan `latestCorrection` pada setiap catatan: koreksi paling akhir di rantai
+ * A -> B -> C (untuk A dan B nilainya C), atau `null` bila catatan belum dikoreksi.
+ * Satu query rekursif untuk seluruh catatan di halaman, bukan satu query per catatan.
+ */
+async function withLatestCorrections(
+  db: Pick<PrismaClient, '$queryRaw' | 'lecturerNote'>,
+  notes: NoteRow[],
+): Promise<(NoteRow & { latestCorrection: LatestCorrection | null })[]> {
+  if (notes.length === 0) return [];
+  const ids = notes.map((note) => note.id);
+  const heads = await db.$queryRaw<{ root: string; id: string }[]>`
+    WITH RECURSIVE chain AS (
+      SELECT c."correctsNoteId" AS root, c."id", 1 AS depth
+      FROM "LecturerNote" c
+      WHERE c."correctsNoteId" = ANY(${ids}::uuid[])
+      UNION ALL
+      SELECT chain.root, c."id", chain.depth + 1
+      FROM chain JOIN "LecturerNote" c ON c."correctsNoteId" = chain."id"
+    )
+    SELECT DISTINCT ON (root) root::text AS root, "id"::text AS id
+    FROM chain
+    ORDER BY root, depth DESC`;
+  if (heads.length === 0) return notes.map((note) => ({ ...note, latestCorrection: null }));
+
+  const latest = await db.lecturerNote.findMany({
+    where: { id: { in: [...new Set(heads.map((head) => head.id))] } },
+    select: { id: true, content: true, createdAt: true, revisionId: true, scheduleId: true },
+  });
+  const byId = new Map(latest.map((note) => [note.id, note]));
+  const headOf = new Map(heads.map((head) => [head.root, byId.get(head.id) ?? null]));
+  return notes.map((note) => ({ ...note, latestCorrection: headOf.get(note.id) ?? null }));
+}
+
 export class LecturerNotesService {
   constructor(private readonly db: PrismaClient) {}
 
@@ -71,7 +113,7 @@ export class LecturerNotesService {
       this.db.lecturerNote.count({ where }),
     ]);
 
-    return { data: notes, meta: listMeta(query, totalItems) };
+    return { data: await withLatestCorrections(this.db, notes), meta: listMeta(query, totalItems) };
   }
 
   async create(actor: LecturerNotesActor, thesisId: string, input: CreateLecturerNoteInput) {
@@ -103,7 +145,10 @@ export class LecturerNotesService {
         ? await tx.guidanceSchedule.findFirst({ where: { id: input.scheduleId, thesisId }, select: { id: true } })
         : null;
       const original = input.correctsNoteId
-        ? await tx.lecturerNote.findFirst({ where: { id: input.correctsNoteId, thesisId }, select: { id: true } })
+        ? await tx.lecturerNote.findFirst({
+            where: { id: input.correctsNoteId, thesisId },
+            select: { id: true, correction: { select: { id: true } } },
+          })
         : null;
 
       const details: AppErrorDetail[] = [];
@@ -117,6 +162,11 @@ export class LecturerNotesService {
         throw new AppError(400, 'VALIDATION_ERROR', 'Tautan catatan tidak valid', details);
       }
 
+      // DCR-002: satu koreksi per catatan. Index unik menjaga request yang bersamaan.
+      if (original?.correction) {
+        throw new AppError(409, 'NOTE_ALREADY_CORRECTED', ALREADY_CORRECTED_MESSAGE);
+      }
+
       return tx.lecturerNote.create({
         data: {
           thesisId,
@@ -128,10 +178,16 @@ export class LecturerNotesService {
         },
         select: { id: true },
       });
+    }).catch((err: unknown) => {
+      if (isUniqueViolationOn(err, 'LecturerNote_correctsNoteId_key')) {
+        throw new AppError(409, 'NOTE_ALREADY_CORRECTED', ALREADY_CORRECTED_MESSAGE);
+      }
+      throw err;
     });
 
     // Relasi dibaca setelah commit: di dalam transaksi Prisma menjalankan
     // query relasi secara paralel pada satu koneksi.
-    return this.db.lecturerNote.findUniqueOrThrow({ where: { id: created.id }, select: noteSelect });
+    const note = await this.db.lecturerNote.findUniqueOrThrow({ where: { id: created.id }, select: noteSelect });
+    return { ...note, latestCorrection: null };
   }
 }
