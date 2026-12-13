@@ -131,6 +131,25 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Deploy manual `SBS-14`: `main` `dc3041b` ke server (13 Desember 2026)
+
+Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa perbaikan temuan gladi (PR #62), termasuk migration `DCR-002` (index unik `correctsNoteId`) dan `client/nginx.conf` baru (`Cache-Control: no-cache, no-transform` untuk HTML, header keamanan API dikirim sekali). Seed tidak dijalankan; data demo staging tetap.
+
+| | `dc3041b` |
+|---|---|
+| Kondisi awal | `ca8c4b1`, repository bersih, `api`/`web`/`db` `healthy`. Pra-cek: 0 catatan yang dikoreksi lebih dari sekali, jadi index unik `DCR-002` aman diterapkan |
+| 1. Backup dan titik rollback | Skrip `SBS-15`: 4× `OK`, `Backup selesai`; `sha256sum -c` valid, folder `700`. Tag image `rollback-ca8c4b1` untuk `api` dan `web` |
+| 2. Update kode dan build | `merge --ff-only` ke `dc3041b`, build `api`, `web`, dan `migrate` OK |
+| 3. Migration | `--profile tools run --rm migrate`: `20261213000000_dcr002_single_correction` diterapkan |
+| 4. Seed | Tidak dijalankan |
+| 5. Status migration | `db:migrate:status`: `Database schema is up to date!`; index `LecturerNote_correctsNoteId_key` ada |
+| 6. Versi baru | `up -d --no-build --wait`: `api` dan `web` dibuat ulang, `db` tidak disentuh. Ketiga service `healthy`, tanpa container `migrate` tersisa. Image `api` tanpa CLI Prisma. Log tanpa secret |
+| Beacon Cloudflare | HTML `/`, `/login`, `/app/dashboard` dengan User-Agent browser: 0 `cloudflareinsights`. Header HTML `Cache-Control: no-cache, no-transform`. Browser headless di `/login` dan `/app/xyz`: 0 request beacon; error console hanya `401` dari pengecekan sesi saat belum login (perilaku normal) |
+| Header keamanan API | `Content-Security-Policy`, `Referrer-Policy`, `X-Content-Type-Options`, `X-Frame-Options` masing-masing terkirim sekali di `/api/v1/health` |
+| 7. Smoke test domain tanpa kredensial | 11:42 UTC: 10 PASS, 0 FAIL, 3 SKIP (`akses-staging`: publik tanpa Basic Auth; login tiga role `SKIP` karena butuh password demo) |
+| Smoke test domain dengan kredensial | Menunggu Project Owner (`--prompt-secrets`) |
+| Kebersihan | Image `migrate` dihapus dengan `docker image rm`, tanpa `prune`. Retensi backup dan tag rollback lama menunggu persetujuan |
+
 ### Perbaikan temuan gladi (`SBS-13`, 13 Desember 2026, lokal)
 
 Sembilan temuan dari gladi di domain (entri di bawah) diperbaiki dalam satu PR. Satu catatan dikoreksi paling banyak sekali, dicatat sebagai `DCR-002` (index unik baru, design v1.2).
