@@ -147,8 +147,8 @@ Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migr
 | Beacon Cloudflare | HTML `/`, `/login`, `/app/dashboard` dengan User-Agent browser: 0 `cloudflareinsights`. Header HTML `Cache-Control: no-cache, no-transform`. Browser headless di `/login` dan `/app/xyz`: 0 request beacon; error console hanya `401` dari pengecekan sesi saat belum login (perilaku normal) |
 | Header keamanan API | `Content-Security-Policy`, `Referrer-Policy`, `X-Content-Type-Options`, `X-Frame-Options` masing-masing terkirim sekali di `/api/v1/health` |
 | 7. Smoke test domain tanpa kredensial | 11:42 UTC: 10 PASS, 0 FAIL, 3 SKIP (`akses-staging`: publik tanpa Basic Auth; login tiga role `SKIP` karena butuh password demo) |
-| Smoke test domain dengan kredensial | Menunggu Project Owner (`--prompt-secrets`) |
-| Kebersihan | Image `migrate` dihapus dengan `docker image rm`, tanpa `prune`. Retensi backup dan tag rollback lama menunggu persetujuan |
+| Smoke test domain dengan kredensial | 11:45 UTC oleh Project Owner (`--prompt-secrets`): 13 PASS, 0 FAIL, 0 SKIP. `tls` (TLSv1.3, Let's Encrypt, sisa 65 hari), `redirect-https` `301`, `akses-staging` publik tanpa Basic Auth (`200`), `healthz`, `spa`, `spa-deep-link`, `header-keamanan` lengkap, `api-health`, `api-tanpa-sesi` `401`, `login-tanpa-origin` `403 CSRF_INVALID`, serta login, `/me`, logout, dan replay `401` untuk admin, dosen, dan mahasiswa (cookie `httponly`, `samesite=lax`, `secure`) |
+| Kebersihan | Image `migrate` dihapus dengan `docker image rm`, tanpa `prune`. Retensi §9: backup tertua dihapus, tersisa tiga folder backup skrip `SBS-15`. Tag rollback `616ddbf` dan `2c942ad` dihapus per tag; tersisa `rollback-2392a45` dan `rollback-ca8c4b1`. Disk 42% terpakai |
 
 ### Perbaikan temuan gladi (`SBS-13`, 13 Desember 2026, lokal)
 
