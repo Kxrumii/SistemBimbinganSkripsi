@@ -1,6 +1,6 @@
 # Panduan Deployment & Operasional Kontainer — Sistem Bimbingan Skripsi (Kelompok A4)
 
-> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Domain `sbs.kxrumii.my.id` dengan HTTPS dan Cloudflare Tunnel sudah berjalan sebagai staging yang dikunci Basic Auth (rantai proxy §5.1, rilis manual §7). Finalisasi deployment tetap di `SBS-14`. Backup dan restore (`SBS-15`) memakai `infra/backup_restore.py` (§9).
+> **Status:** Fondasi containerization (`client/Dockerfile`, `server/Dockerfile`, `compose.yaml`, dan `compose.dev.yaml`) tersedia pada `SBS-04`. Domain `sbs.kxrumii.my.id` dengan HTTPS dan Cloudflare Tunnel berjalan publik sejak 13 Desember 2026: Basic Auth Nginx host dilepas dan diganti header `X-Robots-Tag: noindex, nofollow` agar tidak diindeks mesin pencari (rantai proxy §5.1, rilis manual §7). Backup dan restore (`SBS-15`) memakai `infra/backup_restore.py` (§9).
 
 ---
 
@@ -173,7 +173,7 @@ Jalankan [`infra/smoke_test.py`](../infra/smoke_test.py) setiap kali server di-u
 python3 infra/smoke_test.py --prompt-secrets
 ```
 
-`--prompt-secrets` menanyakan kredensial Basic Auth staging (`user:password`) dan password akun demo tanpa menampilkannya di layar. Alternatifnya, isi environment `SMOKE_BASIC_AUTH`, `SMOKE_PASSWORD`, `SMOKE_BASE_URL` (default `https://sbs.kxrumii.my.id`), dan `SMOKE_ACCOUNTS`.
+`--prompt-secrets` menanyakan kredensial Basic Auth staging (`user:password`, kosongkan karena situs sudah publik) dan password akun demo tanpa menampilkannya di layar. Alternatifnya, isi environment `SMOKE_BASIC_AUTH`, `SMOKE_PASSWORD`, `SMOKE_BASE_URL` (default `https://sbs.kxrumii.my.id`), dan `SMOKE_ACCOUNTS`.
 
 | Pemeriksaan | Lulus bila |
 |---|---|

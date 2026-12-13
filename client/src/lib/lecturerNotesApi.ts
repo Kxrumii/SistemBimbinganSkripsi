@@ -27,6 +27,36 @@ export interface LecturerNote {
     content: string;
     createdAt: string;
   } | null;
+  /** Ujung rantai koreksi (DCR-002), atau `null` bila catatan ini belum dikoreksi. */
+  latestCorrection: LatestCorrection | null;
+}
+
+export interface LatestCorrection {
+  id: string;
+  content: string;
+  createdAt: string;
+  revisionId: string | null;
+  scheduleId: string | null;
+}
+
+/**
+ * Catatan yang akan dikoreksi lewat form. Bila dosen memilih catatan yang sudah dikoreksi,
+ * targetnya koreksi terbaru di rantai (`chainOf` = catatan yang dipilih), sesuai DCR-002.
+ */
+export interface NoteCorrectionTarget {
+  id: string;
+  content: string;
+  createdAt: string;
+  revisionId: string | null;
+  scheduleId: string | null;
+  revision?: LecturerNote['revision'];
+  schedule?: LecturerNote['schedule'];
+  chainOf?: { createdAt: string };
+}
+
+/** Target form koreksi untuk `note`: catatannya sendiri, atau koreksi terbarunya bila sudah dikoreksi. */
+export function correctionTarget(note: LecturerNote): NoteCorrectionTarget {
+  return note.latestCorrection ? { ...note.latestCorrection, chainOf: { createdAt: note.createdAt } } : note;
 }
 
 /** Penanda singkat catatan untuk rujukan koreksi, mis. `#A1B2`. */

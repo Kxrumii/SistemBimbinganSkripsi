@@ -9,7 +9,7 @@ import { PageContainer } from '../../components/ui/PageContainer';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { useToast } from '../../hooks/useToast';
-import type { LecturerNote } from '../../lib/lecturerNotesApi';
+import type { NoteCorrectionTarget } from '../../lib/lecturerNotesApi';
 import { ThesisPicker } from '../bimbingan/ThesisPicker';
 import { useSupervisedThesis } from '../bimbingan/useSupervisedThesis';
 import { NoteFormSheet } from './NoteFormSheet';
@@ -20,7 +20,7 @@ export function DosenCatatanView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { list, theses, thesis, select, missingRequested } = useSupervisedThesis();
   const [formOpen, setFormOpen] = useState(false);
-  const [correcting, setCorrecting] = useState<LecturerNote | null>(null);
+  const [correcting, setCorrecting] = useState<NoteCorrectionTarget | null>(null);
   const [scheduleId, setScheduleId] = useState<string | undefined>();
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -128,6 +128,7 @@ export function DosenCatatanView() {
           correcting={correcting}
           initialScheduleId={scheduleId}
           onClose={() => setFormOpen(false)}
+          onStale={() => setReloadKey((key) => key + 1)}
           onSaved={(note) => {
             setFormOpen(false);
             setReloadKey((key) => key + 1);
