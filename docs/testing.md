@@ -131,6 +131,25 @@ Agar cakupan verifikasi antar tahap tidak tumpang tindih dan hasil pemeriksaan t
 
 ## 5. Log Hasil Pengujian
 
+### Pembaruan dependency transitif dari `npm audit` (`SBS-18`, 14 Desember 2026, lokal)
+
+`npm audit fix` tanpa `--force`, hanya mengubah `package-lock.json`. Tidak ada perubahan `package.json` dan tidak ada dependency baru.
+
+| | Hasil |
+|---|---|
+| Sebelum | 5 temuan: 1 *critical* (`cross-spawn` 7.0.6, injeksi perintah khusus Windows, lewat ESLint dan CLI Prisma), 3 *high* (`effect`, `@prisma/config`, `prisma`), 1 *low* (`minimatch` 11.0.9, dev) |
+| Perubahan lockfile | `cross-spawn` 7.0.6 → 7.1.2, `minimatch` 11.0.9 → 11.0.13. Penanda `@types/react-dom` berubah dari `dev` menjadi `devOptional` (normalisasi npm, tetap dibuang `--omit=dev --omit=optional`) |
+| Sesudah | 3 temuan *high*, semuanya rantai yang sama: `prisma` → `@prisma/config` → `effect` (ReDoS pada `Schema.TemplateLiteral`) |
+| Cek lokal | `npm ci`, `typecheck`, `lint`, `build` OK; `npm test` 242/242 |
+
+Sisa 3 temuan diterima sebagai risiko, dengan alasan berikut:
+
+- `prisma` dan turunannya hanya ada di image `migrate` (CLI untuk migration dan seed). Image `api` dibangun dengan `--omit=dev --omit=optional`, dan asersi CI membuktikan CLI Prisma tidak ada di dalamnya.
+- `effect` hanya memproses berkas konfigurasi Prisma milik repo sendiri, bukan input pengguna.
+- Satu-satunya perbaikan yang ditawarkan npm adalah turun ke `prisma@6.12.0`, perubahan *breaking* terhadap Prisma 7 yang dipakai schema, adapter, dan migration.
+
+Rilis ke staging tidak diperlukan, karena paket yang berubah tidak masuk image `api` maupun `web`.
+
 ### Deploy manual `SBS-14`: `main` `dc3041b` ke server (13 Desember 2026)
 
 Prosedur: [`deployment.md` §7](deployment.md#7-rilis-manual-dengan-service-migrate-sbs-21). Rilis ini membawa perbaikan temuan gladi (PR #62), termasuk migration `DCR-002` (index unik `correctsNoteId`) dan `client/nginx.conf` baru (`Cache-Control: no-cache, no-transform` untuk HTML, header keamanan API dikirim sekali). Seed tidak dijalankan; data demo staging tetap.
